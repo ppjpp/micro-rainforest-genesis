@@ -1,0 +1,2162 @@
+import { LightingPreset, WATER_Y, WORLD_W } from './palette';
+import {
+  computeRecipeChemistrySummary,
+  getRecipeWaterY,
+  sampleDrainageAt,
+  type FocalFeature,
+  type StarterFaunaId,
+  type StarterFloraId,
+  type WaterSourceType,
+  type WorldRecipe,
+} from './WorldRecipe';
+
+export interface EcoInitOptions {
+  waterY?: number;
+  recipe?: WorldRecipe;
+  showcaseMaximal?: boolean;
+  emptyFlora?: boolean;
+  emptyFauna?: boolean;
+}
+
+export type StemSpecies = 'rotala' | 'vallisneria' | 'anubias' | 'marimo';
+export type FrogSpecies = 'cobalt' | 'golden';
+export type FlytrapState = 'open' | 'snap' | 'closed' | 'digest';
+export type DartFrogState = 'idle' | 'stalk' | 'crouch' | 'leap' | 'tongue' | 'bathing' | 'sleep';
+
+export interface StemPlant {
+  id: number;
+  species: StemSpecies;
+  x: number;
+  baseY: number;
+  depth: 'back' | 'front';
+  segments: number;
+  maxSegments: number;
+  segLen: number;
+  phase: number;
+  regrowTimer: number;
+  oxygenTimer: number;
+}
+
+export interface HangingVine {
+  id: number;
+  x: number;
+  anchorY: number;
+  segments: number;
+  maxSegments: number;
+  segLen: number;
+  phase: number;
+  regrowTimer: number;
+}
+
+export interface FloatingPlant {
+  x: number;
+  vx: number;
+  width: number;
+  roots: number[];
+  phase: number;
+}
+
+export interface CutFragment {
+  kind: 'water' | 'air';
+  color: string;
+  tipColor: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  len: number;
+  age: number;
+  life: number;
+  phase: number;
+}
+
+export interface FoodPellet {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  settled: boolean;
+  eaten: boolean;
+  age: number;
+}
+
+export interface FruitFly {
+  id: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  anchorX: number;
+  anchorY: number;
+  phase: number;
+  caught: boolean;
+  age: number;
+}
+
+export interface VenusFlytrap {
+  id: number;
+  x: number;
+  y: number;
+  state: FlytrapState;
+  stateTimer: number;
+}
+
+export interface FrogPerch {
+  x: number;
+  y: number;
+  depth: 'mid' | 'front';
+  isShelter?: boolean;
+}
+
+export interface DartFrog {
+  species: FrogSpecies;
+  x: number;
+  y: number;
+  depth: 'mid' | 'front';
+  facing: 1 | -1;
+  state: DartFrogState;
+  stateTimer: number;
+  blinkTimer: number;
+  perchIdx: number;
+  allowedPerches: number[];
+  shelterPerchIdx: number;
+  canBathe: boolean;
+  hopFrom: { x: number; y: number };
+  hopTo: { x: number; y: number };
+  hopProgress: number;
+  hopIntoBath: boolean;
+  tongueTarget: { x: number; y: number } | null;
+  tongueProgress: number;
+}
+
+export interface Tetra {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  facing: 1 | -1;
+  flipCooldown: number;
+  phase: number;
+  depth: 'back' | 'front';
+}
+
+export interface Shrimp {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  facing: 1 | -1;
+  mode: 'forage' | 'dart' | 'rest' | 'flee';
+  timer: number;
+  phase: number;
+  depth: 'back' | 'front';
+}
+
+export interface Snail {
+  x: number;
+  y: number;
+  dir: 1 | -1;
+  pendingDir: 1 | -1;
+  turnTimer: number;
+  tuckTimer: number;
+  minX: number;
+  maxX: number;
+}
+
+export interface Isopod {
+  x: number;
+  y: number;
+  dir: 1 | -1;
+  pendingDir: 1 | -1;
+  turnTimer: number;
+  rollTimer: number;
+  minX: number;
+  maxX: number;
+  path: 'arch' | 'shelf';
+  phase: number;
+}
+
+export interface OxygenBubble {
+  x: number;
+  y: number;
+  vy: number;
+  phase: number;
+  bright: boolean;
+}
+
+export interface WaterRipple {
+  x: number;
+  radius: number;
+  age: number;
+  life: number;
+}
+
+export interface PixelParticle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  color: string;
+  age: number;
+  life: number;
+  gravity: number;
+}
+
+export interface DustMote {
+  x: number;
+  y: number;
+  vy: number;
+  phase: number;
+}
+
+export interface Firefly {
+  bx: number;
+  by: number;
+  x: number;
+  y: number;
+  phase: number;
+  warm: boolean;
+}
+
+export interface BioSpore {
+  x: number;
+  y: number;
+  vy: number;
+  phase: number;
+  cyan: boolean;
+  age: number;
+  life: number;
+}
+
+export interface AerialFern {
+  x: number;
+  y: number;
+  fronds: number;
+  scale: number;
+  phase: number;
+}
+
+export interface MushroomCluster {
+  x: number;
+  y: number;
+  type: 'cyan' | 'amber';
+}
+
+export interface MorphoButterfly {
+  x: number;
+  y: number;
+  facing: 1 | -1;
+  wingPhase: number;
+  state: 'fly' | 'perched';
+  timer: number;
+  flightTime: number;
+}
+
+export interface EcoSoundHooks {
+  onWaterDrop?: () => void;
+  onSnip?: () => void;
+  onTongueSnap?: () => void;
+  onTrapSnap?: () => void;
+  onScrub?: () => void;
+  onPlantSilt?: () => void;
+  onMossTap?: () => void;
+  onFrogCroak?: () => void;
+  onPaintMoss?: (wx: number, wy: number, layer: 1 | 2) => boolean;
+  resolveSurfaceY?: (wx: number, hintY: number) => number;
+  resolveSurfacePoint?: (wx: number, hintY: number, searchRadius?: number) => { x: number; y: number } | null;
+  resolveUndersidePoint?: (wx: number, hintY: number, searchRadius?: number) => { x: number; y: number } | null;
+  getWaterfallX?: () => number;
+}
+
+export const GRID_COLS = 64;
+export const GRID_ROWS = 38;
+export const CELL_PX = 10;
+
+export const BROMELIAD_POS = { x: 256, y: 162 };
+export const DENDROBIUM_POS = { x: 356, y: 128 };
+export const TREE_FROG_POS = { x: 394, y: 94 };
+
+export const JEWEL_ORCHIDS = [
+  { x: 164, y: 206 },
+  { x: 432, y: 182 },
+];
+
+export const FITTONIA_CLUSTERS = [
+  { x: 112, y: 158 },
+  { x: 296, y: 204 },
+  { x: 544, y: 184 },
+];
+
+export const SHELF_FUNGI = [
+  { x: 244, y: 174 },
+  { x: 318, y: 162 },
+];
+
+export const MUSHROOM_CLUSTERS: MushroomCluster[] = [
+  { x: 136, y: 204, type: 'cyan' },
+  { x: 336, y: 202, type: 'cyan' },
+  { x: 474, y: 182, type: 'amber' },
+  { x: 564, y: 112, type: 'cyan' },
+];
+
+const BASE_PERCHES: FrogPerch[] = [
+  { x: 222, y: 178, depth: 'front' }, // 0: Central sunlit bogwood arch
+  { x: 296, y: 156, depth: 'front' }, // 1: Arch summit beside bromeliad
+  { x: 118, y: 160, depth: 'mid' }, // 2: Waterfall mid ledge
+  { x: 180, y: 205, depth: 'mid', isShelter: true }, // 3: Cobalt night shelter on cliff terrace
+  { x: 328, y: 202, depth: 'front' }, // 4: Central rock promontory near glow mushrooms
+  { x: 446, y: 218, depth: 'front' }, // 5: Foreground right rock bridge spur (golden start)
+  { x: 498, y: 180, depth: 'mid' }, // 6: Right sunlit shelf
+  { x: 536, y: 110, depth: 'mid', isShelter: true }, // 7: Golden night shelter on upper right ledge
+  { x: 36, y: 230, depth: 'front' }, // 8: Left foreground rock shelf
+  { x: 598, y: 186, depth: 'front' }, // 9: Far right rock overlook
+];
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+export function getStemJoints(
+  p: StemPlant,
+  elapsed: number,
+  windWaveX: number,
+  windEnergy: number
+): Array<{ x: number; y: number }> {
+  const pts: Array<{ x: number; y: number }> = [{ x: p.x, y: p.baseY }];
+  const flex = p.species === 'vallisneria' ? 1.45 : p.species === 'rotala' ? 1.0 : 0.35;
+  const gustLocal = Math.max(0, 1 - Math.abs(p.x - windWaveX) / 110) * windEnergy;
+  let cx = p.x;
+  let cy = p.baseY;
+  for (let i = 1; i <= p.segments; i++) {
+    const tNorm = i / Math.max(1, p.maxSegments);
+    const currentSway = Math.sin(elapsed * 2.1 - i * 0.45 + p.phase) * (0.5 + tNorm * 1.25) * flex;
+    const windPush = gustLocal * (1.35 + tNorm * 2.6) * flex;
+    cx += (currentSway + windPush) * 0.48;
+    cy -= p.segLen;
+    pts.push({ x: cx, y: cy });
+  }
+  return pts;
+}
+
+export function getVineJoints(
+  v: HangingVine,
+  elapsed: number,
+  windWaveX: number,
+  windEnergy: number
+): Array<{ x: number; y: number }> {
+  const pts: Array<{ x: number; y: number }> = [{ x: v.x, y: v.anchorY }];
+  const gustLocal = Math.max(0, 1 - Math.abs(v.x - windWaveX) / 115) * windEnergy;
+  let cx = v.x;
+  let cy = v.anchorY;
+  for (let i = 1; i <= v.segments; i++) {
+    const tNorm = i / Math.max(1, v.segments);
+    const sway = Math.sin(elapsed * 1.75 - i * 0.4 + v.phase) * (0.4 + tNorm * 1.35);
+    const windBend = (0.45 + windEnergy * 1.8 + gustLocal * 4.2) * Math.pow(tNorm, 0.85);
+    cx += (sway + windBend) * 0.55;
+    cy += v.segLen - Math.min(1.2, gustLocal * 0.4);
+    pts.push({ x: cx, y: cy });
+  }
+  return pts;
+}
+
+function distPointToSegSq(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const abx = bx - ax;
+  const aby = by - ay;
+  const lenSq = abx * abx + aby * aby;
+  if (lenSq < 1e-4) return (px - ax) * (px - ax) + (py - ay) * (py - ay);
+  const t = Math.max(0, Math.min(1, ((px - ax) * abx + (py - ay) * aby) / lenSq));
+  const dx = px - (ax + t * abx);
+  const dy = py - (ay + t * aby);
+  return dx * dx + dy * dy;
+}
+
+export class EcosystemEngine {
+  public readonly sandProfile: Float32Array;
+  public readonly surfaceTopMask: Uint8Array;
+  private hooks: EcoSoundHooks;
+
+  public lighting: LightingPreset = 'day';
+  public lightBlend = 0;
+  public elapsed = 0;
+
+  public isMisting = false;
+  public isFanning = false;
+  public windEnergy = 0;
+  public windWaveX = -80;
+  public bromeliadWater = 0.28;
+  public humidityPct = 86;
+  public baseHumidity = 86;
+  public algaeRisk = 0.45;
+  public moldRisk = 0.25;
+  public whiteMold = 0;
+  public hasSpringtail = true;
+  public waterSource: WaterSourceType = 'rainwater';
+  public focalFeature: FocalFeature = 'tiered_falls';
+  public drainageProfile: number[] = new Array(16).fill(1);
+  public valleyTargetX = 320;
+
+  public readonly waterY: number;
+  public waterTannin = 0;
+  public waterBloom = 0;
+  public woodBiofilm = 0;
+  public brownAlgaeLevel = 0;
+  public fishStress = 0;
+  public cyclingMaturity = 1.0;
+  public flowIntensity = 1.0;
+  public hasTadpole = false;
+  public hasTreeFrog = true;
+  public hasDendrobium = true;
+  public hasBromeliad = true;
+  public morpho: MorphoButterfly | null = null;
+  public monsteraLeaves: Array<{ x: number; y: number; side: 'left' | 'right' }> = [];
+  public pitcherPlants: Array<{ x: number; y: number; phase: number }> = [];
+  public bromeliadMinis: Array<{ x: number; y: number }> = [];
+  public lotusPads: Array<{ x: number; phase: number }> = [];
+
+  public glassAlgae = new Float32Array(GRID_COLS * GRID_ROWS);
+  public glassFog = new Float32Array(GRID_COLS * GRID_ROWS);
+  public brushPos: { x: number; y: number; active: boolean } = { x: 320, y: 190, active: false };
+
+  public bromeliadPos = { x: BROMELIAD_POS.x, y: BROMELIAD_POS.y };
+  public dendrobiumPos = { x: DENDROBIUM_POS.x, y: DENDROBIUM_POS.y };
+  public treeFrogPos = { x: TREE_FROG_POS.x, y: TREE_FROG_POS.y };
+  public jewelOrchids: Array<{ x: number; y: number }> = [];
+  public fittonias: Array<{ x: number; y: number }> = [];
+  public shelfFungi = SHELF_FUNGI;
+  public mushroomClusters: MushroomCluster[] = [];
+  public frogPerches: FrogPerch[] = [];
+  public ferns: AerialFern[] = [];
+
+  public stems: StemPlant[] = [];
+  public vines: HangingVine[] = [];
+  public floaters: FloatingPlant[] = [];
+  public cutFragments: CutFragment[] = [];
+  public pellets: FoodPellet[] = [];
+  public fruitFlies: FruitFly[] = [];
+  public flytraps: VenusFlytrap[] = [];
+  public frogs: DartFrog[] = [];
+  public tetras: Tetra[] = [];
+  public shrimps: Shrimp[] = [];
+  public snails: Snail[] = [];
+  public isopods: Isopod[] = [];
+
+  public bubbles: OxygenBubble[] = [];
+  public ripples: WaterRipple[] = [];
+  public particles: PixelParticle[] = [];
+  public dustMotes: DustMote[] = [];
+  public fireflies: Firefly[] = [];
+  public spores: BioSpore[] = [];
+
+  private nextId = 1;
+  private wildFlyTimer = 4.5;
+  private mistTimer = 0;
+  private waterfallBubbleTimer = 0;
+  private dewTimer = 2.6;
+  private sporeTimer = 0.4;
+  private sulfideTimer = 2.8;
+
+  constructor(
+    sandProfile: Float32Array,
+    surfaceTopMask: Uint8Array,
+    hooks: EcoSoundHooks = {},
+    options: EcoInitOptions = {}
+  ) {
+    this.sandProfile = sandProfile;
+    this.surfaceTopMask = surfaceTopMask;
+    this.hooks = hooks;
+    this.waterY = options.waterY ?? (options.recipe ? getRecipeWaterY(options.recipe.enclosure) : WATER_Y);
+
+    let deepestY = -1;
+    for (let x = 84; x <= WORLD_W - 84; x += 4) {
+      const sy = this.sandProfile[x] ?? 320;
+      if (sy > deepestY) {
+        deepestY = sy;
+        this.valleyTargetX = x;
+      }
+    }
+
+    if (options.recipe) {
+      const chem = computeRecipeChemistrySummary(options.recipe);
+      this.flowIntensity =
+        (options.recipe.flowLevel === 'rapids' ? 1.45 : options.recipe.flowLevel === 'waterfall_mid' ? 1.0 : 0.35) +
+        (options.recipe.focalFeature === 'tiered_falls' ? 0.14 : 0);
+      this.waterTannin = options.showcaseMaximal ? 0.22 : chem.tanninStrength * 0.4;
+      this.baseHumidity = chem.baseHumidity;
+      this.humidityPct = this.baseHumidity;
+      this.algaeRisk = chem.algaeRisk;
+      this.moldRisk = chem.moldRisk;
+      this.hasSpringtail = options.recipe.microbePioneers.indexOf('springtail') !== -1;
+      this.waterSource = options.recipe.waterSource;
+      this.focalFeature = options.recipe.focalFeature;
+      this.drainageProfile = (options.recipe.drainageProfile ?? new Array(16).fill(1)).slice(0, 16);
+    }
+
+    this.seedBaseLandmarks();
+    if (!options.emptyFlora) {
+      this.applyStarterFlora(
+        options.recipe?.starterFlora ?? ['rotala', 'vallisneria', 'anubias', 'bromeliad', 'flytrap', 'orchid', 'monstera', 'pitcher', 'carpet'],
+        Boolean(options.showcaseMaximal),
+        options.recipe?.microbePioneers.indexOf('biolum_spore') !== -1
+      );
+    } else {
+      this.hasBromeliad = false;
+      this.hasDendrobium = false;
+      this.morpho = null;
+    }
+    if (!options.emptyFauna) {
+      this.applyStarterFauna(
+        options.recipe?.starterFauna ?? ['tetra', 'shrimp', 'snail', 'cobalt_frog', 'golden_frog'],
+        Boolean(options.showcaseMaximal),
+        options.recipe?.microbePioneers.indexOf('biolum_spore') !== -1
+      );
+    } else {
+      this.hasTreeFrog = false;
+    }
+    this.seedAtmosphere(Boolean(options.showcaseMaximal), options.emptyFauna ? false : true);
+  }
+
+  private sandAt(x: number): number {
+    const ix = Math.max(0, Math.min(WORLD_W - 1, Math.round(x)));
+    return this.sandProfile[ix] ?? 326;
+  }
+
+  private surfaceAt(x: number, hintY: number): number {
+    return this.hooks.resolveSurfaceY ? this.hooks.resolveSurfaceY(x, hintY) : hintY;
+  }
+
+  private surfacePointAt(x: number, hintY: number, searchRadius = 84): { x: number; y: number } | null {
+    if (this.hooks.resolveSurfacePoint) {
+      return this.hooks.resolveSurfacePoint(x, hintY, searchRadius);
+    }
+    return { x, y: this.surfaceAt(x, hintY) };
+  }
+
+  private undersidePointAt(x: number, hintY: number, searchRadius = 84): { x: number; y: number } | null {
+    if (this.hooks.resolveUndersidePoint) {
+      return this.hooks.resolveUndersidePoint(x, hintY, searchRadius);
+    }
+    return { x, y: hintY };
+  }
+
+  private seedBaseLandmarks(): void {
+    const brom = this.surfacePointAt(BROMELIAD_POS.x, BROMELIAD_POS.y, 110);
+    const dend = this.surfacePointAt(DENDROBIUM_POS.x, DENDROBIUM_POS.y, 110);
+    const tfrog = this.surfacePointAt(TREE_FROG_POS.x, TREE_FROG_POS.y, 110);
+    this.bromeliadPos = brom ?? { x: BROMELIAD_POS.x, y: this.surfaceAt(BROMELIAD_POS.x, BROMELIAD_POS.y) };
+    this.dendrobiumPos = dend ?? { x: DENDROBIUM_POS.x, y: this.surfaceAt(DENDROBIUM_POS.x, DENDROBIUM_POS.y) };
+    this.treeFrogPos = tfrog ?? { x: TREE_FROG_POS.x, y: this.surfaceAt(TREE_FROG_POS.x, TREE_FROG_POS.y) };
+
+    const anchoredShelf: Array<{ x: number; y: number }> = [];
+    for (const sf of SHELF_FUNGI) {
+      const pt = this.surfacePointAt(sf.x, sf.y, 92);
+      if (pt) anchoredShelf.push({ x: pt.x, y: pt.y + 4 });
+    }
+    this.shelfFungi = anchoredShelf;
+
+    this.frogPerches = BASE_PERCHES.map((p) => {
+      const pt = this.surfacePointAt(p.x, p.y, 96);
+      return {
+        x: pt ? pt.x : p.x,
+        y: pt ? pt.y : this.surfaceAt(p.x, p.y),
+        depth: p.depth,
+        isShelter: p.isShelter,
+      };
+    });
+    if (this.focalFeature === 'wood_arch') {
+      for (const extra of [
+        { x: 256, y: 146, depth: 'front' as const },
+        { x: 348, y: 150, depth: 'front' as const },
+      ]) {
+        const pt = this.surfacePointAt(extra.x, extra.y, 64);
+        if (pt) this.frogPerches.push({ x: pt.x, y: pt.y, depth: extra.depth });
+      }
+    }
+  }
+
+  public applyStarterFlora(
+    flora: StarterFloraId[],
+    maximal = false,
+    hasBiolumSpores = true
+  ): void {
+    this.stems = [];
+    this.vines = [];
+    this.ferns = [];
+    this.floaters = [];
+    this.flytraps = [];
+    this.jewelOrchids = [];
+    this.fittonias = [];
+    this.mushroomClusters = [];
+    this.monsteraLeaves = [];
+    this.pitcherPlants = [];
+    this.bromeliadMinis = [];
+    this.lotusPads = [];
+
+    const has = (id: StarterFloraId) => flora.indexOf(id) !== -1;
+    this.hasBromeliad = has('bromeliad');
+    this.hasDendrobium = has('orchid');
+    if (maximal) this.bromeliadWater = 1.0;
+
+    if (has('orchid') || maximal) {
+      this.jewelOrchids = [];
+      for (const j of JEWEL_ORCHIDS) {
+        const pt = this.surfacePointAt(j.x, j.y, 92);
+        if (pt) this.jewelOrchids.push(pt);
+      }
+      this.morpho = {
+        x: this.dendrobiumPos.x - 16,
+        y: this.dendrobiumPos.y - 18,
+        facing: 1,
+        wingPhase: 0,
+        state: 'fly',
+        timer: 4.0,
+        flightTime: 0,
+      };
+    } else {
+      this.morpho = null;
+    }
+
+    if (has('monstera') || maximal) {
+      const mSpots: Array<{ x: number; y: number; side: 'left' | 'right' }> = [
+        { x: 24, y: 120, side: 'left' },
+        { x: 142, y: 168, side: 'left' },
+        { x: 488, y: 128, side: 'right' },
+        { x: 604, y: 174, side: 'right' },
+      ];
+      for (const ms of mSpots) {
+        const isRimCorner = ms.x < 36 || ms.x > WORLD_W - 36;
+        const pt = this.surfacePointAt(ms.x, ms.y, isRimCorner ? 48 : 88);
+        if (pt) {
+          this.monsteraLeaves.push({ x: pt.x, y: pt.y, side: ms.side });
+        } else if (isRimCorner) {
+          this.monsteraLeaves.push({ x: ms.x, y: ms.y, side: ms.side });
+        }
+      }
+    }
+
+    if (has('pitcher') || maximal) {
+      const pitcherHints = [
+        { x: 204, y: 184, phase: 0.4 },
+        { x: 382, y: 156, phase: 1.9 },
+        { x: 432, y: 146, phase: 3.1 },
+      ];
+      for (const ph of pitcherHints) {
+        const under = this.undersidePointAt(ph.x, ph.y, 96);
+        if (under) {
+          this.pitcherPlants.push({ x: under.x, y: under.y + 4, phase: ph.phase });
+        }
+      }
+    }
+
+    if (has('bromeliad')) {
+      for (const bHint of [
+        { x: 186, y: 206 },
+        { x: 454, y: 180 },
+      ]) {
+        const pt = this.surfacePointAt(bHint.x, bHint.y, 92);
+        if (pt) this.bromeliadMinis.push(pt);
+      }
+    }
+
+    this.lotusPads = [
+      { x: 188, phase: 0.3 },
+      { x: 436, phase: 2.1 },
+    ];
+    for (const ft of FITTONIA_CLUSTERS) {
+      const pt = this.surfacePointAt(ft.x, ft.y, 92);
+      if (pt) this.fittonias.push(pt);
+    }
+    if (hasBiolumSpores) {
+      for (const m of MUSHROOM_CLUSTERS) {
+        const pt = this.surfacePointAt(m.x, m.y, 92);
+        if (pt) this.mushroomClusters.push({ x: pt.x, y: pt.y, type: m.type });
+      }
+    }
+
+    const fernSpots: Array<{ x: number; hintY: number; fronds: number; scale: number }> = [
+      { x: 44, hintY: 158, fronds: 4, scale: 1.05 },
+      { x: 148, hintY: 204, fronds: 4, scale: 0.95 },
+      { x: 356, hintY: 204, fronds: 5, scale: 1.1 },
+      { x: 452, hintY: 182, fronds: 4, scale: 0.95 },
+      { x: 522, hintY: 112, fronds: 5, scale: 1.15 },
+      { x: 594, hintY: 186, fronds: 4, scale: 1.0 },
+      { x: 42, hintY: 230, fronds: 4, scale: 0.9 },
+      { x: 492, hintY: 114, fronds: 4, scale: 1.0 },
+    ];
+    for (let i = 0; i < fernSpots.length; i++) {
+      const f = fernSpots[i];
+      if (f.hintY < this.waterY - 4) {
+        const pt = this.surfacePointAt(f.x, f.hintY, 90);
+        if (pt) {
+          this.ferns.push({
+            x: pt.x,
+            y: pt.y,
+            fronds: f.fronds,
+            scale: f.scale,
+            phase: i * 1.15,
+          });
+        }
+      }
+    }
+
+    const initialStems: Array<{ species: StemSpecies; x: number; segs: number; max: number; depth: 'back' | 'front' }> = [
+      { species: 'vallisneria', x: 52, segs: 12, max: 14, depth: 'front' },
+      { species: 'anubias', x: 84, segs: 3, max: 3, depth: 'front' },
+      { species: 'rotala', x: 128, segs: 11, max: 13, depth: 'front' },
+      { species: 'rotala', x: 144, segs: 12, max: 13, depth: 'front' },
+      { species: 'marimo', x: 168, segs: 2, max: 2, depth: 'front' },
+      { species: 'anubias', x: 214, segs: 3, max: 3, depth: 'front' },
+      { species: 'vallisneria', x: 256, segs: 11, max: 14, depth: 'front' },
+      { species: 'rotala', x: 274, segs: 12, max: 14, depth: 'front' },
+      { species: 'rotala', x: 332, segs: 10, max: 13, depth: 'front' },
+      { species: 'marimo', x: 364, segs: 2, max: 2, depth: 'front' },
+      { species: 'anubias', x: 398, segs: 3, max: 3, depth: 'front' },
+      { species: 'vallisneria', x: 432, segs: 12, max: 14, depth: 'front' },
+      { species: 'rotala', x: 462, segs: 11, max: 13, depth: 'front' },
+      { species: 'marimo', x: 486, segs: 2, max: 2, depth: 'front' },
+      { species: 'rotala', x: 518, segs: 12, max: 14, depth: 'front' },
+      { species: 'rotala', x: 534, segs: 11, max: 13, depth: 'front' },
+      { species: 'vallisneria', x: 562, segs: 12, max: 14, depth: 'front' },
+      { species: 'anubias', x: 584, segs: 3, max: 3, depth: 'front' },
+    ];
+    if (maximal) {
+      initialStems.push(
+        { species: 'rotala', x: 114, segs: 13, max: 14, depth: 'back' },
+        { species: 'rotala', x: 156, segs: 13, max: 14, depth: 'back' },
+        { species: 'vallisneria', x: 294, segs: 13, max: 15, depth: 'back' },
+        { species: 'rotala', x: 348, segs: 12, max: 14, depth: 'back' },
+        { species: 'vallisneria', x: 446, segs: 13, max: 15, depth: 'back' },
+        { species: 'rotala', x: 504, segs: 13, max: 14, depth: 'back' },
+        { species: 'rotala', x: 550, segs: 12, max: 14, depth: 'back' },
+        { species: 'marimo', x: 242, segs: 2, max: 2, depth: 'front' }
+      );
+    }
+
+    for (const s of initialStems) {
+      if (s.species !== 'marimo' && !has(s.species) && flora.length > 0) {
+        if (s.species === 'rotala' && !has('vallisneria')) continue;
+        if (s.species === 'vallisneria' && !has('rotala')) continue;
+        if (s.species === 'anubias' && !has('rotala') && !has('vallisneria')) continue;
+      }
+      const localDrain = sampleDrainageAt(this.drainageProfile, s.x);
+      const isAnaerobic = localDrain < 0.42;
+      const maxSeg = isAnaerobic ? Math.max(2, Math.round(s.max * 0.65)) : s.max;
+      const segs = Math.min(s.segs, maxSeg);
+      this.stems.push({
+        id: this.nextId++,
+        species: s.species,
+        x: s.x,
+        baseY: this.sandAt(s.x),
+        depth: s.depth,
+        segments: segs,
+        maxSegments: maxSeg,
+        segLen: s.species === 'vallisneria' ? 4.8 : 4.5,
+        phase: (s.x * 0.13) % 6.28,
+        regrowTimer: 0,
+        oxygenTimer: 0.4 + Math.random() * 2.0,
+      });
+    }
+
+    const vineXs = [
+      { x: 28, y: 14, segs: 10 },
+      { x: 44, y: 10, segs: 12 },
+      { x: 120, y: 8, segs: 9 },
+      { x: 204, y: 6, segs: 11 },
+      { x: 286, y: 8, segs: 9 },
+      { x: 348, y: 8, segs: 10 },
+      { x: 472, y: 10, segs: 11 },
+      { x: 548, y: 8, segs: 12 },
+      { x: 604, y: 12, segs: 10 },
+      { x: 296, y: 158, segs: 7 },
+      { x: 388, y: 148, segs: 8 },
+    ];
+    for (const v of vineXs) {
+      let vx = v.x;
+      let vy = v.y;
+      if (v.y > 24) {
+        const under = this.undersidePointAt(v.x, v.y, 96);
+        if (!under) continue;
+        vx = under.x;
+        vy = under.y;
+      }
+      this.vines.push({
+        id: this.nextId++,
+        x: vx,
+        anchorY: vy,
+        segments: v.segs,
+        maxSegments: v.segs + 2,
+        segLen: 5.0,
+        phase: vx * 0.07,
+        regrowTimer: 0,
+      });
+    }
+
+    const floatXs = maximal
+      ? [140, 178, 214, 258, 308, 354, 408, 456, 502, 554]
+      : [152, 206, 268, 342, 412, 492, 548];
+    for (let i = 0; i < floatXs.length; i++) {
+      this.floaters.push({
+        x: floatXs[i],
+        vx: (i % 2 === 0 ? 1 : -1) * 1.6,
+        width: 5 + (i % 3) * 2,
+        roots: [5 + (i % 3), 7 + (i % 2) * 2, 4 + (i % 3)],
+        phase: i * 1.3,
+      });
+    }
+
+    if (has('flytrap')) {
+      for (const ftSpot of [
+        { x: 308, y: 202 },
+        { x: 512, y: 182 },
+      ]) {
+        const pt = this.surfacePointAt(ftSpot.x, ftSpot.y, 96);
+        if (pt) {
+          this.flytraps.push({ id: this.nextId++, x: pt.x, y: pt.y, state: 'open', stateTimer: 0 });
+        }
+      }
+    }
+  }
+
+  public applyStarterFauna(
+    fauna: StarterFaunaId[],
+    maximal = false,
+    hasBiolumSpores = true
+  ): void {
+    this.frogs = [];
+    this.tetras = [];
+    this.shrimps = [];
+    this.snails = [];
+    this.isopods = [];
+    this.fireflies = [];
+
+    const has = (id: StarterFaunaId) => fauna.indexOf(id) !== -1;
+    this.hasTreeFrog = maximal || has('cobalt_frog');
+    this.hasTadpole = maximal;
+
+    if (has('cobalt_frog')) {
+      this.frogs.push({
+        species: 'cobalt',
+        x: this.frogPerches[0].x,
+        y: this.frogPerches[0].y,
+        depth: this.frogPerches[0].depth,
+        facing: 1,
+        state: 'idle',
+        stateTimer: 2.8,
+        blinkTimer: 2.2,
+        perchIdx: 0,
+        allowedPerches: [0, 1, 2, 3, 4, 8],
+        shelterPerchIdx: 3,
+        canBathe: true,
+        hopFrom: { x: this.frogPerches[0].x, y: this.frogPerches[0].y },
+        hopTo: { x: this.frogPerches[0].x, y: this.frogPerches[0].y },
+        hopProgress: 0,
+        hopIntoBath: false,
+        tongueTarget: null,
+        tongueProgress: 0,
+      });
+    }
+    if (has('golden_frog')) {
+      this.frogs.push({
+        species: 'golden',
+        x: this.frogPerches[5].x,
+        y: this.frogPerches[5].y,
+        depth: this.frogPerches[5].depth,
+        facing: -1,
+        state: 'idle',
+        stateTimer: 3.4,
+        blinkTimer: 3.1,
+        perchIdx: 5,
+        allowedPerches: [1, 4, 5, 6, 7, 9],
+        shelterPerchIdx: 7,
+        canBathe: false,
+        hopFrom: { x: this.frogPerches[5].x, y: this.frogPerches[5].y },
+        hopTo: { x: this.frogPerches[5].x, y: this.frogPerches[5].y },
+        hopProgress: 0,
+        hopIntoBath: false,
+        tongueTarget: null,
+        tongueProgress: 0,
+      });
+    }
+
+    if (has('tetra')) {
+      const tetraCount = maximal ? 22 : 12;
+      for (let i = 0; i < tetraCount; i++) {
+        const tx = 104 + ((i * 27) % 456);
+        const ty = this.waterY + 14 + (i % 4) * 10;
+        const facing: 1 | -1 = i % 2 === 0 ? 1 : -1;
+        this.tetras.push({
+          x: tx,
+          y: ty,
+          vx: facing * (16 + (i % 3) * 4),
+          vy: ((i % 3) - 1) * 3,
+          facing,
+          flipCooldown: i * 0.08,
+          phase: i * 0.9,
+          depth: i % 3 === 0 ? 'back' : 'front',
+        });
+      }
+    }
+
+    if (has('shrimp')) {
+      const shrimpXs = maximal
+        ? [84, 114, 154, 198, 240, 278, 326, 368, 412, 456, 496, 536, 574, 602]
+        : [110, 174, 232, 286, 356, 424, 488, 548];
+      for (let i = 0; i < shrimpXs.length; i++) {
+        const sx = shrimpXs[i];
+        this.shrimps.push({
+          x: sx,
+          y: this.sandAt(sx) - 2,
+          vx: 0,
+          vy: 0,
+          facing: i % 2 === 0 ? 1 : -1,
+          mode: 'forage',
+          timer: 1.5 + i * 0.65,
+          phase: i * 1.1,
+          depth: i % 3 === 1 ? 'back' : 'front',
+        });
+      }
+    }
+
+    if (has('snail')) {
+      this.snails.push(
+        { x: 242, y: this.sandAt(242) - 4, dir: 1, pendingDir: 1, turnTimer: 0, tuckTimer: 0, minX: 156, maxX: 370 },
+        { x: 492, y: this.sandAt(492) - 4, dir: -1, pendingDir: -1, turnTimer: 0, tuckTimer: 0, minX: 416, maxX: 576 }
+      );
+    }
+
+    this.isopods.push(
+      { x: 214, y: this.archYAt(214), dir: 1, pendingDir: 1, turnTimer: 0, rollTimer: 0, minX: 164, maxX: 342, path: 'arch', phase: 0.3 },
+      { x: 326, y: this.archYAt(326), dir: -1, pendingDir: -1, turnTimer: 0, rollTimer: 0, minX: 288, maxX: 392, path: 'arch', phase: 1.7 },
+      { x: 486, y: this.surfaceAt(486, 180), dir: 1, pendingDir: 1, turnTimer: 0, rollTimer: 0, minX: 432, maxX: 538, path: 'shelf', phase: 2.5 }
+    );
+
+    const ffCount = hasBiolumSpores ? (maximal ? 34 : 16) : 6;
+    for (let i = 0; i < ffCount; i++) {
+      const bx = 34 + ((i * 39) % (WORLD_W - 68));
+      const by = 48 + ((i * 37) % Math.max(80, this.waterY - 68));
+      this.fireflies.push({ bx, by, x: bx, y: by, phase: i * 0.9, warm: i % 2 === 0 });
+    }
+  }
+
+  private seedAtmosphere(maximal: boolean, spawnInitialFly: boolean): void {
+    const moteCount = maximal ? 60 : 32;
+    for (let i = 0; i < moteCount; i++) {
+      this.dustMotes.push({
+        x: 28 + ((i * 23) % (WORLD_W - 56)),
+        y: 28 + ((i * 41) % Math.max(60, this.waterY - 46)),
+        vy: 2.2 + (i % 4) * 0.7,
+        phase: i * 0.7,
+      });
+    }
+    this.seedSubtleGlassAlgae();
+    if (spawnInitialFly) {
+      this.spawnFlyAt(296, 174);
+    }
+  }
+
+  public triggerShowcaseCue(cue: 'pearling' | 'hunt' | 'mist' | 'fireflies'): void {
+    if (cue === 'pearling') {
+      for (const st of this.stems) {
+        if (st.species === 'rotala' && st.x < 320 && this.bubbles.length < 64) {
+          const joints = getStemJoints(st, this.elapsed, this.windWaveX, this.windEnergy);
+          const tip = joints[joints.length - 1];
+          this.bubbles.push({ x: tip.x, y: Math.max(this.waterY + 4, tip.y), vy: 18, phase: Math.random() * 6, bright: true });
+        }
+      }
+    } else if (cue === 'hunt') {
+      const cobalt = this.frogs.find((f) => f.species === 'cobalt');
+      if (cobalt) {
+        this.spawnFlyAt(cobalt.x + 22, Math.max(40, cobalt.y - 8));
+      }
+      if (this.flytraps.length > 0) {
+        const t = this.flytraps[0];
+        this.spawnFlyAt(t.x, t.y - 8);
+      }
+    } else if (cue === 'mist') {
+      for (let i = 0; i < 18; i++) {
+        this.particles.push({
+          x: 42 + i * 28,
+          y: 26,
+          vx: 8,
+          vy: 130 + (i % 3) * 20,
+          color: '#c9f8ff',
+          age: 0,
+          life: 1.5,
+          gravity: 40,
+        });
+      }
+    } else if (cue === 'fireflies') {
+      for (const m of this.mushroomClusters) {
+        for (let i = 0; i < 4; i++) {
+          this.spores.push({
+            x: m.x + (i - 1.5) * 4,
+            y: m.y - 8,
+            vy: 12,
+            phase: i,
+            cyan: m.type === 'cyan',
+            age: 0,
+            life: 3.4,
+          });
+        }
+      }
+    }
+  }
+
+  private archYAt(x: number): number {
+    const t = Math.max(0, Math.min(1, (x - 138) / (444 - 138)));
+    const it = 1 - t;
+    const approxY = Math.round(it * it * 230 + 2 * it * t * 142 + t * t * 134 - 10);
+    return this.surfaceAt(x, approxY);
+  }
+
+  private seedSubtleGlassAlgae(): void {
+    for (let r = 0; r < GRID_ROWS; r++) {
+      for (let c = 0; c < GRID_COLS; c++) {
+        const edgeX = c < 3 || c > GRID_COLS - 4;
+        const nearWater = r >= 23 && r <= 30;
+        if (edgeX && nearWater) {
+          this.glassAlgae[r * GRID_COLS + c] = 0.28;
+        }
+        if (r < 4 || c < 2 || c > GRID_COLS - 3) {
+          this.glassFog[r * GRID_COLS + c] = 0.14;
+        }
+      }
+    }
+  }
+
+  public getAverageAlgaeAndFog(): { algaePct: number; fogPct: number } {
+    let aSum = 0;
+    let fSum = 0;
+    const n = this.glassAlgae.length;
+    for (let i = 0; i < n; i++) {
+      aSum += this.glassAlgae[i];
+      fSum += this.glassFog[i];
+    }
+    return {
+      algaePct: Math.round((aSum / n) * 100),
+      fogPct: Math.round((fSum / n) * 100),
+    };
+  }
+
+  public tapInteract(wx: number, wy: number): string | null {
+    for (const f of this.frogs) {
+      if (Math.hypot(f.x - wx, f.y - 6 - wy) < 18) {
+        this.hooks.onFrogCroak?.();
+        this.particles.push({
+          x: f.x,
+          y: f.y - 14,
+          vx: (Math.random() - 0.5) * 10,
+          vy: -18,
+          color: '#ff6f8e',
+          age: 0,
+          life: 0.9,
+          gravity: 0,
+        });
+        if (f.state === 'idle') this.startRandomFrogHop(f);
+        return f.species === 'cobalt' ? '钴蓝箭毒蛙欢快地叫了一声 ♥' : '明黄箭毒蛙轻跃了一下 ♥';
+      }
+    }
+
+    for (const iso of this.isopods) {
+      if (Math.hypot(iso.x - wx, iso.y - 3 - wy) < 14) {
+        iso.rollTimer = 2.2;
+        this.hooks.onMossTap?.();
+        return '小黄鸭鼠妇缩成球滚动了';
+      }
+    }
+
+    for (const trap of this.flytraps) {
+      if (Math.hypot(trap.x - wx, trap.y - 9 - wy) < 16) {
+        if (trap.state === 'open') {
+          trap.state = 'snap';
+          trap.stateTimer = 0.09;
+          this.hooks.onTrapSnap?.();
+          return '捕蝇草咔哒合拢了夹叶！';
+        }
+      }
+    }
+
+    for (const sn of this.snails) {
+      if (Math.hypot(sn.x - wx, sn.y - 4 - wy) < 14) {
+        sn.tuckTimer = 2.6;
+        return '黄金螺害羞地缩回壳里';
+      }
+    }
+
+    if (wy >= this.waterY - 2 && wy <= 332) {
+      this.ripples.push({ x: wx, radius: 2, age: 0, life: 0.9 });
+      this.hooks.onWaterDrop?.();
+      for (const sh of this.shrimps) {
+        if (Math.hypot(sh.x - wx, sh.y - wy) < 58) {
+          sh.mode = 'flee';
+          sh.vx = -sh.facing * (54 + Math.random() * 22);
+          sh.vy = -22 - Math.random() * 12;
+          sh.timer = 0.72;
+        }
+      }
+      return null;
+    }
+
+    this.scrubAt(wx, wy, 14, true);
+    return null;
+  }
+
+  public dropFood(wx: number, wy: number): void {
+    const startY = Math.min(wy, this.waterY - 2);
+    for (let i = 0; i < 4; i++) {
+      if (this.pellets.length >= 32) this.pellets.shift();
+      this.pellets.push({
+        x: Math.max(24, Math.min(WORLD_W - 24, wx + (Math.random() - 0.5) * 16)),
+        y: Math.max(100, startY + (Math.random() - 0.5) * 8),
+        vx: (Math.random() - 0.5) * 9,
+        vy: 12 + Math.random() * 6,
+        settled: false,
+        eaten: false,
+        age: 0,
+      });
+    }
+    this.ripples.push({ x: wx, radius: 2, age: 0, life: 0.8 });
+    this.hooks.onWaterDrop?.();
+  }
+
+  public releaseFruitFlies(wx: number, wy: number): void {
+    const clampedY = Math.min(this.waterY - 16, Math.max(48, wy));
+    for (let i = 0; i < 3; i++) {
+      this.spawnFlyAt(
+        Math.max(28, Math.min(WORLD_W - 28, wx + (Math.random() - 0.5) * 20)),
+        Math.max(42, Math.min(this.waterY - 18, clampedY + (Math.random() - 0.5) * 16))
+      );
+    }
+  }
+
+  private spawnFlyAt(x: number, y: number): void {
+    if (this.fruitFlies.length >= 14) this.fruitFlies.shift();
+    this.fruitFlies.push({
+      id: this.nextId++,
+      x,
+      y,
+      vx: (Math.random() - 0.5) * 30,
+      vy: (Math.random() - 0.5) * 20,
+      anchorX: x,
+      anchorY: y,
+      phase: Math.random() * 6.28,
+      caught: false,
+      age: 0,
+    });
+  }
+
+  public cutAlongSegment(x0: number, y0: number, x1: number, y1: number): number {
+    let cuts = 0;
+    const hitRadiusSq = 38;
+
+    for (const p of this.stems) {
+      if (p.segments <= 1) continue;
+      const pts = getStemJoints(p, this.elapsed, this.windWaveX, this.windEnergy);
+      for (let s = 2; s < pts.length; s++) {
+        const pt = pts[s];
+        if (distPointToSegSq(pt.x, pt.y, x0, y0, x1, y1) <= hitRadiusSq) {
+          const cutSegs = p.segments - (s - 1);
+          p.segments = Math.max(1, s - 1);
+          p.regrowTimer = 8.0;
+          this.cutFragments.push({
+            kind: 'water',
+            color: p.species === 'rotala' ? '#a82c42' : '#2b6b35',
+            tipColor: p.species === 'rotala' ? '#ff828c' : '#80c250',
+            x: pt.x,
+            y: pt.y,
+            vx: (Math.random() - 0.5) * 9,
+            vy: -16 - Math.random() * 8,
+            len: Math.max(6, Math.min(22, cutSegs * p.segLen)),
+            age: 0,
+            life: 14,
+            phase: Math.random() * 6.28,
+          });
+          cuts++;
+          break;
+        }
+      }
+    }
+
+    for (const v of this.vines) {
+      if (v.segments <= 2) continue;
+      const pts = getVineJoints(v, this.elapsed, this.windWaveX, this.windEnergy);
+      for (let s = 2; s < pts.length; s++) {
+        const pt = pts[s];
+        if (distPointToSegSq(pt.x, pt.y, x0, y0, x1, y1) <= hitRadiusSq) {
+          const cutSegs = v.segments - (s - 1);
+          v.segments = Math.max(2, s - 1);
+          v.regrowTimer = 10.0;
+          this.cutFragments.push({
+            kind: 'air',
+            color: '#2b6b35',
+            tipColor: '#80c250',
+            x: pt.x,
+            y: pt.y,
+            vx: (Math.random() - 0.5) * 16 + this.windEnergy * 20,
+            vy: 18,
+            len: Math.max(6, Math.min(20, cutSegs * v.segLen)),
+            age: 0,
+            life: 12,
+            phase: Math.random() * 6.28,
+          });
+          cuts++;
+          break;
+        }
+      }
+    }
+
+    if (cuts > 0) this.hooks.onSnip?.();
+    return cuts;
+  }
+
+  public plantAt(wx: number, wy: number, species: StemSpecies): boolean {
+    if (wy < this.waterY + 4 || wx < 24 || wx > WORLD_W - 24) return false;
+    const baseY = this.sandAt(wx);
+    const maxSegments = species === 'vallisneria' ? 13 : species === 'rotala' ? 12 : species === 'anubias' ? 3 : 2;
+    this.stems.push({
+      id: this.nextId++,
+      species,
+      x: Math.round(wx),
+      baseY,
+      depth: Math.random() < 0.7 ? 'front' : 'back',
+      segments: Math.max(2, Math.round(maxSegments * 0.65)),
+      maxSegments,
+      segLen: species === 'vallisneria' ? 4.8 : 4.5,
+      phase: Math.random() * 6.28,
+      regrowTimer: 3.0,
+      oxygenTimer: 1.0,
+    });
+    for (let i = 0; i < 8; i++) {
+      this.particles.push({
+        x: wx + (Math.random() - 0.5) * 10,
+        y: baseY - 1,
+        vx: (Math.random() - 0.5) * 26,
+        vy: -16 - Math.random() * 14,
+        color: i % 2 === 0 ? '#746750' : '#40392c',
+        age: 0,
+        life: 0.75 + Math.random() * 0.4,
+        gravity: 32,
+      });
+    }
+    this.hooks.onPlantSilt?.();
+    return true;
+  }
+
+  public paintMossAt(wx: number, wy: number): boolean {
+    const ix = Math.round(wx);
+    const iy = Math.round(wy);
+    if (ix < 2 || ix >= WORLD_W - 2 || iy < 2 || iy >= this.waterY - 2) return false;
+    let layer: 1 | 2 | 0 = 0;
+    for (let dy = -3; dy <= 3 && layer === 0; dy++) {
+      for (let dx = -3; dx <= 3 && layer === 0; dx++) {
+        const v = this.surfaceTopMask[Math.max(0, Math.min(this.surfaceTopMask.length - 1, (iy + dy) * WORLD_W + (ix + dx)))];
+        if (v === 2 || v === 1) layer = v;
+      }
+    }
+    if (layer === 0) return false;
+    const ok = this.hooks.onPaintMoss?.(wx, wy, layer) ?? true;
+    if (ok) this.hooks.onMossTap?.();
+    return ok;
+  }
+
+  public applyCyclingCarryover(snap: {
+    bloom: number;
+    tannin: number;
+    biofilm: number;
+    brownAlgae: number;
+    whiteMold?: number;
+    qualityScore: number;
+    isCycled: boolean;
+  }): void {
+    this.cyclingMaturity = Math.max(0.35, Math.min(1, snap.qualityScore / 100));
+    this.whiteMold = snap.whiteMold ?? 0;
+    if (snap.isCycled) {
+      this.waterBloom = 0.02;
+      this.brownAlgaeLevel = 0;
+      this.woodBiofilm = Math.min(0.12, snap.biofilm);
+      this.waterTannin = snap.tannin * 0.85;
+      this.fishStress = 0;
+    } else {
+      this.waterBloom = Math.max(0.18, snap.bloom);
+      this.brownAlgaeLevel = Math.max(0.16, snap.brownAlgae);
+      this.woodBiofilm = snap.biofilm;
+      this.waterTannin = snap.tannin;
+      this.fishStress = 0.35;
+      for (let r = 25; r < 33; r++) {
+        for (let c = 0; c < GRID_COLS; c++) {
+          if (c < 14 || c > GRID_COLS - 15 || r >= 30) {
+            this.glassAlgae[r * GRID_COLS + c] = Math.min(0.38, 0.14 + snap.brownAlgae * 0.25);
+          }
+        }
+      }
+    }
+  }
+
+  public scrubAt(wx: number, wy: number, radius = 26, fogOnly = false): void {
+    this.brushPos = { x: wx, y: wy, active: !fogOnly };
+    const c0 = Math.max(0, Math.floor((wx - radius) / CELL_PX));
+    const c1 = Math.min(GRID_COLS - 1, Math.floor((wx + radius) / CELL_PX));
+    const r0 = Math.max(0, Math.floor((wy - radius) / CELL_PX));
+    const r1 = Math.min(GRID_ROWS - 1, Math.floor((wy + radius) / CELL_PX));
+
+    let cleaned = false;
+    for (let r = r0; r <= r1; r++) {
+      for (let c = c0; c <= c1; c++) {
+        const cx = (c + 0.5) * CELL_PX;
+        const cy = (r + 0.5) * CELL_PX;
+        const dist = Math.hypot(cx - wx, cy - wy);
+        if (dist > radius) continue;
+        const idx = r * GRID_COLS + c;
+        const strength = 1 - dist / radius;
+        if (this.glassFog[idx] > 0.01) {
+          this.glassFog[idx] = Math.max(0, this.glassFog[idx] - strength * 0.75);
+          cleaned = true;
+        }
+        if (!fogOnly && this.glassAlgae[idx] > 0.01) {
+          this.glassAlgae[idx] = Math.max(0, this.glassAlgae[idx] - strength * 0.85);
+          cleaned = true;
+        }
+      }
+    }
+    if (!fogOnly && this.brownAlgaeLevel > 0.01) {
+      this.brownAlgaeLevel = Math.max(0, this.brownAlgaeLevel - 0.015);
+      cleaned = true;
+    }
+    if (cleaned && !fogOnly) this.hooks.onScrub?.();
+  }
+
+  public releaseBrush(): void {
+    this.brushPos.active = false;
+  }
+
+  public step(rawSec: number): void {
+    const sec = Math.min(0.05, Math.max(0.001, rawSec));
+    this.elapsed += sec;
+
+    const targetLv = this.lighting === 'day' ? 0 : this.lighting === 'dusk' ? 1 : 2;
+    if (Math.abs(this.lightBlend - targetLv) > 0.001) {
+      const rate = sec / 1.2;
+      this.lightBlend =
+        this.lightBlend < targetLv ? Math.min(targetLv, this.lightBlend + rate) : Math.max(targetLv, this.lightBlend - rate);
+    }
+
+    const targetWind = this.isFanning ? 1 : 0.12;
+    this.windEnergy += (targetWind - this.windEnergy) * Math.min(1, sec * 4);
+    this.windWaveX += (this.isFanning ? 190 : 48) * sec;
+    if (this.windWaveX > WORLD_W + 110) this.windWaveX = -100;
+
+    if (this.isMisting) {
+      this.bromeliadWater = Math.min(1, this.bromeliadWater + sec * 0.35);
+      this.humidityPct = Math.min(99, this.humidityPct + sec * 14);
+      this.mistTimer -= sec;
+      if (this.mistTimer <= 0) {
+        this.mistTimer = 0.07;
+        const rx = 34 + Math.random() * (WORLD_W - 68);
+        this.particles.push({
+          x: rx,
+          y: 12,
+          vx: (Math.random() - 0.5) * 16 + this.windEnergy * 20,
+          vy: 160 + Math.random() * 50,
+          color: '#b8f3ff',
+          age: 0,
+          life: 1.6,
+          gravity: 55,
+        });
+      }
+      for (let i = 0; i < this.glassFog.length; i++) {
+        this.glassFog[i] = Math.min(0.82, this.glassFog[i] + sec * 0.14);
+      }
+    } else {
+      this.bromeliadWater = Math.max(0.05, this.bromeliadWater - sec * 0.012);
+      const targetHum = this.isFanning ? Math.max(50, this.baseHumidity - 14) : this.baseHumidity;
+      this.humidityPct += (targetHum - this.humidityPct) * sec * (this.isFanning ? 0.5 : 0.08);
+      if (this.isFanning || this.humidityPct < 72) {
+        const clearRate = this.isFanning ? 0.34 : 0.03;
+        for (let i = 0; i < this.glassFog.length; i++) {
+          this.glassFog[i] = Math.max(0, this.glassFog[i] - sec * clearRate);
+        }
+      } else if (this.humidityPct >= 82) {
+        for (let i = 0; i < this.glassFog.length; i++) {
+          if (Math.random() < sec * 0.012) {
+            this.glassFog[i] = Math.min(0.42, this.glassFog[i] + 0.012);
+          }
+        }
+      }
+    }
+
+    if (this.moldRisk >= 0.45 && this.humidityPct >= 78 && !this.hasSpringtail && !this.isFanning) {
+      this.whiteMold = Math.min(0.85, this.whiteMold + sec * 0.008);
+    } else if (this.whiteMold > 0) {
+      const moldClear = this.hasSpringtail || this.isFanning ? 0.025 : 0.004;
+      this.whiteMold = Math.max(0, this.whiteMold - sec * moldClear);
+    }
+
+    this.sulfideTimer -= sec;
+    if (this.sulfideTimer <= 0) {
+      this.sulfideTimer = 2.4 + Math.random() * 2.0;
+      const probeX = 48 + Math.floor(Math.random() * (WORLD_W - 96));
+      if (sampleDrainageAt(this.drainageProfile, probeX) < 0.42 && this.bubbles.length < 56) {
+        this.bubbles.push({
+          x: probeX,
+          y: this.sandAt(probeX) - 2,
+          vy: 9 + Math.random() * 5,
+          phase: Math.random() * 6.28,
+          bright: false,
+        });
+      }
+    }
+
+    const algaeRateMult = Math.max(0.45, (0.55 + this.algaeRisk * 1.1) * (1.35 - this.cyclingMaturity * 0.35));
+    for (let r = 23; r < 33; r++) {
+      for (let c = 0; c < GRID_COLS; c++) {
+        if (Math.random() < sec * 0.015 * algaeRateMult) {
+          const idx = r * GRID_COLS + c;
+          this.glassAlgae[idx] = Math.min(0.65, this.glassAlgae[idx] + 0.012);
+        }
+      }
+    }
+    if (this.waterBloom > 0.02 && this.flowIntensity > 0.2) {
+      this.waterBloom = Math.max(0.02, this.waterBloom - sec * 0.008 * this.cyclingMaturity);
+    }
+    if (this.brownAlgaeLevel > 0) {
+      const grazerBoost = this.shrimps.length * 0.004 + this.snails.length * 0.006;
+      this.brownAlgaeLevel = Math.max(0, this.brownAlgaeLevel - sec * (0.003 + grazerBoost));
+    }
+    if (this.fishStress > 0) {
+      this.fishStress = Math.max(0, this.fishStress - sec * 0.02 * this.cyclingMaturity);
+    }
+
+    // Waterfall plunge bubbles (scales with real waterfallX & flowIntensity; quiet still water emits almost none)
+    this.waterfallBubbleTimer -= sec;
+    if (this.waterfallBubbleTimer <= 0 && this.flowIntensity > 0.45) {
+      const isRapids = this.flowIntensity >= 1.3;
+      this.waterfallBubbleTimer = (isRapids ? 0.09 : 0.24 + Math.random() * 0.14) / Math.max(0.5, this.flowIntensity);
+      const wfX = this.hooks.getWaterfallX ? this.hooks.getWaterfallX() : 78;
+      const count = isRapids ? 2 : 1;
+      for (let bi = 0; bi < count; bi++) {
+        this.bubbles.push({
+          x: Math.max(12, Math.min(WORLD_W - 12, wfX - 12 + Math.random() * 34)),
+          y: this.waterY + 6 + Math.random() * (isRapids ? 34 : 22),
+          vy: (isRapids ? 22 : 16) + Math.random() * 14,
+          phase: Math.random() * 6.28,
+          bright: isRapids && bi === 0,
+        });
+      }
+    }
+
+    // Periodic glistening vine dewdrop falling into the stream
+    this.dewTimer -= sec;
+    if (this.dewTimer <= 0 && this.vines.length > 0) {
+      this.dewTimer = 2.4 + Math.random() * 2.2;
+      const v = this.vines[Math.floor(Math.random() * this.vines.length)];
+      const pts = getVineJoints(v, this.elapsed, this.windWaveX, this.windEnergy);
+      const tip = pts[pts.length - 1];
+      if (tip.y < this.waterY - 14) {
+        this.particles.push({
+          x: tip.x,
+          y: tip.y + 1,
+          vx: this.windEnergy * 10,
+          vy: 18,
+          color: '#aef7ff',
+          age: 0,
+          life: 2.2,
+          gravity: 115,
+        });
+      }
+    }
+
+    for (const st of this.stems) {
+      if (st.segments < st.maxSegments) {
+        st.regrowTimer -= sec;
+        if (st.regrowTimer <= 0) {
+          st.segments += 1;
+          st.regrowTimer = 9.0;
+        }
+      }
+      if (this.lightBlend < 1.3 && st.segments >= 3) {
+        st.oxygenTimer -= sec;
+        if (st.oxygenTimer <= 0) {
+          st.oxygenTimer = 1.5 + Math.random() * 2.6;
+          const joints = getStemJoints(st, this.elapsed, this.windWaveX, this.windEnergy);
+          const tip = joints[joints.length - 1];
+          if (this.bubbles.length < 56) {
+            this.bubbles.push({
+              x: tip.x,
+              y: Math.max(this.waterY + 4, tip.y),
+              vy: 13 + Math.random() * 8,
+              phase: Math.random() * 6.28,
+              bright: true,
+            });
+          }
+        }
+      }
+    }
+
+    for (const v of this.vines) {
+      if (v.segments < v.maxSegments) {
+        v.regrowTimer -= sec;
+        if (v.regrowTimer <= 0) {
+          v.segments += 1;
+          v.regrowTimer = 11.0;
+        }
+      }
+    }
+
+    this.updateFloaters(sec);
+    this.updateFragments(sec);
+    this.updatePellets(sec);
+    this.updateFliesAndFlytraps(sec);
+    this.updateFrogs(sec);
+    this.updateTetras(sec);
+    this.updateShrimps(sec);
+    this.updateSnails(sec);
+    this.updateIsopods(sec);
+    this.updateMorpho(sec);
+    this.updateParticlesAndSpores(sec);
+  }
+
+  private updateMorpho(sec: number): void {
+    if (!this.morpho) return;
+    const m = this.morpho;
+    const isNight = this.lighting === 'night' || this.lightBlend > 1.35;
+    if (isNight) {
+      m.state = 'perched';
+      m.x += (this.dendrobiumPos.x - 4 - m.x) * Math.min(1, sec * 2.5);
+      m.y += (this.dendrobiumPos.y - 10 - m.y) * Math.min(1, sec * 2.5);
+      m.wingPhase += sec * 1.4;
+      return;
+    }
+
+    m.timer -= sec;
+    if (m.state === 'perched') {
+      m.wingPhase += sec * 2.6;
+      if (m.timer <= 0) {
+        m.state = 'fly';
+        m.timer = 4.2 + Math.random() * 2.8;
+      }
+    } else {
+      m.flightTime += sec * 0.85;
+      m.wingPhase += sec * 13.5;
+      const targetX = 320 + Math.sin(m.flightTime) * 145;
+      const targetY = Math.min(this.waterY - 36, 98 + Math.sin(m.flightTime * 2.0) * 32);
+      const dx = targetX - m.x;
+      if (Math.abs(dx) > 1.2) m.facing = dx >= 0 ? 1 : -1;
+      m.x += dx * Math.min(1, sec * 3.0);
+      m.y += (targetY - m.y) * Math.min(1, sec * 3.0);
+
+      if (m.timer <= 0 && Math.hypot(m.x - this.dendrobiumPos.x, m.y - (this.dendrobiumPos.y - 10)) < 58) {
+        m.state = 'perched';
+        m.x = this.dendrobiumPos.x - 4;
+        m.y = this.dendrobiumPos.y - 10;
+        m.timer = 2.6;
+      }
+    }
+  }
+
+  private updateFloaters(sec: number): void {
+    for (const fl of this.floaters) {
+      const cascadePush = fl.x < 130 ? 8 : 0;
+      fl.x += (fl.vx + this.windEnergy * 10 + cascadePush) * sec;
+      if (fl.x < 118) {
+        fl.x = 118;
+        fl.vx = Math.abs(fl.vx);
+      } else if (fl.x > 578) {
+        fl.x = 578;
+        fl.vx = -Math.abs(fl.vx);
+      }
+    }
+  }
+
+  private updateFragments(sec: number): void {
+    for (let i = this.cutFragments.length - 1; i >= 0; i--) {
+      const f = this.cutFragments[i];
+      f.age += sec;
+      if (f.age >= f.life) {
+        this.cutFragments.splice(i, 1);
+        continue;
+      }
+      if (f.kind === 'water') {
+        if (f.y > this.waterY + 2) {
+          f.y += f.vy * sec;
+          f.vy = Math.min(-5, f.vy * 0.96);
+          f.x += Math.sin(this.elapsed * 2.2 + f.phase) * 6 * sec;
+        } else {
+          f.y = this.waterY + 1 + Math.sin(this.elapsed * 2.5 + f.phase) * 1.2;
+          f.x += (7 + this.windEnergy * 16 + Math.sin(f.phase) * 3) * sec;
+          if (f.x > WORLD_W - 18) f.x = WORLD_W - 18;
+        }
+      } else {
+        if (f.y < this.waterY + 1) {
+          f.vx += Math.sin(this.elapsed * 6 + f.phase) * 20 * sec;
+          f.vx *= Math.pow(0.3, sec);
+          f.x += f.vx * sec;
+          f.y += f.vy * sec;
+          if (f.y >= this.waterY) {
+            this.ripples.push({ x: f.x, radius: 1, age: 0, life: 0.65 });
+          }
+        } else {
+          f.y = this.waterY + 1;
+          f.x += 6 * sec;
+        }
+      }
+    }
+  }
+
+  private updatePellets(sec: number): void {
+    for (let i = this.pellets.length - 1; i >= 0; i--) {
+      const p = this.pellets[i];
+      p.age += sec;
+      if (p.eaten || p.age > 35) {
+        this.pellets.splice(i, 1);
+        continue;
+      }
+      if (!p.settled) {
+        const prevY = p.y;
+        p.y += p.vy * sec;
+        if (prevY < this.waterY && p.y >= this.waterY) {
+          p.vy = 13 + Math.random() * 5;
+          p.vx *= 0.35;
+          this.ripples.push({ x: p.x, radius: 1, age: 0, life: 0.6 });
+        }
+        p.x += (p.vx + Math.sin(this.elapsed * 4 + i) * 4) * sec;
+        p.x = Math.max(20, Math.min(WORLD_W - 20, p.x));
+        const floor = this.sandAt(p.x) - 1;
+        if (p.y >= floor) {
+          p.y = floor;
+          p.settled = true;
+        }
+      }
+    }
+  }
+
+  private updateFliesAndFlytraps(sec: number): void {
+    const isNight = this.lighting === 'night' || this.lightBlend > 1.4;
+    if (!isNight) {
+      this.wildFlyTimer -= sec;
+      if (this.wildFlyTimer <= 0) {
+        this.wildFlyTimer = 7.5 + Math.random() * 6.0;
+        if (this.fruitFlies.length < 3) {
+          this.spawnFlyAt(180 + Math.random() * 320, 120 + Math.random() * 85);
+        }
+      }
+    }
+
+    for (let i = this.fruitFlies.length - 1; i >= 0; i--) {
+      const f = this.fruitFlies[i];
+      f.age += sec;
+      if (f.caught || f.age > 45) {
+        this.fruitFlies.splice(i, 1);
+        continue;
+      }
+      f.vx += (f.anchorX - f.x) * 2.2 * sec + Math.sin(this.elapsed * 7 + f.phase) * 52 * sec;
+      f.vy += (f.anchorY - f.y) * 2.2 * sec + Math.cos(this.elapsed * 9 + f.phase) * 44 * sec;
+      f.vx *= Math.pow(0.25, sec);
+      f.vy *= Math.pow(0.25, sec);
+      f.x = Math.max(24, Math.min(WORLD_W - 24, f.x + f.vx * sec));
+      f.y = Math.max(28, Math.min(this.waterY - 10, f.y + f.vy * sec));
+    }
+
+    for (const trap of this.flytraps) {
+      if (trap.state === 'open') {
+        for (const fly of this.fruitFlies) {
+          if (fly.caught) continue;
+          if (Math.hypot(fly.x - trap.x, fly.y - (trap.y - 9)) < 13.5) {
+            fly.caught = true;
+            trap.state = 'snap';
+            trap.stateTimer = 0.09;
+            this.hooks.onTrapSnap?.();
+            break;
+          }
+        }
+      } else {
+        trap.stateTimer -= sec;
+        if (trap.stateTimer <= 0) {
+          if (trap.state === 'snap') {
+            trap.state = 'closed';
+            trap.stateTimer = 4.2;
+          } else if (trap.state === 'closed') {
+            trap.state = 'digest';
+            trap.stateTimer = 4.0;
+          } else {
+            trap.state = 'open';
+            trap.stateTimer = 0;
+          }
+        }
+      }
+    }
+  }
+
+  private isPerchBusy(idx: number, selfSpecies: FrogSpecies): boolean {
+    return this.frogs.some((other) => other.species !== selfSpecies && other.perchIdx === idx);
+  }
+
+  private startRandomFrogHop(frog: DartFrog): void {
+    const candidates = frog.allowedPerches.filter((idx) => idx !== frog.perchIdx && !this.isPerchBusy(idx, frog.species));
+    if (candidates.length === 0) return;
+    const nextIdx = candidates[Math.floor(Math.random() * candidates.length)];
+    frog.perchIdx = nextIdx;
+    frog.hopIntoBath = false;
+    frog.hopFrom = { x: frog.x, y: frog.y };
+    frog.hopTo = { x: this.frogPerches[nextIdx].x, y: this.frogPerches[nextIdx].y };
+    frog.facing = frog.hopTo.x < frog.hopFrom.x ? -1 : 1;
+    frog.state = 'crouch';
+    frog.stateTimer = 0.22;
+  }
+
+  private updateFrogs(sec: number): void {
+    const isNight = this.lighting === 'night' || this.lightBlend > 1.4;
+
+    for (const f of this.frogs) {
+      f.blinkTimer -= sec;
+      if (f.blinkTimer <= -0.15) f.blinkTimer = 2.2 + Math.random() * 3.8;
+
+      if (!isNight && f.state === 'idle') {
+        let nearestFly: FruitFly | null = null;
+        let bestDist = 72;
+        for (const fly of this.fruitFlies) {
+          if (fly.caught) continue;
+          const d = Math.hypot(fly.x - f.x, fly.y - (f.y - 6));
+          if (d < bestDist) {
+            bestDist = d;
+            nearestFly = fly;
+          }
+        }
+        if (nearestFly) {
+          f.facing = nearestFly.x < f.x ? -1 : 1;
+          f.tongueTarget = { x: nearestFly.x, y: nearestFly.y };
+          f.state = 'stalk';
+          f.stateTimer = 0.24;
+          nearestFly.caught = true;
+          continue;
+        }
+      }
+
+      f.stateTimer -= sec;
+
+      if (f.state === 'idle') {
+        if (f.stateTimer <= 0) {
+          if (isNight) {
+            if (f.perchIdx !== f.shelterPerchIdx) {
+              f.perchIdx = f.shelterPerchIdx;
+              f.hopIntoBath = false;
+              f.hopFrom = { x: f.x, y: f.y };
+              f.hopTo = this.frogPerches[f.shelterPerchIdx];
+              f.facing = f.hopTo.x < f.hopFrom.x ? -1 : 1;
+              f.state = 'crouch';
+              f.stateTimer = 0.22;
+            } else {
+              f.state = 'sleep';
+              f.stateTimer = 5.0;
+            }
+            continue;
+          }
+          if (f.canBathe && this.bromeliadWater > 0.35 && Math.random() < 0.45) {
+            f.hopIntoBath = true;
+            f.hopFrom = { x: f.x, y: f.y };
+            f.hopTo = { x: this.bromeliadPos.x, y: this.bromeliadPos.y - 2 };
+            f.facing = f.hopTo.x < f.hopFrom.x ? -1 : 1;
+            f.state = 'crouch';
+            f.stateTimer = 0.22;
+            continue;
+          }
+          this.startRandomFrogHop(f);
+          if (f.state === 'idle') f.stateTimer = 3.0;
+        }
+      } else if (f.state === 'stalk') {
+        if (f.stateTimer <= 0) {
+          f.state = 'tongue';
+          f.tongueProgress = 0;
+          this.hooks.onTongueSnap?.();
+        }
+      } else if (f.state === 'tongue') {
+        f.tongueProgress += sec / 0.18;
+        if (f.tongueProgress >= 1) {
+          f.tongueProgress = 0;
+          f.tongueTarget = null;
+          f.state = 'idle';
+          f.stateTimer = 2.0 + Math.random() * 2.5;
+          this.particles.push({
+            x: f.x,
+            y: f.y - 13,
+            vx: 0,
+            vy: -16,
+            color: '#ff6f8e',
+            age: 0,
+            life: 0.75,
+            gravity: 0,
+          });
+        }
+      } else if (f.state === 'sleep') {
+        if (!isNight) {
+          f.state = 'idle';
+          f.stateTimer = 1.6 + Math.random() * 2.0;
+        }
+      } else if (f.state === 'crouch') {
+        if (f.stateTimer <= 0) {
+          f.state = 'leap';
+          f.hopProgress = 0;
+          f.depth = 'front';
+        }
+      } else if (f.state === 'leap') {
+        const dist = Math.hypot(f.hopTo.x - f.hopFrom.x, f.hopTo.y - f.hopFrom.y);
+        const dur = Math.max(0.36, Math.min(0.6, 0.34 + dist * 0.0014));
+        f.hopProgress += sec / dur;
+        if (f.hopProgress >= 1) {
+          f.x = f.hopTo.x;
+          f.y = f.hopTo.y;
+          if (f.hopIntoBath) {
+            f.state = 'bathing';
+            f.stateTimer = 14 + Math.random() * 10;
+            f.hopIntoBath = false;
+            for (let k = 0; k < 5; k++) {
+              this.particles.push({
+                x: f.x + (Math.random() - 0.5) * 10,
+                y: f.y - 4,
+                vx: (Math.random() - 0.5) * 36,
+                vy: -26 - Math.random() * 18,
+                color: '#aef2ff',
+                age: 0,
+                life: 0.6,
+                gravity: 75,
+              });
+            }
+          } else {
+            f.depth = this.frogPerches[f.perchIdx].depth;
+            f.state = 'idle';
+            f.stateTimer = 3.5 + Math.random() * 4.5;
+          }
+          continue;
+        }
+        const p = f.hopProgress;
+        const arcH = 22 + Math.min(30, dist * 0.18);
+        f.x = lerp(f.hopFrom.x, f.hopTo.x, p);
+        f.y = lerp(f.hopFrom.y, f.hopTo.y, p) - 4 * arcH * p * (1 - p);
+      } else if (f.state === 'bathing') {
+        if (f.stateTimer <= 0 || isNight) {
+          const destIdx = isNight ? f.shelterPerchIdx : 0;
+          f.perchIdx = destIdx;
+          f.hopIntoBath = false;
+          f.hopFrom = { x: f.x, y: f.y };
+          f.hopTo = this.frogPerches[destIdx];
+          f.facing = f.hopTo.x < f.hopFrom.x ? -1 : 1;
+          f.state = 'crouch';
+          f.stateTimer = 0.22;
+        }
+      }
+    }
+  }
+
+  private updateTetras(sec: number): void {
+    for (let i = 0; i < this.tetras.length; i++) {
+      const t = this.tetras[i];
+      if (t.flipCooldown > 0) t.flipCooldown = Math.max(0, t.flipCooldown - sec);
+
+      let ax = 0;
+      let ay = 0;
+
+      let targetPellet: FoodPellet | null = null;
+      let bestP = 96;
+      for (const pel of this.pellets) {
+        if (pel.eaten || pel.y < this.waterY + 2) continue;
+        const d = Math.hypot(pel.x - t.x, pel.y - t.y);
+        if (d < bestP) {
+          bestP = d;
+          targetPellet = pel;
+        }
+      }
+
+      if (targetPellet) {
+        if (bestP < 6) {
+          targetPellet.eaten = true;
+          this.particles.push({
+            x: targetPellet.x,
+            y: targetPellet.y,
+            vx: 0,
+            vy: -14,
+            color: '#b8fff6',
+            age: 0,
+            life: 0.35,
+            gravity: 0,
+          });
+        } else {
+          ax += ((targetPellet.x - t.x) / bestP) * 110;
+          ay += ((targetPellet.y - t.y) / bestP) * 85;
+        }
+      } else {
+        let cohX = 0;
+        let cohY = 0;
+        let aliX = 0;
+        let aliY = 0;
+        let sepX = 0;
+        let sepY = 0;
+        let count = 0;
+        for (let j = 0; j < this.tetras.length; j++) {
+          if (i === j) continue;
+          const o = this.tetras[j];
+          const dx = o.x - t.x;
+          const dy = o.y - t.y;
+          const d = Math.hypot(dx, dy);
+          if (d < 105) {
+            cohX += o.x;
+            cohY += o.y;
+            aliX += o.vx;
+            aliY += o.vy;
+            count++;
+            if (d < 22 && d > 0.1) {
+              sepX -= (dx / d) * (22 - d);
+              sepY -= (dy / d) * (22 - d);
+            }
+          }
+        }
+        if (count > 0) {
+          ax += (cohX / count - t.x) * 0.55 + (aliX / count - t.vx) * 0.65;
+          ay += (cohY / count - t.y) * 0.4 + (aliY / count - t.vy) * 0.55;
+        }
+        ax += sepX * 1.9 + Math.sin(this.elapsed * 0.7 + t.phase) * 11;
+        ay += sepY * 1.5 + Math.cos(this.elapsed * 1.1 + t.phase) * 5;
+      }
+
+      if (t.x < 56) ax += 72;
+      if (t.x > WORLD_W - 56) ax -= 72;
+      if (t.y < this.waterY + 14) ay += 55;
+      if (t.y > this.sandAt(t.x) - 12) ay -= 58;
+      if (this.fishStress > 0.2 && t.y > this.waterY + 18) {
+        ay -= this.fishStress * 36;
+      }
+
+      t.vx += ax * sec;
+      t.vy += ay * sec;
+      const spd = Math.hypot(t.vx, t.vy);
+      const maxSpd = targetPellet ? 54 : 34 + this.fishStress * 22;
+      const minSpd = 14;
+      if (spd > maxSpd) {
+        t.vx = (t.vx / spd) * maxSpd;
+        t.vy = (t.vy / spd) * maxSpd;
+      } else if (spd < minSpd && spd > 0.01) {
+        t.vx = (t.vx / spd) * minSpd;
+        t.vy = (t.vy / spd) * minSpd;
+      }
+
+      t.x = Math.max(30, Math.min(WORLD_W - 30, t.x + t.vx * sec));
+      t.y = Math.max(this.waterY + 10, Math.min(this.sandAt(t.x) - 9, t.y + t.vy * sec));
+
+      if (t.flipCooldown <= 0) {
+        if (t.vx > 7 && t.facing !== 1) {
+          t.facing = 1;
+          t.flipCooldown = 0.55;
+        } else if (t.vx < -7 && t.facing !== -1) {
+          t.facing = -1;
+          t.flipCooldown = 0.55;
+        }
+      }
+    }
+  }
+
+  private updateShrimps(sec: number): void {
+    for (const sh of this.shrimps) {
+      sh.timer -= sec;
+      const floorY = this.sandAt(sh.x) - 2;
+
+      if (sh.mode === 'flee') {
+        sh.x += sh.vx * sec;
+        sh.y += sh.vy * sec;
+        sh.vx *= Math.pow(0.08, sec);
+        sh.vy *= Math.pow(0.08, sec);
+        sh.vy += 20 * sec;
+        if (sh.y > floorY) {
+          sh.y = floorY;
+          sh.vy = 0;
+        }
+        if (sh.timer <= 0) {
+          sh.mode = 'forage';
+          sh.timer = 3.0;
+        }
+      } else if (sh.mode === 'dart') {
+        sh.x += sh.vx * sec;
+        sh.y += sh.vy * sec;
+        sh.vx *= Math.pow(0.18, sec);
+        sh.vy *= Math.pow(0.18, sec);
+        sh.y = Math.max(this.waterY + 14, Math.min(floorY, sh.y + 12 * sec));
+        if (sh.timer <= 0) {
+          sh.mode = 'forage';
+          sh.timer = 4.0 + Math.random() * 3.0;
+        }
+      } else {
+        let nearPellet: FoodPellet | null = null;
+        let minD = 58;
+        for (const p of this.pellets) {
+          if (!p.settled || p.eaten) continue;
+          const d = Math.abs(p.x - sh.x);
+          if (d < minD) {
+            minD = d;
+            nearPellet = p;
+          }
+        }
+        if (nearPellet) {
+          sh.facing = nearPellet.x >= sh.x ? 1 : -1;
+          sh.x += sh.facing * 20 * sec;
+          if (minD < 5) nearPellet.eaten = true;
+        } else {
+          sh.x += sh.facing * 6 * sec;
+          if (sh.timer <= 0) {
+            const r = Math.random();
+            if (r < 0.2) {
+              sh.mode = 'dart';
+              sh.facing = Math.random() < 0.5 ? 1 : -1;
+              sh.vx = sh.facing * 38;
+              sh.vy = -14;
+              sh.timer = 0.85;
+            } else {
+              if (Math.abs(sh.x - this.valleyTargetX) > 48 && Math.random() < 0.65) {
+                sh.facing = this.valleyTargetX >= sh.x ? 1 : -1;
+              } else if (Math.random() < 0.4) {
+                sh.facing = sh.facing === 1 ? -1 : 1;
+              }
+              sh.timer = 3.5 + Math.random() * 3.5;
+            }
+          }
+        }
+        sh.y += (floorY - sh.y) * Math.min(1, sec * 4);
+      }
+
+      if (sh.x < 42) {
+        sh.x = 42;
+        sh.facing = 1;
+      } else if (sh.x > WORLD_W - 42) {
+        sh.x = WORLD_W - 42;
+        sh.facing = -1;
+      }
+    }
+  }
+
+  private updateSnails(sec: number): void {
+    const mineralBoost = this.waterSource === 'spring_mineral' ? 1.25 : 1.0;
+    for (const sn of this.snails) {
+      if (sn.tuckTimer > 0) {
+        sn.tuckTimer = Math.max(0, sn.tuckTimer - sec);
+        continue;
+      }
+      if (sn.turnTimer > 0) {
+        sn.turnTimer -= sec;
+        if (sn.turnTimer <= 0) sn.dir = sn.pendingDir;
+        continue;
+      }
+      sn.x += sn.dir * 4.5 * mineralBoost * sec;
+      if (sn.x > sn.maxX) {
+        sn.x = sn.maxX;
+        sn.pendingDir = -1;
+        sn.turnTimer = 0.45;
+      } else if (sn.x < sn.minX) {
+        sn.x = sn.minX;
+        sn.pendingDir = 1;
+        sn.turnTimer = 0.45;
+      }
+      sn.y = this.sandAt(sn.x) - 5;
+
+      const col = Math.max(0, Math.min(GRID_COLS - 1, Math.floor(sn.x / CELL_PX)));
+      const row = Math.max(0, Math.min(GRID_ROWS - 1, Math.floor(sn.y / CELL_PX)));
+      const idx = row * GRID_COLS + col;
+      if (this.glassAlgae[idx] > 0) {
+        this.glassAlgae[idx] = Math.max(0, this.glassAlgae[idx] - sec * 0.25 * mineralBoost);
+      }
+    }
+  }
+
+  private updateIsopods(sec: number): void {
+    for (const iso of this.isopods) {
+      if (iso.rollTimer > 0) {
+        iso.rollTimer -= sec;
+        iso.x = Math.max(iso.minX, Math.min(iso.maxX, iso.x + iso.dir * 14 * sec));
+      } else if (iso.turnTimer > 0) {
+        iso.turnTimer -= sec;
+        if (iso.turnTimer <= 0) iso.dir = iso.pendingDir;
+      } else {
+        iso.x += iso.dir * 12 * sec;
+        if (iso.x > iso.maxX) {
+          iso.x = iso.maxX;
+          iso.pendingDir = -1;
+          iso.turnTimer = 0.36;
+        } else if (iso.x < iso.minX) {
+          iso.x = iso.minX;
+          iso.pendingDir = 1;
+          iso.turnTimer = 0.36;
+        }
+      }
+      iso.y = iso.path === 'arch' ? this.archYAt(iso.x) : this.surfaceAt(iso.x, 180);
+    }
+  }
+
+  private updateParticlesAndSpores(sec: number): void {
+    for (let i = this.bubbles.length - 1; i >= 0; i--) {
+      const b = this.bubbles[i];
+      b.y -= b.vy * sec;
+      b.x += Math.sin(this.elapsed * 3.5 + b.phase) * 3.8 * sec;
+      if (b.y <= this.waterY + 1) {
+        if (b.bright && Math.random() < 0.35) {
+          this.ripples.push({ x: b.x, radius: 1, age: 0, life: 0.45 });
+        }
+        this.bubbles.splice(i, 1);
+      }
+    }
+
+    for (let i = this.ripples.length - 1; i >= 0; i--) {
+      const rp = this.ripples[i];
+      rp.age += sec;
+      rp.radius += 20 * sec;
+      if (rp.age >= rp.life) this.ripples.splice(i, 1);
+    }
+
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.age += sec;
+      if (p.age >= p.life) {
+        this.particles.splice(i, 1);
+        continue;
+      }
+      p.vy += p.gravity * sec;
+      p.x += p.vx * sec;
+      p.y += p.vy * sec;
+      if (p.gravity > 20 && Math.abs(p.y - this.waterY) < 3 && p.vy > 36) {
+        this.ripples.push({ x: p.x, radius: 1, age: 0, life: 0.55 });
+        this.particles.splice(i, 1);
+      }
+    }
+
+    for (const d of this.dustMotes) {
+      d.y -= d.vy * sec;
+      if (d.y < 16) d.y = this.waterY - 14;
+      d.x += Math.sin(this.elapsed * 0.8 + d.phase) * 1.6 * sec;
+    }
+
+    for (const ff of this.fireflies) {
+      ff.x = ff.bx + Math.sin(this.elapsed * 0.8 + ff.phase) * 15;
+      ff.y = ff.by + Math.cos(this.elapsed * 1.1 + ff.phase) * 9;
+    }
+
+    if (this.lightBlend > 0.3 && this.mushroomClusters.length > 0) {
+      this.sporeTimer -= sec;
+      if (this.sporeTimer <= 0 && this.spores.length < 28) {
+        this.sporeTimer = 0.24 + Math.random() * 0.32;
+        const m = this.mushroomClusters[Math.floor(Math.random() * this.mushroomClusters.length)];
+        this.spores.push({
+          x: m.x + (Math.random() - 0.5) * 12,
+          y: m.y - 8,
+          vy: 8 + Math.random() * 7,
+          phase: Math.random() * 6.28,
+          cyan: m.type === 'cyan',
+          age: 0,
+          life: 2.8 + Math.random() * 1.2,
+        });
+      }
+    }
+    for (let i = this.spores.length - 1; i >= 0; i--) {
+      const s = this.spores[i];
+      s.age += sec;
+      if (s.age >= s.life) {
+        this.spores.splice(i, 1);
+        continue;
+      }
+      s.y -= s.vy * sec;
+      s.x += Math.sin(this.elapsed * 2 + s.phase) * 4 * sec;
+    }
+  }
+}
