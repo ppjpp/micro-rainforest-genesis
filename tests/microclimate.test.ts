@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import { stepMicroClimate, type MicroClimateInput } from '../src/engine/MicroClimateLoop';
+
+function makeBaseInput(overrides: Partial<MicroClimateInput> = {}): MicroClimateInput {
+  return {
+    dtSec: 2.0,
+    simDay: 10,
+    humidityPct: 80,
+    tempC: 24,
+    nh3: 0.04,
+    no3: 12,
+    doMgL: 8.2,
+    lighting: 'day',
+    fanActive: false,
+    hasSpringtail: true,
+    shrimpCount: 6,
+    snailCount: 2,
+    floatingPlantCover: 0.25,
+    woodBiofilm: 0.1,
+    currentCrises: {
+      whiteMold: 0.05,
+      greenWater: 0.05,
+      duckweedCover: 0.15,
+      planaria: 0.0,
+    },
+    sanctuaryLock: false,
+    ...overrides,
+  };
+}
+
+describe('MicroClimateLoop crisis evolution & F2 mutations', () => {
+  it('increases whiteMold under stagnant high humidity and clears it with springtails + fan', () => {
+    const stagnant = stepMicroClimate(
+      makeBaseInput({
+        humidityPct: 95,
+        fanActive: false,
+        hasSpringtail: false,
+        currentCrises: { whiteMold: 0.1, greenWater: 0, duckweedCover: 0.1, planaria: 0 },
+      })
+    );
+    expect(stagnant.nextCrises.whiteMold).toBeGreaterThan(0.1);
+    expect(stagnant.warnings.some((w) => w.indexOf('白霉') !== -1)).toBe(true);
+
+    const ventilated = stepMicroClimate(
+      makeBaseInput({
+        humidityPct: 90,
+        fanActive: true,
+        hasSpringtail: true,
+        currentCrises: { whiteMold: stagnant.nextCrises.whiteMold, greenWater: 0, duckweedCover: 0.1, planaria: 0 },
+      })
+    );
+    expect(ventilated.nextCrises.whiteMold).toBeLessThan(stagnant.nextCrises.whiteMold);
+  });
+
+  it('caps all crises safely when sanctuaryLock is enabled', () => {
+    const locked = stepMicroClimate(
+      makeBaseInput({
+        sanctuaryLock: true,
+        humidityPct: 99,
+        hasSpringtail: false,
+        nh3: 2.0,
+        no3: 55,
+        doMgL: 3.0,
+        currentCrises: { whiteMold: 0.7, greenWater: 0.6, duckweedCover: 0.8, planaria: 0.5 },
+      })
+    );
+    expect(locked.nextCrises.whiteMold).toBeLessThanOrEqual(0.12);
+    expect(locked.nextCrises.greenWater).toBeLessThanOrEqual(0.12);
+    expect(locked.nextCrises.duckweedCover).toBeLessThanOrEqual(0.35);
+    expect(locked.nextCrises.planaria).toBeLessThanOrEqual(0.08);
+  });
+
+  it('unlocks F2 rare color-morph mutations when golden sweet-spot conditions are met', () => {
+    const res = stepMicroClimate(
+      makeBaseInput({
+        simDay: 12,
+        sweetSpotStreakDays: 3,
+        humidityPct: 82,
+        tempC: 24,
+        nh3: 0.02,
+        no3: 10,
+        doMgL: 8.4,
+        lighting: 'night',
+        shrimpCount: 6,
+        tanninLevel: 0.45,
+        mossCoverage: 0.6,
+        unlockedMutations: ['shrimp_goldback'],
+      })
+    );
+    expect(res.sweetSpotScore).toBeGreaterThanOrEqual(82);
+    expect(res.newlyUnlockedMutations).not.toContain('shrimp_goldback');
+    expect(res.newlyUnlockedMutations).toContain('rotala_crimson');
+    expect(res.newlyUnlockedMutations).toContain('frog_starlight');
+  });
+});

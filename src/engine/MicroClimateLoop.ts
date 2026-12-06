@@ -1,0 +1,165 @@
+export type MicroClimateLighting = 'day' | 'dusk' | 'night';
+
+export interface MicroClimateCrises {
+  whiteMold: number;
+  greenWater: number;
+  duckweedCover: number;
+  planaria: number;
+}
+
+export interface MicroClimateInput {
+  dtSec: number;
+  simDay: number;
+  humidityPct: number;
+  tempC: number;
+  nh3: number;
+  no3: number;
+  doMgL: number;
+  lighting: MicroClimateLighting;
+  fanActive: boolean;
+  hasSpringtail: boolean;
+  shrimpCount: number;
+  snailCount: number;
+  floatingPlantCover: number;
+  woodBiofilm: number;
+  currentCrises: MicroClimateCrises;
+  sanctuaryLock: boolean;
+  tanninLevel?: number;
+  mossCoverage?: number;
+  sweetSpotStreakDays?: number;
+  unlockedMutations?: readonly string[];
+}
+
+export interface MicroClimateResult {
+  nextCrises: MicroClimateCrises;
+  sweetSpotScore: number;
+  newlyUnlockedMutations: string[];
+  warnings: string[];
+}
+
+function clamp(v: number, min: number, max: number): number {
+  if (!Number.isFinite(v)) return min;
+  return Math.max(min, Math.min(max, v));
+}
+
+export function stepMicroClimate(input: MicroClimateInput): MicroClimateResult {
+  const dt = clamp(input.dtSec, 0.001, 5.0);
+  const c = input.currentCrises;
+
+  // 1. Aerial white mold: rises under high humidity (>88%) without ventilation or springtails
+  let whiteMold = clamp(c.whiteMold, 0, 1);
+  if (input.humidityPct > 88 && !input.fanActive && !input.hasSpringtail) {
+    const excess = (input.humidityPct - 88) / 12;
+    whiteMold = clamp(whiteMold + (0.012 + excess * 0.025) * dt, 0, 1);
+  } else {
+    let clearRate = 0.004;
+    if (input.hasSpringtail) clearRate += 0.026;
+    if (input.fanActive) clearRate += 0.035;
+    if (input.humidityPct < 78) clearRate += 0.008;
+    whiteMold = clamp(whiteMold - clearRate * dt, 0, 1);
+  }
+
+  // 2. Green water & duckweed bloom: rises under bright light + excess NO3; suppressed by grazers & shade
+  let greenWater = clamp(c.greenWater, 0, 1);
+  let duckweedCover = clamp(c.duckweedCover, 0, 1);
+  const brightLight = input.lighting === 'day' ? 1.0 : input.lighting === 'dusk' ? 0.35 : 0.0;
+  const grazerSuppression = Math.min(0.05, input.shrimpCount * 0.004 + input.snailCount * 0.009);
+
+  if (brightLight > 0.5 && input.no3 > 25) {
+    const nutrientExcess = clamp((input.no3 - 25) / 35, 0.1, 1.0);
+    const shadeFactor = Math.max(0.25, 1 - clamp(input.floatingPlantCover, 0, 0.85));
+    greenWater = clamp(greenWater + (0.014 * nutrientExcess * shadeFactor - grazerSuppression * 0.4) * dt, 0, 1);
+    duckweedCover = clamp(duckweedCover + 0.011 * nutrientExcess * dt, 0, 1);
+  } else {
+    const clearGreen = (input.lighting === 'night' ? 0.014 : 0.008) + grazerSuppression;
+    greenWater = clamp(greenWater - clearGreen * dt, 0, 1);
+    if (input.no3 < 15) {
+      duckweedCover = clamp(duckweedCover - 0.005 * dt, 0, 1);
+    }
+  }
+
+  // 3. Planaria risk: rises only when organic NH3 overload coincides with low dissolved O2
+  let planaria = clamp(c.planaria, 0, 1);
+  if (input.nh3 > 0.35 && input.doMgL < 5.5) {
+    const risk = clamp((input.nh3 - 0.35) * 0.6 + (5.5 - input.doMgL) * 0.25, 0.1, 1.0);
+    planaria = clamp(planaria + 0.015 * risk * dt, 0, 1);
+  } else if (input.nh3 <= 0.18 && input.doMgL >= 6.5) {
+    planaria = clamp(planaria - 0.02 * dt, 0, 1);
+  }
+
+  // 4. Sanctuary Lock caps all negative crises within harmless visual limits
+  if (input.sanctuaryLock) {
+    whiteMold = Math.min(whiteMold, 0.12);
+    greenWater = Math.min(greenWater, 0.12);
+    duckweedCover = Math.min(duckweedCover, 0.35);
+    planaria = Math.min(planaria, 0.08);
+  }
+
+  const nextCrises: MicroClimateCrises = {
+    whiteMold,
+    greenWater,
+    duckweedCover,
+    planaria,
+  };
+
+  // 5. Golden sweet-spot score (0..100)
+  let score = 100;
+  if (input.humidityPct < 65) score -= Math.min(20, (65 - input.humidityPct) * 0.8);
+  else if (input.humidityPct > 90) score -= Math.min(18, (input.humidityPct - 90) * 1.8);
+
+  if (input.tempC < 20) score -= Math.min(15, (20 - input.tempC) * 3);
+  else if (input.tempC > 28) score -= Math.min(20, (input.tempC - 28) * 4);
+
+  if (input.nh3 > 0.15) score -= Math.min(30, (input.nh3 - 0.15) * 35);
+  if (input.no3 > 30) score -= Math.min(15, (input.no3 - 30) * 0.6);
+  if (input.doMgL < 6.0) score -= Math.min(22, (6.0 - input.doMgL) * 8);
+
+  score -= whiteMold * 20;
+  score -= greenWater * 18;
+  score -= planaria * 16;
+  const sweetSpotScore = Math.round(clamp(score, 0, 100));
+
+  // 6. F2 rare color-morph mutation unlocking under sustained golden sweet spot
+  const existing = new Set<string>(input.unlockedMutations ?? []);
+  const newlyUnlockedMutations: string[] = [];
+  const streakReady = (input.sweetSpotStreakDays ?? (input.simDay >= 7 ? 3 : 0)) >= 2;
+  if (sweetSpotScore >= 82 && input.simDay >= 7 && streakReady) {
+    if (!existing.has('shrimp_goldback') && input.shrimpCount >= 4 && input.doMgL >= 7.8) {
+      newlyUnlockedMutations.push('shrimp_goldback');
+    }
+    if (!existing.has('rotala_crimson') && (input.tanninLevel ?? 0) >= 0.35 && input.nh3 <= 0.1) {
+      newlyUnlockedMutations.push('rotala_crimson');
+    }
+    if (
+      !existing.has('frog_starlight') &&
+      (input.lighting === 'night' || (input.mossCoverage ?? 0) >= 0.5) &&
+      input.humidityPct >= 75
+    ) {
+      newlyUnlockedMutations.push('frog_starlight');
+    }
+  }
+
+  // 7. Concise Chinese warnings
+  const warnings: string[] = [];
+  if (input.humidityPct > 88 && !input.fanActive && !input.hasSpringtail) {
+    warnings.push('湿度偏闷，建议长按起风降低白霉风险');
+  } else if (whiteMold >= 0.35) {
+    warnings.push('陆地已生白霉，请加强通风或补充白跳虫');
+  }
+  if ((brightLight > 0.5 && input.no3 > 25) || greenWater >= 0.35) {
+    warnings.push('强光高肥易爆绿水，建议柔光或添虾螺');
+  }
+  if ((input.nh3 > 0.35 && input.doMgL < 5.5) || planaria >= 0.3) {
+    warnings.push('氨氮偏高且溶氧不足，小心涡虫滋生');
+  }
+  if (input.tempC > 28.5) {
+    warnings.push('水温偏高，注意通风降温防热胁迫');
+  }
+
+  return {
+    nextCrises,
+    sweetSpotScore,
+    newlyUnlockedMutations,
+    warnings,
+  };
+}

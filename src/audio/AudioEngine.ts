@@ -1,32 +1,74 @@
 /**
- * Zero-KB procedural Web Audio soundscape & ASMR SFX synthesizer.
- * Uses filtered pink noise loops + subtle tonal droplets so white noise
+ * Zero-KB procedural Web Audio soundscape & 4-track ASMR mixer + SFX synthesizer.
+ * Uses filtered pink noise loops + procedural droplets/nocturne chirps so white noise
  * has zero audible loop seams and consumes zero bundle size.
  */
+export type AudioTrackName = 'stream' | 'rain' | 'breeze' | 'nocturne';
+export type AudioTrackGains = Record<AudioTrackName, number>;
+
+function clamp01(v: number): number {
+  if (!Number.isFinite(v)) return 0;
+  return Math.max(0, Math.min(1, v));
+}
+
+function nowMs(): number {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now()
+    : Date.now();
+}
+
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private streamSource: AudioBufferSourceNode | null = null;
   private streamGain: GainNode | null = null;
+  private rainSource: AudioBufferSourceNode | null = null;
+  private rainGain: GainNode | null = null;
   private mistSource: AudioBufferSourceNode | null = null;
   private mistGain: GainNode | null = null;
   private fanSource: AudioBufferSourceNode | null = null;
   private fanGain: GainNode | null = null;
+  private nocturneGain: GainNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
+
   private lastScrubAt = 0;
   private lastGravelAt = 0;
   private lastSandAt = 0;
   private muted = false;
   private ambientActive = false;
+  private fanningActive = false;
   private started = false;
+  private sleepingSuspended = false;
+
+  private trackGains: AudioTrackGains = {
+    stream: 0.35,
+    rain: 0,
+    breeze: 0,
+    nocturne: 0,
+  };
+
+  private nocturneTimerId: ReturnType<typeof setInterval> | null = null;
+  private rainDropTimerId: ReturnType<typeof setInterval> | null = null;
+  private sleepFadeTimerId: ReturnType<typeof setTimeout> | null = null;
+  private sleepEndTimerId: ReturnType<typeof setTimeout> | null = null;
+  private sleepEndsAt = 0;
 
   public initOnGesture(): void {
     if (this.started) {
-      if (this.ctx && this.ctx.state === 'suspended' && !document.hidden) {
+      if (
+        this.ctx &&
+        this.ctx.state === 'suspended' &&
+        !this.sleepingSuspended &&
+        (typeof document === 'undefined' || !document.hidden)
+      ) {
         void this.ctx.resume();
       }
       return;
     }
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (typeof window === 'undefined') return;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
 
     const ctx = new AudioCtx();
@@ -67,7 +109,7 @@ export class AudioEngine {
       data[i] = data[i] * t + data[len - fade + i] * (1 - t);
     }
 
-    // Gentle continuous stream bed
+    // Track 1: Stream bed
     const streamSrc = ctx.createBufferSource();
     streamSrc.buffer = buf;
     streamSrc.loop = true;
@@ -76,12 +118,30 @@ export class AudioEngine {
     streamFilter.frequency.value = 620;
     streamFilter.Q.value = 0.7;
     const sGain = ctx.createGain();
-    sGain.gain.value = 0.09;
+    sGain.gain.value = this.ambientActive ? 0.22 : this.trackGains.stream * 0.28;
     streamSrc.connect(streamFilter);
     streamFilter.connect(sGain);
     sGain.connect(master);
     streamSrc.start();
+    this.streamSource = streamSrc;
     this.streamGain = sGain;
+
+    // Track 2: Rain / rainforest mist bed
+    const rainSrc = ctx.createBufferSource();
+    rainSrc.buffer = buf;
+    rainSrc.loop = true;
+    const rainFilter = ctx.createBiquadFilter();
+    rainFilter.type = 'bandpass';
+    rainFilter.frequency.value = 2350;
+    rainFilter.Q.value = 0.75;
+    const rGain = ctx.createGain();
+    rGain.gain.value = this.trackGains.rain * 0.26;
+    rainSrc.connect(rainFilter);
+    rainFilter.connect(rGain);
+    rGain.connect(master);
+    rainSrc.start();
+    this.rainSource = rainSrc;
+    this.rainGain = rGain;
 
     // Mist spray loop (silent until held)
     const mistSrc = ctx.createBufferSource();
@@ -99,7 +159,7 @@ export class AudioEngine {
     this.mistSource = mistSrc;
     this.mistGain = mGain;
 
-    // Breeze fan loop (silent until held)
+    // Track 3: Breeze / fan canopy airflow loop
     const fanSrc = ctx.createBufferSource();
     fanSrc.buffer = buf;
     fanSrc.loop = true;
@@ -107,16 +167,204 @@ export class AudioEngine {
     fanFilter.type = 'lowpass';
     fanFilter.frequency.value = 420;
     const fGain = ctx.createGain();
-    fGain.gain.value = 0;
+    fGain.gain.value = this.fanningActive ? 0.36 : this.trackGains.breeze * 0.28;
     fanSrc.connect(fanFilter);
     fanFilter.connect(fGain);
     fGain.connect(master);
     fanSrc.start();
     this.fanSource = fanSrc;
     this.fanGain = fGain;
-    this.noiseBuf = buf;
 
+    // Track 4: Procedural Nocturne bus (crickets & distant tree frogs)
+    const nGain = ctx.createGain();
+    nGain.gain.value = this.trackGains.nocturne;
+    nGain.connect(master);
+    this.nocturneGain = nGain;
+
+    this.noiseBuf = buf;
     this.started = true;
+    this.syncAmbientSchedulers();
+  }
+
+  private syncAmbientSchedulers(): void {
+    const canRun = this.started && !this.sleepingSuspended && !this.muted;
+    if (canRun && this.trackGains.nocturne > 0.02) {
+      if (this.nocturneTimerId === null) {
+        this.nocturneTimerId = setInterval(() => this.triggerNocturnePulse(), 920);
+      }
+    } else if (this.nocturneTimerId !== null) {
+      clearInterval(this.nocturneTimerId);
+      this.nocturneTimerId = null;
+    }
+
+    if (canRun && this.trackGains.rain > 0.05) {
+      if (this.rainDropTimerId === null) {
+        this.rainDropTimerId = setInterval(() => this.triggerRainDroplet(), 580);
+      }
+    } else if (this.rainDropTimerId !== null) {
+      clearInterval(this.rainDropTimerId);
+      this.rainDropTimerId = null;
+    }
+  }
+
+  private triggerNocturnePulse(): void {
+    if (!this.ctx || !this.nocturneGain || this.muted || this.sleepingSuspended) return;
+    if (this.trackGains.nocturne <= 0.02 || this.ctx.state === 'suspended') return;
+    const now = this.ctx.currentTime;
+    const isCricket = Math.random() < 0.72;
+
+    if (isCricket) {
+      const pulses = 2 + Math.floor(Math.random() * 2);
+      for (let i = 0; i < pulses; i++) {
+        const start = now + i * 0.055;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(3650 + Math.random() * 450, start);
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.linearRampToValueAtTime(0.032, start + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.042);
+        osc.connect(gain);
+        gain.connect(this.nocturneGain);
+        osc.onended = () => {
+          osc.disconnect();
+          gain.disconnect();
+        };
+        osc.start(start);
+        osc.stop(start + 0.048);
+      }
+    } else {
+      const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(240 + Math.random() * 40, now);
+      osc.frequency.exponentialRampToValueAtTime(360, now + 0.07);
+      filter.type = 'bandpass';
+      filter.frequency.value = 620;
+      filter.Q.value = 2.4;
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.055, now + 0.018);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.nocturneGain);
+      osc.onended = () => {
+        osc.disconnect();
+        filter.disconnect();
+        gain.disconnect();
+      };
+      osc.start(now);
+      osc.stop(now + 0.12);
+    }
+  }
+
+  private triggerRainDroplet(): void {
+    if (!this.ctx || !this.rainGain || this.muted || this.sleepingSuspended) return;
+    if (this.trackGains.rain <= 0.05 || this.ctx.state === 'suspended') return;
+    if (Math.random() > 0.55) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    const base = 680 + Math.random() * 420;
+    osc.frequency.setValueAtTime(base, now);
+    osc.frequency.exponentialRampToValueAtTime(base * 1.45, now + 0.055);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.04, now + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
+    osc.connect(gain);
+    gain.connect(this.rainGain);
+    osc.onended = () => {
+      osc.disconnect();
+      gain.disconnect();
+    };
+    osc.start(now);
+    osc.stop(now + 0.085);
+  }
+
+  public setTrackGain(track: AudioTrackName, gain: number): void {
+    const v = clamp01(gain);
+    this.trackGains[track] = v;
+    if (this.ctx) {
+      const t = this.ctx.currentTime;
+      if (track === 'stream' && this.streamGain) {
+        const target = this.ambientActive ? Math.max(0.22, v * 0.28) : v * 0.28;
+        this.streamGain.gain.setTargetAtTime(target, t, 0.12);
+      } else if (track === 'rain' && this.rainGain) {
+        this.rainGain.gain.setTargetAtTime(v * 0.26, t, 0.12);
+      } else if (track === 'breeze' && this.fanGain) {
+        const target = this.fanningActive ? Math.max(0.36, v * 0.28) : v * 0.28;
+        this.fanGain.gain.setTargetAtTime(target, t, 0.12);
+      } else if (track === 'nocturne' && this.nocturneGain) {
+        this.nocturneGain.gain.setTargetAtTime(v, t, 0.12);
+      }
+    }
+    this.syncAmbientSchedulers();
+  }
+
+  public getTrackGains(): AudioTrackGains {
+    return {
+      stream: this.trackGains.stream,
+      rain: this.trackGains.rain,
+      breeze: this.trackGains.breeze,
+      nocturne: this.trackGains.nocturne,
+    };
+  }
+
+  public startSleepTimer(minutes: number): void {
+    this.cancelSleepTimer();
+    if (!Number.isFinite(minutes) || minutes <= 0) return;
+
+    const totalMs = Math.round(minutes * 60 * 1000);
+    this.sleepEndsAt = Date.now() + totalMs;
+    const fadeLeadMs = Math.min(10000, Math.round(totalMs * 0.25));
+    const fadeDelayMs = Math.max(0, totalMs - fadeLeadMs);
+
+    this.sleepFadeTimerId = setTimeout(() => {
+      if (this.masterGain && this.ctx && !this.muted) {
+        this.masterGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, Math.max(0.2, fadeLeadMs / 3000));
+      }
+    }, fadeDelayMs);
+
+    this.sleepEndTimerId = setTimeout(() => {
+      this.sleepingSuspended = true;
+      this.sleepEndsAt = 0;
+      this.syncAmbientSchedulers();
+      if (this.masterGain && this.ctx) {
+        this.masterGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+      }
+      if (this.ctx && this.ctx.state !== 'suspended') {
+        void this.ctx.suspend();
+      }
+    }, totalMs);
+  }
+
+  public cancelSleepTimer(): void {
+    if (this.sleepFadeTimerId !== null) {
+      clearTimeout(this.sleepFadeTimerId);
+      this.sleepFadeTimerId = null;
+    }
+    if (this.sleepEndTimerId !== null) {
+      clearTimeout(this.sleepEndTimerId);
+      this.sleepEndTimerId = null;
+    }
+    this.sleepEndsAt = 0;
+    if (this.sleepingSuspended) {
+      this.sleepingSuspended = false;
+      if (this.ctx && this.ctx.state === 'suspended' && (typeof document === 'undefined' || !document.hidden)) {
+        void this.ctx.resume();
+      }
+      this.syncAmbientSchedulers();
+    }
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.7, this.ctx.currentTime, 0.08);
+    }
+  }
+
+  public getSleepTimerRemainingSec(): number {
+    if (this.sleepEndsAt <= 0) return 0;
+    return Math.max(0, Math.ceil((this.sleepEndsAt - Date.now()) / 1000));
   }
 
   public setMuted(muted: boolean): void {
@@ -124,6 +372,7 @@ export class AudioEngine {
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.7, this.ctx.currentTime, 0.06);
     }
+    this.syncAmbientSchedulers();
   }
 
   public isMuted(): boolean {
@@ -133,7 +382,8 @@ export class AudioEngine {
   public setAmbientBoost(active: boolean): void {
     this.ambientActive = active;
     if (this.streamGain && this.ctx) {
-      this.streamGain.gain.setTargetAtTime(active ? 0.22 : 0.09, this.ctx.currentTime, 0.25);
+      const target = active ? Math.max(0.22, this.trackGains.stream * 0.28) : this.trackGains.stream * 0.28;
+      this.streamGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.25);
     }
   }
 
@@ -145,9 +395,11 @@ export class AudioEngine {
   }
 
   public setFanning(active: boolean): void {
+    this.fanningActive = active;
     this.initOnGesture();
     if (this.fanGain && this.ctx) {
-      this.fanGain.gain.setTargetAtTime(active ? 0.36 : 0, this.ctx.currentTime, 0.12);
+      const target = active ? Math.max(0.36, this.trackGains.breeze * 0.28) : this.trackGains.breeze * 0.28;
+      this.fanGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.12);
     }
   }
 
@@ -287,7 +539,7 @@ export class AudioEngine {
   public playScrub(): void {
     this.initOnGesture();
     if (!this.ctx || !this.masterGain || !this.noiseBuf || this.muted) return;
-    const ms = performance.now();
+    const ms = nowMs();
     if (ms - this.lastScrubAt < 140) return;
     this.lastScrubAt = ms;
     const now = this.ctx.currentTime;
@@ -346,7 +598,7 @@ export class AudioEngine {
   public playGravelPour(): void {
     this.initOnGesture();
     if (!this.ctx || !this.masterGain || !this.noiseBuf || this.muted) return;
-    const ms = performance.now();
+    const ms = nowMs();
     if (ms - this.lastGravelAt < 95) return;
     this.lastGravelAt = ms;
     const now = this.ctx.currentTime;
@@ -369,7 +621,7 @@ export class AudioEngine {
   public playSandSculpt(): void {
     this.initOnGesture();
     if (!this.ctx || !this.masterGain || !this.noiseBuf || this.muted) return;
-    const ms = performance.now();
+    const ms = nowMs();
     if (ms - this.lastSandAt < 110) return;
     this.lastSandAt = ms;
     const now = this.ctx.currentTime;
@@ -430,7 +682,7 @@ export class AudioEngine {
   public setWaterFillFlow(intensity: number): void {
     this.initOnGesture();
     if (this.streamGain && this.ctx) {
-      const target = 0.09 + Math.max(0, Math.min(1, intensity)) * 0.24;
+      const target = this.trackGains.stream * 0.28 + Math.max(0, Math.min(1, intensity)) * 0.24;
       this.streamGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.1);
     }
   }
@@ -457,24 +709,44 @@ export class AudioEngine {
   }
 
   public handleVisibilityChange(): void {
-    if (!this.ctx) return;
+    if (!this.ctx || typeof document === 'undefined') return;
     if (document.hidden) {
       this.setMisting(false);
       this.setFanning(false);
       void this.ctx.suspend();
-    } else if (!this.muted) {
+    } else if (!this.muted && !this.sleepingSuspended) {
       void this.ctx.resume();
       this.setAmbientBoost(this.ambientActive);
     }
   }
 
   public dispose(): void {
+    this.cancelSleepTimer();
+    if (this.nocturneTimerId !== null) {
+      clearInterval(this.nocturneTimerId);
+      this.nocturneTimerId = null;
+    }
+    if (this.rainDropTimerId !== null) {
+      clearInterval(this.rainDropTimerId);
+      this.rainDropTimerId = null;
+    }
     try {
+      this.streamSource?.stop();
+      this.rainSource?.stop();
       this.mistSource?.stop();
       this.fanSource?.stop();
+      this.streamGain?.disconnect();
+      this.rainGain?.disconnect();
+      this.mistGain?.disconnect();
+      this.fanGain?.disconnect();
+      this.nocturneGain?.disconnect();
+      this.masterGain?.disconnect();
       void this.ctx?.close();
     } catch {
       // ignore teardown errors
+    } finally {
+      this.started = false;
+      this.ctx = null;
     }
   }
 }

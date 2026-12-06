@@ -116,9 +116,13 @@ describe('GenesisController 26s showcase & 7-step build flow', () => {
     expect(gc.drainageFill).toBeGreaterThan(0.9);
     expect(computeDrainageThinZones(gc.recipe.drainageProfile)).toBe(0);
 
-    // Step 3 (substrate sculpt + flattenSubstrate reset)
+    // Step 3 waits for substrate selection, triggers reveal animation, then sculpt + flatten reset
     gc.goNextStep();
     expect(gc.stepIndex).toBe(3);
+    expect(gc.getBuildStage()).toBe('drainage');
+    gc.setSubstrate('aquasoil');
+    expect(gc.getBuildStage()).toBe('substrate');
+    expect(gc.getRevealMetrics().substrateAlpha).toBeLessThan(1);
     expect(gc.substrateFill).toBe(1);
     gc.sculptTerrainAt(320, 310, -14);
     expect(gc.recipe.sculptOffsets.some((v) => v < -4)).toBe(true);
@@ -127,10 +131,13 @@ describe('GenesisController 26s showcase & 7-step build flow', () => {
     expect(gc.substrateFill).toBe(1);
     expect(gc.needsRebake).toBe(true);
 
-    // Step 4 -> Step 5 (hold valve water fill)
+    // Step 4 waits for hardscape selection & animates drop-in -> Step 5 (hold valve water fill)
     gc.goNextStep();
     expect(gc.stepIndex).toBe(4);
+    expect(gc.getBuildStage()).toBe('substrate');
     gc.setHardscape('seiryu_cliff');
+    expect(gc.getBuildStage()).toBe('hardscape');
+    expect(gc.getRevealMetrics().hardscapeDropOffsetY).toBeLessThan(0);
     gc.setFocalFeature('grotto_pool');
     expect(gc.recipe.focalFeature).toBe('grotto_pool');
     gc.goNextStep();
@@ -139,14 +146,21 @@ describe('GenesisController 26s showcase & 7-step build flow', () => {
     for (let i = 0; i < 65; i++) gc.step(0.05);
     expect(gc.waterFillLevel).toBeCloseTo(1, 2);
 
-    // Step 6 (microbes & flora) -> Step 7 (Interactive 14-day Nitrogen Cycle)
+    // Step 6 starts blank (player agency + max 4 curated cap) -> Step 7 (Interactive Nitrogen Cycle)
     gc.goNextStep();
     expect(gc.stepIndex).toBe(6);
-    gc.toggleStarterFlora('pitcher');
-    expect(gc.recipe.starterFlora).toContain('pitcher');
-    gc.toggleMicrobePioneer('nitrifier'); // toggle off triggers warning
+    expect(gc.recipe.starterFlora).toHaveLength(0);
+    expect(gc.recipe.microbePioneers).toHaveLength(0);
     expect(gc.getChemistry().warnings.some((w) => w.indexOf('硝化菌') !== -1)).toBe(true);
-    gc.toggleMicrobePioneer('nitrifier'); // restore back on
+
+    expect(gc.toggleStarterFlora('rotala', true)).toBe('added');
+    expect(gc.toggleStarterFlora('anubias', true)).toBe('added');
+    expect(gc.toggleStarterFlora('bromeliad', true)).toBe('added');
+    expect(gc.toggleStarterFlora('orchid', true)).toBe('added');
+    expect(gc.toggleStarterFlora('pitcher', true)).toBe('full');
+    expect(gc.recipe.starterFlora).toHaveLength(4);
+    expect(gc.toggleMicrobePioneer('nitrifier')).toBe(true);
+    expect(gc.getChemistry().warnings.some((w) => w.indexOf('硝化菌') !== -1)).toBe(false);
 
     gc.goNextStep();
     expect(gc.stepIndex).toBe(7);

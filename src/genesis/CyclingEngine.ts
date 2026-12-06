@@ -126,10 +126,10 @@ export class CyclingEngine {
       (recipe.flowLevel === 'rapids' ? 8.2 : recipe.flowLevel === 'waterfall_mid' ? 7.4 : 6.4) +
       (recipe.focalFeature === 'tiered_falls' ? 0.4 : 0);
 
-    this.aob = hasNitrifier ? 0.24 : 0.06;
-    this.nob = hasNitrifier ? 0.14 : 0.03;
+    this.aob = hasNitrifier ? 0.28 : 0.04;
+    this.nob = hasNitrifier ? 0.16 : 0.02;
 
-    this.bloom = hasNitrifier ? 0.22 : 0.34;
+    this.bloom = hasNitrifier ? 0.22 : 0.44;
     this.tannin = this.chem.tanninStrength * 0.28;
     this.biofilm = this.chem.biofilmRisk * 0.14;
     this.brownAlgae = 0.02;
@@ -243,8 +243,11 @@ export class CyclingEngine {
       (this.recipe.focalFeature === 'tiered_falls' ? 0.45 : 0);
     const targetO2 = Math.min(9.8, baseO2 + (this.aerationBoosted ? 1.15 : 0) - this.bloom * 0.9);
     this.dissolvedO2 = lerp(this.dissolvedO2, targetO2, Math.min(1, dayDelta * 1.4));
+    const hasNitrifierSeed =
+      this.recipe.microbePioneers.indexOf('nitrifier') !== -1 || this.dosesUsed > 0;
     const o2Mult = 0.72 + ((this.dissolvedO2 - 5.5) / 4.1) * 0.58;
-    const bioMult = clamp(0.75 + (this.chem.bioBonus - 1.0) * 0.55, 0.75, 1.55);
+    const seedPenalty = hasNitrifierSeed ? 1.0 : 0.58;
+    const bioMult = clamp(0.75 + (this.chem.bioBonus - 1.0) * 0.55, 0.75, 1.55) * seedPenalty;
 
     // 3. AOB (ammonia -> nitrite) & NOB (nitrite -> nitrate) colonization (pumice & lava_cavern bioBonus wired!)
     const aobGrowth = (0.085 + Math.min(1.6, this.ammonia) * 0.13) * o2Mult * bioMult * (1 - this.aob);
@@ -261,7 +264,7 @@ export class CyclingEngine {
       else if (f === 'vallisneria' || f === 'anubias') aquaticSink += 1.0;
       else terrestrialSink += 0.35;
     }
-    const floraSinkWeight = Math.max(1, aquaticSink + terrestrialSink);
+    const floraSinkWeight = Math.max(0.4, aquaticSink + terrestrialSink);
     const nh3ToNo2 = Math.min(this.ammonia, this.aob * (0.48 + this.ammonia * 0.65) * o2Mult * dayDelta);
     this.ammonia = clamp(this.ammonia - nh3ToNo2, 0, 4.0);
     this.nitrite = clamp(this.nitrite + nh3ToNo2 * 0.96, 0, 4.0);
@@ -270,20 +273,21 @@ export class CyclingEngine {
     this.nitrite = clamp(this.nitrite - no2ToNo3, 0, 4.0);
     this.nitrate = clamp(this.nitrate + no2ToNo3 * 5.2, 0, 45.0);
 
-    const mossNh3Sink = this.mossCoverage * 0.032;
-    const plantSinkNh3 = Math.min(this.ammonia, (0.025 * floraSinkWeight + mossNh3Sink) * dayDelta);
+    const mossNh3Sink = this.mossCoverage * 0.022;
+    const rawNh3PlantScale = this.isCycled ? 0.016 : 0.007;
+    const plantSinkNh3 = Math.min(this.ammonia, (rawNh3PlantScale * floraSinkWeight + mossNh3Sink) * dayDelta);
     this.ammonia = clamp(this.ammonia - plantSinkNh3, 0, 4.0);
-    const plantSinkNo3 = Math.min(this.nitrate, 0.34 * floraSinkWeight * dayDelta);
+    const plantSinkNo3 = Math.min(this.nitrate, 0.32 * floraSinkWeight * dayDelta);
     this.nitrate = clamp(this.nitrate - plantSinkNo3, 0, 45.0);
 
     // 5. Visual water clarity, tannin leach, wood biofilm, brown algae (algaeRisk) & aerial white mold (moldRisk)
-    if (this.ammonia > 0.32 && this.aob < 0.56) {
-      const targetBloom = Math.min(0.92, 0.25 + this.ammonia * 0.45);
-      this.bloom = lerp(this.bloom, targetBloom, Math.min(1, dayDelta * 0.8));
+    if (this.ammonia > 0.28 && this.aob < 0.56) {
+      const targetBloom = Math.min(0.94, (hasNitrifierSeed ? 0.25 : 0.42) + this.ammonia * 0.48);
+      this.bloom = lerp(this.bloom, targetBloom, Math.min(1, dayDelta * 0.85));
     } else if (this.aob >= 0.52 && this.nob >= 0.48) {
       this.bloom = lerp(this.bloom, 0.02, Math.min(1, dayDelta * 0.75));
     } else {
-      this.bloom = lerp(this.bloom, 0.16, Math.min(1, dayDelta * 0.3));
+      this.bloom = lerp(this.bloom, hasNitrifierSeed ? 0.16 : 0.32, Math.min(1, dayDelta * 0.35));
     }
 
     const tanninCeiling = this.chem.tanninStrength * (this.recipe.activatedCarbon ? 0.35 : 0.82);

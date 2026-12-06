@@ -2141,40 +2141,6 @@ function buildHardscapeForRecipe(
           { pts: shiftFar([[224, 120], [304, 108], [392, 122], [412, 288], [216, 288]]), seed: 1451, rough: 4.8 },
           { pts: shiftFar([[414, 132], [508, 96], [634, 114], [634, 288], [398, 288]]), seed: 5051, rough: 5.6 },
         ]);
-        paintCoiledBranch(
-          farCtx,
-          [
-            { x: 186 + dx + FAR_PARALLAX_PAD, y: 158, r: 6.8 },
-            { x: 242 + dx + FAR_PARALLAX_PAD, y: 106, r: 4.2 },
-            { x: 288 + dx + FAR_PARALLAX_PAD, y: 84, r: 1.4 },
-          ],
-          6.8,
-          1.4,
-          waterY,
-          9601,
-          3.0,
-          true,
-          0,
-          mood,
-          farW
-        );
-        paintCoiledBranch(
-          farCtx,
-          [
-            { x: 434 + dx + FAR_PARALLAX_PAD, y: 152, r: 6.0 },
-            { x: 382 + dx + FAR_PARALLAX_PAD, y: 104, r: 3.6 },
-            { x: 344 + dx + FAR_PARALLAX_PAD, y: 88, r: 1.2 },
-          ],
-          6.0,
-          1.2,
-          waterY,
-          9602,
-          2.8,
-          true,
-          0,
-          mood,
-          farW
-        );
       }
 
       if (midBackCtx) {
@@ -2182,40 +2148,6 @@ function buildHardscapeForRecipe(
           { pts: shiftMidBack([[148, 206], [204, 184], [254, 214], [268, 304], [134, 304]]), seed: 4041, rough: 4.8 },
           { pts: shiftMidBack([[374, 212], [428, 182], [486, 206], [502, 304], [362, 304]]), seed: 6061, rough: 4.8 },
         ]);
-        paintCoiledBranch(
-          midBackCtx,
-          [
-            { x: 222 + dx + MIDBACK_PARALLAX_PAD, y: 174, r: 6.4 },
-            { x: 244 + dx + MIDBACK_PARALLAX_PAD, y: 224, r: 4.4 },
-            { x: 256 + dx + MIDBACK_PARALLAX_PAD, y: 302, r: 1.2 },
-          ],
-          6.4,
-          1.2,
-          waterY,
-          9611,
-          3.2,
-          true,
-          1,
-          mood,
-          midBackW
-        );
-        paintCoiledBranch(
-          midBackCtx,
-          [
-            { x: 404 + dx + MIDBACK_PARALLAX_PAD, y: 178, r: 6.0 },
-            { x: 386 + dx + MIDBACK_PARALLAX_PAD, y: 228, r: 4.0 },
-            { x: 374 + dx + MIDBACK_PARALLAX_PAD, y: 304, r: 1.1 },
-          ],
-          6.0,
-          1.1,
-          waterY,
-          9612,
-          3.2,
-          true,
-          1,
-          mood,
-          midBackW
-        );
       }
 
       paintRockList(midCtx, WORLD_W, 2, rStyle, [
@@ -2225,63 +2157,64 @@ function buildHardscapeForRecipe(
       paintTalusRubble(midCtx, 174 + dx, 316, 56, 4, rStyle, 2, 2811, mood);
       paintTalusRubble(midCtx, 452 + dx, 316, 56, 4, rStyle, 2, 2812, mood);
 
+      // "一木成景" sculptural buttress -> crooked bonsai elbow -> crisp tapering calligraphic tip
       paintWoodCastShadow(
         midCtx,
         [
-          { x: 108 + dx, y: 238, r: 22 },
-          { x: 226 + dx, y: 158, r: 16 },
-          { x: 356 + dx, y: 176, r: 12 },
-          { x: 492 + dx, y: 136, r: 5 },
+          { x: 104 + dx, y: 244, r: 23 },
+          { x: 204 + dx, y: 158, r: 13 },
+          { x: 318 + dx, y: 146, r: 7 },
+          { x: 438 + dx, y: 154, r: 3 },
         ],
         6,
         8,
-        0.54
+        0.52
       );
       paintCoiledBranch(
         midCtx,
         [
-          { x: 86 + dx, y: 252, r: 23 },
-          { x: 146 + dx, y: 206, r: 18.5 },
-          { x: 218 + dx, y: 156, r: 15.5 },
-          { x: 296 + dx, y: 160, r: 13 },
-          { x: 376 + dx, y: 182, r: 10.2 },
-          { x: 454 + dx, y: 162, r: 7.2 },
-          { x: 508 + dx, y: 124, r: 3.8 },
-          { x: 472 + dx, y: 94, r: 1.2 },
+          { x: 84 + dx, y: 256, r: 24.5 },
+          { x: 138 + dx, y: 206, r: 16.2 },
+          { x: 196 + dx, y: 146, r: 10.8 },
+          { x: 274 + dx, y: 126, r: 7.4 },
+          { x: 356 + dx, y: 164, r: 4.8 },
+          { x: 422 + dx, y: 136, r: 2.5 },
+          { x: 462 + dx, y: 112, r: 0.8 },
         ],
-        23,
-        1.2,
+        24.5,
+        0.8,
         waterY,
         711,
-        3.8,
+        5.2,
         true,
         2,
         mood
       );
+      // Contrasting jagged upward wind-carved jin crown (steep angle & fast taper)
       paintCoiledBranch(
         midCtx,
         [
-          { x: 118 + dx, y: 236, r: 9.5 },
-          { x: 184 + dx, y: 174, r: 8.2 },
-          { x: 258 + dx, y: 144, r: 6.8 },
-          { x: 338 + dx, y: 172, r: 5.0 },
-          { x: 412 + dx, y: 174, r: 2.6 },
+          { x: 198 + dx, y: 148, r: 6.8 },
+          { x: 166 + dx, y: 118, r: 4.0 },
+          { x: 144 + dx, y: 92, r: 1.9 },
+          { x: 168 + dx, y: 78, r: 0.7 },
         ],
-        9.5,
-        2.6,
+        6.8,
+        0.7,
         waterY,
         719,
-        3.2,
+        4.6,
         true,
         2,
         mood
       );
-      paintCoiledBranch(midCtx, [{ x: 118 + dx, y: 236 }, { x: 144 + dx, y: 264 }, { x: 194 + dx, y: 312 }], 10.0, 1.6, waterY, 713, 4.2, true, 2, mood);
-      paintCoiledBranch(midCtx, [{ x: 456 + dx, y: 178 }, { x: 484 + dx, y: 232 }, { x: 512 + dx, y: 314 }], 7.8, 1.4, waterY, 715, 4.2, true, 2, mood);
-      paintCoiledBranch(midCtx, [{ x: 296 + dx, y: 158 }, { x: 342 + dx, y: 112 }, { x: 398 + dx, y: 98 }, { x: 378 + dx, y: 126 }], 6.6, 1.2, waterY, 716, 3.2, true, 2, mood);
-      paintJaggedTwig(midCtx, 224 + dx, 152, -1.15, 62, 4.0, waterY, 717, 1, 2, mood);
-      carveWoodWindow(midCtx, 214 + dx, 162, 12.5, 4.6, -0.32);
-      carveWoodHollow(midCtx, 154 + dx, 198, 5.2, 2.8);
+      // Asymmetric root hierarchy: one thick buttress claw + one slender curling rootlet
+      paintCoiledBranch(midCtx, [{ x: 116 + dx, y: 236, r: 11.4 }, { x: 148 + dx, y: 272, r: 5.8 }, { x: 198 + dx, y: 314, r: 1.3 }], 11.4, 1.3, waterY, 713, 4.8, true, 2, mood);
+      paintCoiledBranch(midCtx, [{ x: 342 + dx, y: 160, r: 4.2 }, { x: 328 + dx, y: 218, r: 2.5 }, { x: 348 + dx, y: 272, r: 1.4 }, { x: 332 + dx, y: 318, r: 0.7 }], 4.2, 0.7, waterY, 715, 2.8, true, 2, mood);
+      paintJaggedTwig(midCtx, 274 + dx, 128, -0.95, 58, 3.2, waterY, 716, 1, 2, mood);
+      paintJaggedTwig(midCtx, 224 + dx, 144, -2.35, 28, 2.2, waterY, 717, 1, 2, mood);
+      paintJaggedTwig(midCtx, 386 + dx, 152, 0.42, 36, 1.8, waterY, 718, 0, 2, mood);
+      carveWoodHollow(midCtx, 138 + dx, 212, 4.4, 2.4);
 
       if (frontCtx) {
         paintRockList(frontCtx, WORLD_W, 3, rStyle, [
@@ -2323,40 +2256,6 @@ function buildHardscapeForRecipe(
           { pts: shiftFar([[8, 232], [68, 214], [126, 238], [144, 288], [4, 288]]), seed: 1022, rough: 4.8 },
           { pts: shiftFar([[398, 166], [472, 118], [556, 104], [634, 128], [634, 288], [382, 288]]), seed: 5052, rough: 5.6 },
         ]);
-        paintCoiledBranch(
-          farCtx,
-          [
-            { x: 358 + dx + FAR_PARALLAX_PAD, y: 176, r: 7.2 },
-            { x: 288 + dx + FAR_PARALLAX_PAD, y: 122, r: 4.8 },
-            { x: 212 + dx + FAR_PARALLAX_PAD, y: 92, r: 1.6 },
-          ],
-          7.2,
-          1.6,
-          waterY,
-          9601,
-          3.0,
-          true,
-          0,
-          mood,
-          farW
-        );
-        paintCoiledBranch(
-          farCtx,
-          [
-            { x: 438 + dx + FAR_PARALLAX_PAD, y: 196, r: 5.6 },
-            { x: 498 + dx + FAR_PARALLAX_PAD, y: 146, r: 3.6 },
-            { x: 544 + dx + FAR_PARALLAX_PAD, y: 128, r: 1.2 },
-          ],
-          5.6,
-          1.2,
-          waterY,
-          9602,
-          2.8,
-          true,
-          0,
-          mood,
-          farW
-        );
       }
 
       if (midBackCtx) {
@@ -2365,41 +2264,6 @@ function buildHardscapeForRecipe(
           { pts: shiftMidBack([[508, 186], [568, 164], [628, 188], [634, 306], [496, 306]]), seed: 6062, rough: 4.8 },
         ]);
         carveCavernHollow(midBackCtx, 514 + dx + MIDBACK_PARALLAX_PAD, 256, 32, 26, midBackW, 296);
-        paintCoiledBranch(
-          midBackCtx,
-          [
-            { x: 382 + dx + MIDBACK_PARALLAX_PAD, y: 168, r: 6.4 },
-            { x: 342 + dx + MIDBACK_PARALLAX_PAD, y: 214, r: 4.6 },
-            { x: 318 + dx + MIDBACK_PARALLAX_PAD, y: 266, r: 2.8 },
-            { x: 304 + dx + MIDBACK_PARALLAX_PAD, y: 304, r: 1.2 },
-          ],
-          6.4,
-          1.2,
-          waterY,
-          9611,
-          3.4,
-          true,
-          1,
-          mood,
-          midBackW
-        );
-        paintCoiledBranch(
-          midBackCtx,
-          [
-            { x: 468 + dx + MIDBACK_PARALLAX_PAD, y: 212, r: 5.8 },
-            { x: 486 + dx + MIDBACK_PARALLAX_PAD, y: 254, r: 3.8 },
-            { x: 504 + dx + MIDBACK_PARALLAX_PAD, y: 302, r: 1.2 },
-          ],
-          5.8,
-          1.2,
-          waterY,
-          9612,
-          3.2,
-          true,
-          1,
-          mood,
-          midBackW
-        );
       }
 
       paintRockList(midCtx, WORLD_W, 2, rStyle, [
@@ -2413,32 +2277,31 @@ function buildHardscapeForRecipe(
       paintWoodCastShadow(
         midCtx,
         [
-          { x: 516 + dx, y: 242, r: 22 },
-          { x: 374 + dx, y: 166, r: 16 },
-          { x: 244 + dx, y: 184, r: 12 },
-          { x: 132 + dx, y: 138, r: 5 },
+          { x: 516 + dx, y: 244, r: 23 },
+          { x: 398 + dx, y: 158, r: 12 },
+          { x: 264 + dx, y: 148, r: 6.5 },
+          { x: 162 + dx, y: 124, r: 2.5 },
         ],
         6,
         8,
-        0.54
+        0.52
       );
       paintCoiledBranch(
         midCtx,
         [
-          { x: 528 + dx, y: 256, r: 23 },
-          { x: 468 + dx, y: 212, r: 18.5 },
-          { x: 392 + dx, y: 168, r: 15.2 },
-          { x: 314 + dx, y: 170, r: 12.8 },
-          { x: 242 + dx, y: 188, r: 9.8 },
-          { x: 172 + dx, y: 154, r: 6.4 },
-          { x: 122 + dx, y: 118, r: 3.4 },
-          { x: 160 + dx, y: 92, r: 1.1 },
+          { x: 528 + dx, y: 258, r: 24.5 },
+          { x: 472 + dx, y: 208, r: 16.0 },
+          { x: 398 + dx, y: 154, r: 10.4 },
+          { x: 318 + dx, y: 138, r: 6.8 },
+          { x: 238 + dx, y: 172, r: 4.2 },
+          { x: 174 + dx, y: 136, r: 2.1 },
+          { x: 146 + dx, y: 106, r: 0.75 },
         ],
-        23,
-        1.1,
+        24.5,
+        0.75,
         waterY,
         811,
-        3.8,
+        5.2,
         true,
         2,
         mood
@@ -2446,28 +2309,26 @@ function buildHardscapeForRecipe(
       paintCoiledBranch(
         midCtx,
         [
-          { x: 496 + dx, y: 238, r: 9.2 },
-          { x: 428 + dx, y: 188, r: 8.0 },
-          { x: 354 + dx, y: 158, r: 6.6 },
-          { x: 276 + dx, y: 182, r: 4.8 },
-          { x: 206 + dx, y: 164, r: 2.4 },
+          { x: 404 + dx, y: 156, r: 6.4 },
+          { x: 438 + dx, y: 122, r: 3.6 },
+          { x: 458 + dx, y: 92, r: 1.6 },
+          { x: 432 + dx, y: 78, r: 0.7 },
         ],
-        9.2,
-        2.4,
+        6.4,
+        0.7,
         waterY,
         819,
-        3.2,
+        4.6,
         true,
         2,
         mood
       );
-      paintCoiledBranch(midCtx, [{ x: 472 + dx, y: 222 }, { x: 432 + dx, y: 258 }, { x: 392 + dx, y: 314 }], 9.8, 1.5, waterY, 813, 4.2, true, 2, mood);
-      paintCoiledBranch(midCtx, [{ x: 416 + dx, y: 186 }, { x: 368 + dx, y: 234 }, { x: 326 + dx, y: 282 }, { x: 294 + dx, y: 318 }], 8.4, 1.4, waterY, 814, 4.4, true, 2, mood);
-      paintCoiledBranch(midCtx, [{ x: 246 + dx, y: 186 }, { x: 204 + dx, y: 236 }, { x: 168 + dx, y: 294 }], 7.0, 1.3, waterY, 815, 4.2, true, 2, mood);
-      paintCoiledBranch(midCtx, [{ x: 318 + dx, y: 168 }, { x: 274 + dx, y: 118 }, { x: 218 + dx, y: 102 }, { x: 240 + dx, y: 128 }], 6.4, 1.2, waterY, 816, 3.2, true, 2, mood);
-      paintJaggedTwig(midCtx, 386 + dx, 166, -2.05, 62, 4.0, waterY, 817, 1, 2, mood);
-      carveWoodWindow(midCtx, 376 + dx, 170, 12.0, 4.5, 0.24);
-      carveWoodHollow(midCtx, 452 + dx, 202, 5.2, 2.8);
+      paintCoiledBranch(midCtx, [{ x: 486 + dx, y: 228, r: 10.6 }, { x: 446 + dx, y: 268, r: 5.2 }, { x: 396 + dx, y: 316, r: 1.2 }], 10.6, 1.2, waterY, 813, 4.6, true, 2, mood);
+      paintCoiledBranch(midCtx, [{ x: 256 + dx, y: 162, r: 4.0 }, { x: 274 + dx, y: 224, r: 2.3 }, { x: 248 + dx, y: 278, r: 1.3 }, { x: 268 + dx, y: 318, r: 0.7 }], 4.0, 0.7, waterY, 815, 2.8, true, 2, mood);
+      paintJaggedTwig(midCtx, 318 + dx, 140, -2.18, 62, 3.1, waterY, 816, 1, 2, mood);
+      paintJaggedTwig(midCtx, 376 + dx, 152, -0.82, 30, 2.0, waterY, 817, 1, 2, mood);
+      paintJaggedTwig(midCtx, 212 + dx, 156, 2.65, 34, 1.6, waterY, 818, 0, 2, mood);
+      carveWoodHollow(midCtx, 466 + dx, 212, 4.4, 2.4);
 
       if (frontCtx) {
         paintRockList(frontCtx, WORLD_W, 3, rStyle, [
@@ -2509,40 +2370,6 @@ function buildHardscapeForRecipe(
           { pts: shiftFar([[214, 232], [272, 206], [336, 224], [364, 288], [204, 288]]), seed: 145, rough: 4.8 },
           { pts: shiftFar([[488, 174], [556, 152], [634, 174], [634, 288], [472, 288]]), seed: 505, rough: 5.4 },
         ]);
-        paintCoiledBranch(
-          farCtx,
-          [
-            { x: 224 + dx + FAR_PARALLAX_PAD, y: 186, r: 7.4 },
-            { x: 274 + dx + FAR_PARALLAX_PAD, y: 124, r: 4.8 },
-            { x: 342 + dx + FAR_PARALLAX_PAD, y: 84, r: 1.6 },
-          ],
-          7.4,
-          1.6,
-          waterY,
-          9601,
-          3.0,
-          true,
-          0,
-          mood,
-          farW
-        );
-        paintCoiledBranch(
-          farCtx,
-          [
-            { x: 386 + dx + FAR_PARALLAX_PAD, y: 162, r: 5.6 },
-            { x: 448 + dx + FAR_PARALLAX_PAD, y: 112, r: 3.4 },
-            { x: 496 + dx + FAR_PARALLAX_PAD, y: 88, r: 1.2 },
-          ],
-          5.6,
-          1.2,
-          waterY,
-          9602,
-          2.8,
-          true,
-          0,
-          mood,
-          farW
-        );
       }
 
       if (midBackCtx) {
@@ -2550,42 +2377,6 @@ function buildHardscapeForRecipe(
           { pts: shiftMidBack([[262, 246], [312, 222], [364, 236], [392, 304], [248, 304]]), seed: 404, rough: 4.8 },
           { pts: shiftMidBack([[454, 244], [508, 220], [566, 234], [588, 306], [442, 306]]), seed: 606, rough: 4.6 },
         ]);
-        paintCoiledBranch(
-          midBackCtx,
-          [
-            { x: 256 + dx + MIDBACK_PARALLAX_PAD, y: 186, r: 6.8 },
-            { x: 274 + dx + MIDBACK_PARALLAX_PAD, y: 228, r: 4.6 },
-            { x: 288 + dx + MIDBACK_PARALLAX_PAD, y: 268, r: 2.6 },
-            { x: 278 + dx + MIDBACK_PARALLAX_PAD, y: 304, r: 1.1 },
-          ],
-          6.8,
-          1.1,
-          waterY,
-          9611,
-          3.4,
-          true,
-          1,
-          mood,
-          midBackW
-        );
-        paintCoiledBranch(
-          midBackCtx,
-          [
-            { x: 364 + dx + MIDBACK_PARALLAX_PAD, y: 174, r: 5.8 },
-            { x: 384 + dx + MIDBACK_PARALLAX_PAD, y: 222, r: 3.8 },
-            { x: 368 + dx + MIDBACK_PARALLAX_PAD, y: 274, r: 2.0 },
-            { x: 388 + dx + MIDBACK_PARALLAX_PAD, y: 304, r: 1.0 },
-          ],
-          5.8,
-          1.0,
-          waterY,
-          9612,
-          3.2,
-          true,
-          1,
-          mood,
-          midBackW
-        );
       }
 
       paintRockList(midCtx, WORLD_W, 2, rStyle, [
@@ -2595,14 +2386,14 @@ function buildHardscapeForRecipe(
       paintTalusRubble(midCtx, 186 + dx, 316, 54, 4, rStyle, 2, 2800, mood);
       paintTalusRubble(midCtx, 392 + dx, 316, 46, 3, rStyle, 2, 2801, mood);
 
+      // Default Hero Centerpiece ("一木成景"): sculpted gnarled left trunk -> dynamic S-twist leap -> crisp calligraphic taper & open negative space
       paintWoodCastShadow(
         midCtx,
         [
-          { x: 98 + dx, y: 252, r: 25 },
-          { x: 196 + dx, y: 204, r: 19 },
-          { x: 306 + dx, y: 162, r: 15 },
-          { x: 408 + dx, y: 184, r: 11 },
-          { x: 504 + dx, y: 136, r: 5 },
+          { x: 102 + dx, y: 254, r: 25 },
+          { x: 196 + dx, y: 184, r: 14 },
+          { x: 284 + dx, y: 142, r: 8 },
+          { x: 412 + dx, y: 126, r: 3 },
         ],
         6,
         8,
@@ -2611,114 +2402,75 @@ function buildHardscapeForRecipe(
       paintCoiledBranch(
         midCtx,
         [
-          { x: 86 + dx, y: 264, r: 25.5 },
-          { x: 136 + dx, y: 226, r: 21.0 },
-          { x: 196 + dx, y: 202, r: 17.5 },
-          { x: 258 + dx, y: 182, r: 14.8 },
-          { x: 318 + dx, y: 156, r: 12.4 },
-          { x: 378 + dx, y: 172, r: 10.2 },
-          { x: 432 + dx, y: 186, r: 8.2 },
-          { x: 486 + dx, y: 164, r: 5.8 },
-          { x: 522 + dx, y: 126, r: 3.4 },
-          { x: 492 + dx, y: 92, r: 1.9 },
-          { x: 452 + dx, y: 98, r: 0.9 },
+          { x: 88 + dx, y: 264, r: 26.0 },
+          { x: 142 + dx, y: 218, r: 17.5 },
+          { x: 204 + dx, y: 176, r: 12.2 },
+          { x: 276 + dx, y: 136, r: 8.6 },
+          { x: 348 + dx, y: 162, r: 5.4 },
+          { x: 416 + dx, y: 124, r: 2.4 },
+          { x: 454 + dx, y: 98, r: 0.7 },
         ],
-        25.5,
-        0.9,
+        26.0,
+        0.7,
         waterY,
         901,
-        3.6,
+        5.2,
         true,
         2,
         mood
       );
+      // Secondary sharply counter-angled upper jin spire (short & wind-snapped)
       paintCoiledBranch(
         midCtx,
         [
-          { x: 104 + dx, y: 254, r: 11.5 },
-          { x: 164 + dx, y: 234, r: 9.8 },
-          { x: 228 + dx, y: 188, r: 8.4 },
-          { x: 292 + dx, y: 178, r: 6.8 },
-          { x: 348 + dx, y: 154, r: 5.2 },
-          { x: 404 + dx, y: 178, r: 3.6 },
-          { x: 448 + dx, y: 166, r: 1.6 },
+          { x: 266 + dx, y: 140, r: 6.6 },
+          { x: 232 + dx, y: 108, r: 3.6 },
+          { x: 244 + dx, y: 80, r: 1.5 },
+          { x: 272 + dx, y: 74, r: 0.65 },
         ],
-        11.5,
-        1.6,
-        waterY,
-        915,
-        3.4,
-        true,
-        2,
-        mood
-      );
-      paintCoiledBranch(
-        midCtx,
-        [
-          { x: 298 + dx, y: 164, r: 9.2 },
-          { x: 332 + dx, y: 118, r: 7.0 },
-          { x: 386 + dx, y: 94, r: 4.8 },
-          { x: 438 + dx, y: 112, r: 3.0 },
-          { x: 414 + dx, y: 138, r: 1.3 },
-        ],
-        9.2,
-        1.3,
+        6.6,
+        0.65,
         waterY,
         905,
-        3.2,
+        4.6,
         true,
         2,
         mood
       );
+      // Short broken counter-snag on trunk belly
       paintCoiledBranch(
         midCtx,
         [
-          { x: 196 + dx, y: 204, r: 6.8 },
-          { x: 166 + dx, y: 162, r: 4.4 },
-          { x: 186 + dx, y: 128, r: 2.4 },
-          { x: 218 + dx, y: 134, r: 1.0 },
+          { x: 192 + dx, y: 186, r: 5.4 },
+          { x: 162 + dx, y: 152, r: 2.8 },
+          { x: 182 + dx, y: 128, r: 1.0 },
         ],
-        6.8,
+        5.4,
         1.0,
         waterY,
         906,
-        3.0,
-        true,
-        2,
-        mood
-      );
-      paintJaggedTwig(midCtx, 356 + dx, 102, -0.5, 72, 4.2, waterY, 907, 1, 2, mood);
-      paintJaggedTwig(midCtx, 496 + dx, 154, -0.26, 56, 3.2, waterY, 908, 1, 2, mood);
-      paintCoiledBranch(
-        midCtx,
-        [
-          { x: 114 + dx, y: 244, r: 11.0 },
-          { x: 136 + dx, y: 268, r: 8.2 },
-          { x: 174 + dx, y: 292, r: 4.8 },
-          { x: 216 + dx, y: 318, r: 1.6 },
-        ],
-        11.0,
-        1.6,
-        waterY,
-        903,
         4.0,
         true,
         2,
         mood
       );
+      // Varied asymmetrical twigs (66px / 24px / 44px — never identical length or caliper)
+      paintJaggedTwig(midCtx, 286 + dx, 134, -0.48, 66, 3.0, waterY, 907, 1, 2, mood);
+      paintJaggedTwig(midCtx, 344 + dx, 158, -2.25, 24, 1.8, waterY, 908, 0, 2, mood);
+      paintJaggedTwig(midCtx, 398 + dx, 134, 0.36, 44, 2.0, waterY, 914, 1, 2, mood);
+      // Contrasting root hierarchy: one broad gnarled buttress anchor + one delicate submerged root tendril
       paintCoiledBranch(
         midCtx,
         [
-          { x: 176 + dx, y: 218, r: 9.6 },
-          { x: 204 + dx, y: 256, r: 7.2 },
-          { x: 244 + dx, y: 292, r: 4.4 },
-          { x: 278 + dx, y: 318, r: 1.4 },
+          { x: 116 + dx, y: 244, r: 12.8 },
+          { x: 148 + dx, y: 274, r: 7.4 },
+          { x: 192 + dx, y: 314, r: 1.5 },
         ],
-        9.6,
-        1.4,
+        12.8,
+        1.5,
         waterY,
-        909,
-        4.2,
+        903,
+        4.6,
         true,
         2,
         mood
@@ -2726,27 +2478,22 @@ function buildHardscapeForRecipe(
       paintCoiledBranch(
         midCtx,
         [
-          { x: 312 + dx, y: 164, r: 8.4 },
-          { x: 334 + dx, y: 212, r: 6.4 },
-          { x: 364 + dx, y: 258, r: 4.2 },
-          { x: 398 + dx, y: 298, r: 2.0 },
-          { x: 432 + dx, y: 318, r: 0.9 },
+          { x: 344 + dx, y: 161, r: 4.8 },
+          { x: 328 + dx, y: 214, r: 2.8 },
+          { x: 350 + dx, y: 268, r: 1.6 },
+          { x: 374 + dx, y: 318, r: 0.7 },
         ],
-        8.4,
-        0.9,
+        4.8,
+        0.7,
         waterY,
         910,
-        4.2,
+        2.6,
         true,
         2,
         mood
       );
-      paintJaggedTwig(midCtx, 246 + dx, 286, 0.95, 42, 2.4, waterY, 912, 1, 2, mood);
-      paintJaggedTwig(midCtx, 366 + dx, 262, 1.15, 48, 2.2, waterY, 913, 1, 2, mood);
-      carveWoodWindow(midCtx, 188 + dx, 208, 13.5, 5.2, -0.36);
-      carveWoodWindow(midCtx, 314 + dx, 162, 10.5, 4.2, -0.18);
-      carveWoodHollow(midCtx, 134 + dx, 228, 6.0, 3.2);
-      carveWoodHollow(midCtx, 378 + dx, 172, 4.8, 2.6);
+      paintJaggedTwig(midCtx, 336 + dx, 256, 1.15, 34, 1.6, waterY, 913, 0, 2, mood);
+      carveWoodHollow(midCtx, 134 + dx, 228, 4.8, 2.6);
 
       if (frontCtx) {
         paintRockList(frontCtx, WORLD_W, 3, rStyle, [
@@ -2762,33 +2509,16 @@ function buildHardscapeForRecipe(
         paintCoiledBranch(
           frontCtx,
           [
-            { x: 92 + dx, y: 256, r: 10.6 },
-            { x: 56 + dx, y: 268, r: 7.8 },
-            { x: 34 + dx, y: 296, r: 4.4 },
-            { x: 52 + dx, y: 332, r: 1.6 },
+            { x: 92 + dx, y: 260, r: 10.6 },
+            { x: 56 + dx, y: 270, r: 7.4 },
+            { x: 34 + dx, y: 298, r: 4.2 },
+            { x: 52 + dx, y: 332, r: 1.5 },
           ],
           10.6,
-          1.6,
+          1.5,
           waterY,
           902,
-          3.4,
-          true,
-          3,
-          mood
-        );
-        paintCoiledBranch(
-          frontCtx,
-          [
-            { x: 424 + dx, y: 188, r: 5.4 },
-            { x: 454 + dx, y: 238, r: 4.2 },
-            { x: 472 + dx, y: 286, r: 2.6 },
-            { x: 456 + dx, y: 330, r: 1.1 },
-          ],
-          5.4,
-          1.1,
-          waterY,
-          9622,
-          3.4,
+          3.2,
           true,
           3,
           mood
@@ -2817,53 +2547,26 @@ function buildHardscapeForRecipe(
   // Focal feature artistic accent sculpted as organic asymmetrical deadwood, wet basin, or stepped cascade
   if (recipe.focalFeature === 'wood_arch') {
     if (recipe.hardscape === 'azalea_wood') {
-      // Interlaced secondary gnarled deadwood companion sweeping across hero wood to form a twin-tree bridge
+      // Anchored counter-poise deadwood bough branching directly out of the trunk bend (never floating mid-air)
       const azTrunk =
-        variant === 1
+        variant === 2
           ? [
-              { x: 516 + dx, y: 244, r: 12.4 },
-              { x: 468 + dx, y: 204, r: 9.2 },
-              { x: 404 + dx, y: 162, r: 6.8 },
-              { x: 334 + dx, y: 138, r: 4.8 },
-              { x: 274 + dx, y: 152, r: 2.2 },
-              { x: 302 + dx, y: 126, r: 1.0 },
+              { x: 318 + dx, y: 138, r: 5.6 },
+              { x: 268 + dx, y: 118, r: 3.4 },
+              { x: 224 + dx, y: 98, r: 1.8 },
+              { x: 242 + dx, y: 78, r: 0.7 },
             ]
-          : variant === 2
-            ? [
-                { x: 168 + dx, y: 272, r: 11.8 },
-                { x: 224 + dx, y: 224, r: 8.6 },
-                { x: 288 + dx, y: 178, r: 6.2 },
-                { x: 356 + dx, y: 162, r: 4.4 },
-                { x: 416 + dx, y: 194, r: 2.2 },
-              ]
-            : [
-                { x: 468 + dx, y: 268, r: 12.6 },
-                { x: 432 + dx, y: 214, r: 9.4 },
-                { x: 374 + dx, y: 162, r: 6.6 },
-                { x: 308 + dx, y: 138, r: 4.2 },
-                { x: 256 + dx, y: 156, r: 1.6 },
-              ];
-      paintWoodCastShadow(midCtx, azTrunk, 4, 6, 0.44);
+          : [
+              { x: 348 + dx, y: 162, r: 5.2 },
+              { x: 404 + dx, y: 184, r: 3.4 },
+              { x: 462 + dx, y: 166, r: 1.8 },
+              { x: 496 + dx, y: 142, r: 0.75 },
+            ];
+      paintWoodCastShadow(midCtx, azTrunk, 3, 5, 0.36);
       paintCoiledBranch(midCtx, azTrunk, azTrunk[0].r, azTrunk[azTrunk.length - 1].r, waterY, 6301 + variant, 3.4, true, 2, mood);
-      const b0 = azTrunk[0];
-      paintCoiledBranch(
-        midCtx,
-        [
-          { x: b0.x, y: b0.y, r: 7.0 },
-          { x: b0.x - 18, y: b0.y + 24, r: 4.2 },
-          { x: b0.x - 28, y: Math.min(316, b0.y + 46), r: 1.4 },
-        ],
-        7.0,
-        1.4,
-        waterY,
-        6319 + variant,
-        3.4,
-        true,
-        2,
-        mood
-      );
-      paintJaggedTwig(midCtx, azTrunk[2].x, azTrunk[2].y, -0.85, 44, 3.0, waterY, 6329 + variant, 1, 2, mood);
-      midMossSpots.push([azTrunk[1].x, azTrunk[1].y - 5, 11], [azTrunk[2].x + 4, azTrunk[2].y - 4, 11]);
+      paintJaggedTwig(midCtx, azTrunk[1].x, azTrunk[1].y, variant === 2 ? -1.85 : -0.85, 28, 1.8, waterY, 6319 + variant, 0, 2, mood);
+      paintJaggedTwig(midCtx, azTrunk[2].x, azTrunk[2].y, variant === 2 ? -2.35 : 0.42, 42, 2.0, waterY, 6329 + variant, 1, 2, mood);
+      midMossSpots.push([azTrunk[1].x, azTrunk[1].y - 3, 9]);
     } else {
       // Asymmetrical single-anchored gnarled tree trunk spanning rock cliffs: heavy gnarled buttress -> crooked horizontal bridge -> splintered crown twigs
       const trunkPts: Array<{ x: number; y: number; r: number }> =

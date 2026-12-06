@@ -1,12 +1,73 @@
-import { AudioEngine } from './audio/AudioEngine';
+import { AudioEngine, type AudioTrackName } from './audio/AudioEngine';
+import { createIosIconElement, type IosIconName } from './ui/IosIcons';
 import { platformBridge } from './bridge/PlatformBridge';
+import {
+  FLORA_GUIDE_CATALOG,
+  computeFloraNitrateAbsorption,
+  consumeCuttingForPlant,
+  recordPrunedCuttings,
+} from './data/CuttingsMarket';
+import {
+  appendChronicleEntry,
+  buildDailyChronicleEntry,
+  getWeatherModifier,
+  rollWeatherForDay,
+  type DailyChronicleEntry,
+  type RainforestWeather,
+} from './data/DailyChronicle';
+import {
+  appendHeroMilestone,
+  breedNextGeneration,
+  countUnseenHeroArrivals,
+  createStarterHeroBios,
+  formatFieldCardSummary,
+  formatMutationStory,
+  markHeroInteracted,
+  translateMutationTag,
+  translateSpeciesName,
+  type HeroRecord,
+} from './data/HeroBiographies';
+import { formatTapInspectCard, getInspectProfile } from './data/InspectCatalog';
+import {
+  diagnoseEcologyCausal,
+  getDailyMicroWishes,
+  type WishTargetTool,
+} from './data/DailyWishGuide';
+import {
+  createStarterChecklistState,
+  evaluateStarterChecklist,
+  formatRecipeBenefitPlain,
+  getGenesisStepPlainGuide,
+  markStarterAction,
+  translateMetricsToPlainStatus,
+  type StarterAction,
+  type StarterChecklistState,
+} from './data/OnboardingGuide';
+import {
+  WONDERS_CATALOG,
+  createEmptyWonderEvalSnapshot,
+  evaluateWonders,
+} from './data/WondersCatalog';
+import { type EcoLensMode, type EcoLensSnapshot } from './engine/EcoLensOverlay';
+import {
+  EquipmentController,
+  type EquipmentWorldState,
+  type FlowPreset,
+  type StressTestAction,
+} from './engine/EquipmentController';
+import { stepMicroClimate, type MicroClimateCrises } from './engine/MicroClimateLoop';
+import {
+  stepRareVisitorsAndLifecycle,
+  type LifecycleWorldState,
+} from './engine/RareVisitorsEngine';
 import { GenesisController } from './genesis/GenesisController';
 import { type CyclingHistoryPoint, type CyclingSnapshot, type CyclingTimeScale } from './genesis/CyclingEngine';
 import { EcosystemEngine, type StemSpecies } from './pixel/EcosystemEngine';
-import { HD2DRenderer, type CameraPreset } from './pixel/HD2DRenderer';
+import { HD2DRenderer, type CameraPreset, type PostcardFormat, type PostcardMeta } from './pixel/HD2DRenderer';
 import { WORLD_W, type LightingPreset } from './pixel/palette';
 import { bakeWorld, paintMossCluster, type BakedWorld } from './pixel/WorldBaker';
 import {
+  cloneRecipe,
   computeRecipeChemistrySummary,
   createShowcaseRecipe,
   type BackdropMood,
@@ -20,11 +81,76 @@ import {
   type StarterFaunaId,
   type StarterFloraId,
   type SubstrateType,
+  type TankDeskStyle,
+  type WaterSourceType,
 } from './pixel/WorldRecipe';
+import {
+  MAX_SAVE_SLOTS,
+  SAVE_STORAGE_KEY,
+  SAVE_VERSION,
+  SaveManager,
+  type SaveSlotIndex,
+  type SaveSlotPayload,
+  type StorageLike,
+} from './save/SaveManager';
 
 type ToolMode = 'observe' | 'feed' | 'prune' | 'plant' | 'care';
 type FeedType = 'pellet' | 'fly';
 type PlantChoice = StemSpecies | 'moss';
+
+function createBridgedSaveStorage(): { storage: StorageLike; syncFromBridge: () => Promise<boolean> } {
+  const cache = new Map<string, string>();
+  if (platformBridge.getPlatform() === 'h5') {
+    for (let i = 0; i < MAX_SAVE_SLOTS; i++) {
+      const key = `${SAVE_STORAGE_KEY}_slot_${i}`;
+      try {
+        const val = window.localStorage.getItem(key);
+        if (val) cache.set(key, val);
+      } catch {
+        // ignore storage access issues
+      }
+    }
+  }
+
+  const storage: StorageLike = {
+    getItem(key: string): string | null {
+      const val = cache.get(key);
+      return val === undefined ? null : val;
+    },
+    setItem(key: string, value: string): void {
+      cache.set(key, value);
+      void platformBridge.writeStorage(key, value);
+    },
+    removeItem(key: string): void {
+      cache.delete(key);
+      void platformBridge.removeStorage(key);
+    },
+  };
+
+  const syncFromBridge = async (): Promise<boolean> => {
+    let changed = false;
+    for (let i = 0; i < MAX_SAVE_SLOTS; i++) {
+      const key = `${SAVE_STORAGE_KEY}_slot_${i}`;
+      const res = await platformBridge.readStorage(key);
+      if (res.ok && typeof res.data === 'string' && res.data.length > 0) {
+        if (cache.get(key) !== res.data) {
+          cache.set(key, res.data);
+          changed = true;
+        }
+      }
+    }
+    return changed;
+  };
+
+  return { storage, syncFromBridge };
+}
+
+function formatRemainingTime(totalSec: number): string {
+  const s = Math.max(0, Math.floor(totalSec));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${m < 10 ? '0' : ''}${m}:${rem < 10 ? '0' : ''}${rem}`;
+}
 
 function bootstrap(): void {
   const hudRoot = document.getElementById('hud-root');
@@ -38,7 +164,23 @@ function bootstrap(): void {
   });
 
   const audio = new AudioEngine();
+  audio.setTrackGain('stream', 0.55);
+  audio.setTrackGain('rain', 0.22);
+  let audioUnlockedOnce = false;
+  const unlockShowcaseAudio = () => {
+    audio.initOnGesture();
+    if (!audioUnlockedOnce) {
+      audioUnlockedOnce = true;
+      audio.setTrackGain('stream', 0.55);
+      audio.setTrackGain('rain', 0.22);
+      audio.playWaterDrop();
+    }
+  };
+  document.addEventListener('pointerdown', unlockShowcaseAudio, { once: true, capture: true });
+  document.addEventListener('keydown', unlockShowcaseAudio, { once: true, capture: true });
   const genesis = new GenesisController();
+  const bridgedStore = createBridgedSaveStorage();
+  const saveManager = new SaveManager(bridgedStore.storage);
 
   const showcaseRecipe = createShowcaseRecipe();
   let world: BakedWorld = bakeWorld(showcaseRecipe, 'complete', 1, 1);
@@ -77,7 +219,20 @@ function bootstrap(): void {
   toast.className = 'toast-banner';
   stageShell.appendChild(toast);
   let toastTimer: number | null = null;
+  const positionNotificationPill = (el: HTMLElement) => {
+    el.style.top = 'auto';
+    el.style.bottom =
+      genesis.phase === 'genesis'
+        ? 'calc(44% + 10px)'
+        : 'calc(var(--safe-bottom) + 148px)';
+  };
   const showToast = (msg: string) => {
+    impactCard.classList.remove('show');
+    if (impactTimer) {
+      window.clearTimeout(impactTimer);
+      impactTimer = null;
+    }
+    positionNotificationPill(toast);
     toast.textContent = msg;
     toast.classList.add('show');
     if (toastTimer) window.clearTimeout(toastTimer);
@@ -93,42 +248,175 @@ function bootstrap(): void {
     prevChem: RecipeChemistrySummary,
     nextChem: RecipeChemistrySummary
   ) => {
+    toast.classList.remove('show');
+    if (toastTimer) {
+      window.clearTimeout(toastTimer);
+      toastTimer = null;
+    }
     const diffs: string[] = [];
     const bioDiff = Math.round((nextChem.bioBonus - prevChem.bioBonus) * 100);
-    if (bioDiff !== 0) diffs.push(`挂菌效率 ${bioDiff > 0 ? '+' : ''}${bioDiff}%`);
+    if (bioDiff !== 0) diffs.push(`bioBonus ${bioDiff > 0 ? '+' : ''}${bioDiff}%`);
     const phDiff = Math.round((nextChem.targetPh - prevChem.targetPh) * 10) / 10;
-    if (Math.abs(phDiff) >= 0.05) diffs.push(`pH ${phDiff > 0 ? '+' : ''}${phDiff.toFixed(1)}`);
+    if (Math.abs(phDiff) >= 0.05) diffs.push(phDiff > 0 ? '清冽微碱' : '温和偏酸');
     const humDiff = nextChem.baseHumidity - prevChem.baseHumidity;
-    if (humDiff !== 0) diffs.push(`基准湿度 ${humDiff > 0 ? '+' : ''}${humDiff}%`);
-    const algaeDiff = Math.round((nextChem.algaeRisk - prevChem.algaeRisk) * 100);
-    if (algaeDiff !== 0) diffs.push(`生藻风险 ${algaeDiff > 0 ? '+' : ''}${algaeDiff}%`);
+    if (humDiff !== 0) diffs.push(`humid ${humDiff > 0 ? '+' : ''}${humDiff}%`);
     const moldDiff = Math.round((nextChem.moldRisk - prevChem.moldRisk) * 100);
-    if (moldDiff !== 0) diffs.push(`闷霉风险 ${moldDiff > 0 ? '+' : ''}${moldDiff}%`);
+    if (moldDiff < 0) diffs.push('更透气');
+    else if (moldDiff > 0) diffs.push('高湿环境');
     const tanDiff = Math.round((nextChem.tanninStrength - prevChem.tanninStrength) * 100);
-    if (tanDiff !== 0) diffs.push(`单宁茶色 ${tanDiff > 0 ? '+' : ''}${tanDiff}%`);
+    if (tanDiff !== 0) diffs.push(tanDiff > 0 ? '温润茶色' : 'clarity 清澈');
     const o2Diff = Math.round((nextChem.oxygenIndex - prevChem.oxygenIndex) * 100);
-    if (o2Diff !== 0) diffs.push(`溶氧 ${o2Diff > 0 ? '+' : ''}${o2Diff}%`);
-    if (nextChem.thinDrainageCount > 0 && genesis.stepIndex === 2) {
-      diffs.push(`排水偏薄 ${nextChem.thinDrainageCount} 处 ⚠`);
-    }
+    if (o2Diff !== 0) diffs.push('水流含氧调整');
     const cleanLabel = label.replace(/^✓\s*/, '');
-    impactCard.textContent =
-      diffs.length > 0 ? `${cleanLabel}　${diffs.slice(0, 3).join(' · ')}` : `${cleanLabel}　视觉与地貌布局已更新`;
+    let msg = `${cleanLabel} · 画面与氛围已实时更新`;
+    if (nextChem.thinDrainageCount > 0 && genesis.stepIndex === 2) {
+      msg = `${cleanLabel} · 缸底还差 ${nextChem.thinDrainageCount} 处垫高，用手指划动就能补齐`;
+    } else if (diffs.length > 0) {
+      msg = `${cleanLabel} · ${formatRecipeBenefitPlain(diffs.join(' '))}`;
+    }
+    positionNotificationPill(impactCard);
+    impactCard.textContent = msg;
     impactCard.classList.add('show');
     if (impactTimer) window.clearTimeout(impactTimer);
-    impactTimer = window.setTimeout(() => impactCard.classList.remove('show'), 2800);
+    impactTimer = window.setTimeout(() => impactCard.classList.remove('show'), 2600);
   };
 
   let toolMode: ToolMode = 'observe';
   let feedType: FeedType = 'pellet';
   let plantChoice: PlantChoice = 'rotala';
   let lighting: LightingPreset = 'day';
+  let step7TrialLight: LightingPreset | null = null;
   let camPreset: CameraPreset = 'standard';
   let pureObserve = false;
   let postcardDataUrl: string | null = null;
-  let postcardType: 'panorama' | 'current' = 'panorama';
+  let postcardType: PostcardFormat = 'panorama';
   let worldMenuOpen = false;
+  let audioModalOpen = false;
+  let wondersModalOpen = false;
+  let eqModalOpen = false;
+  let ccModalOpen = false;
+  let wondersTab: 'wonders' | 'bios' | 'flora' | 'chronicle' = 'wonders';
+  let ecoLensMode: EcoLensMode = 'off';
+
+  const setIconLabel = (el: HTMLElement, icon: IosIconName, label?: string, size = 15) => {
+    el.innerHTML = '';
+    const iconEl = createIosIconElement(icon, size);
+    if (iconEl) el.appendChild(iconEl);
+    if (label) {
+      const span = document.createElement('span');
+      span.className = 'btn-lbl';
+      span.textContent = label;
+      el.appendChild(span);
+    }
+  };
+
+  const addSheetGrabberAndDismiss = (
+    backdrop: HTMLElement,
+    card: HTMLElement,
+    onDismiss: () => void
+  ) => {
+    backdrop.addEventListener('click', (ev) => {
+      if (ev.target === backdrop) onDismiss();
+    });
+    const grabber = document.createElement('div');
+    grabber.className = 'ios-grabber';
+    card.appendChild(grabber);
+  };
   let showShowcaseSkip = false;
+  let activeSaveSlot: SaveSlotIndex = 0;
+  let simDay = 1;
+  let lastChronicleDay = 0;
+  let worldCreatedAt = Date.now();
+  let selectedSleepMin = 0;
+  let sleepCountdownEl: HTMLElement | null = null;
+  let wondersUnlocked: string[] = [];
+  let mutationsUnlocked: string[] = [];
+  let heroBios: HeroRecord[] = [];
+  let cuttingsBasket: Record<string, number> = {};
+  let chronicleEntries: DailyChronicleEntry[] = [];
+  let currentWeather: RainforestWeather = 'morning_mist';
+  let waterTempC = 24.0;
+  let eqController = new EquipmentController({ ambientTempC: 22 });
+  let lifecycleState: LifecycleWorldState = {
+    glassFrog: { visible: false, x: 46, y: 122, heartbeatPhase: 0 },
+    bromeliadTadpoles: [],
+    isNight: false,
+    humidityPct: 78,
+    clarityPct: 92,
+    ph: 6.5,
+    bromeliadWater: 0.5,
+    adultFrogsCount: 2,
+    isopodCount: 3,
+    nh3: 0.02,
+    doMgL: 7.8,
+    sanctuaryLock: true,
+    toxicityStressSec: 0,
+    lastSpawnDay: 0,
+    nextTadpoleId: 1,
+  };
+  let sanctuaryLock = true; // Gentle default for first-time players; toggle off for Real Ecology challenge
+  let microCrises: MicroClimateCrises = {
+    whiteMold: 0,
+    greenWater: 0,
+    duckweedCover: 0.12,
+    planaria: 0,
+  };
+  let lastSweetSpotScore = 92;
+  let sweetSpotStreakDays = 0;
+  let hadSevereCrisis = false;
+  let playMossStrokes = 0;
+  let activeStep6Seedling: StarterFloraId | null = null;
+  let starterChecklist: StarterChecklistState = createStarterChecklistState();
+  let activeInspectCard: {
+    targetId: string;
+    title: string;
+    subtitle: string;
+    badge?: string;
+    careTip: string;
+    heroUid?: string;
+    isMutated?: boolean;
+  } | null = null;
+
+  const getPlainPlayStatus = () => {
+    const clean = eco.getAverageAlgaeAndFog();
+    const clarityPct = Math.round(Math.max(0, 1 - eco.waterBloom * 0.5 - microCrises.greenWater * 0.6) * 100);
+    const plain = translateMetricsToPlainStatus({
+      algaePct: clean.algaePct,
+      fogPct: clean.fogPct,
+      waterBloom: eco.waterBloom,
+      greenWater: microCrises.greenWater,
+      clarityPct,
+      humidityPct: eco.humidityPct,
+      dissolvedO2: eco.dissolvedO2,
+      tempC: waterTempC,
+      nh3: eco.ammoniaLevel,
+      nitrite: eco.nitriteLevel,
+    });
+    const subline = `第 ${Math.max(1, Math.floor(simDay))} 天 · ${waterTempC.toFixed(0)}°C · ${plain.waterClarityText} · 湿度 ${Math.round(eco.humidityPct)}%`;
+    return { clean, clarityPct, plain, subline };
+  };
+
+  const recordStarter = (action: StarterAction) => {
+    const prevEval = evaluateStarterChecklist(starterChecklist);
+    if (!prevEval.shouldShow && action !== 'dismiss') return;
+    const next = markStarterAction(starterChecklist, action);
+    if (next === starterChecklist) return;
+    const changed =
+      next.tappedCritter !== starterChecklist.tappedCritter ||
+      next.fedOnce !== starterChecklist.fedOnce ||
+      next.mistedOnce !== starterChecklist.mistedOnce ||
+      next.dismissed !== starterChecklist.dismissed;
+    if (!changed) return;
+    starterChecklist = next;
+    const nextEval = evaluateStarterChecklist(starterChecklist);
+    if (nextEval.graduationToast) {
+      showToast(nextEval.graduationToast);
+    }
+    renderHud();
+  };
+  let latestMicroWarnings: string[] = [];
+  let lastWarningToastAt = 0;
+  let microEvalAccum = 0;
 
   // Persistent showcase DOM handles updated smoothly in RAF
   let showcaseActCaptionEl: HTMLElement | null = null;
@@ -304,6 +592,8 @@ function bootstrap(): void {
     renderer.setViewportMode('genesis');
     renderer.setCameraPreset('overview');
     lastTimelapseDoneRendered = false;
+    step7TrialLight = null;
+    activeStep6Seedling = null;
     audio.setAmbientBoost(false);
     audio.playGlassTap();
   };
@@ -367,6 +657,343 @@ function bootstrap(): void {
     renderer.setWorldAndEco(world, eco);
   };
 
+  const MUTATION_LABELS: Record<string, string> = {
+    shrimp_goldback: '✨ 鎏金背脊虾 (F2)',
+    rotala_crimson: '🌺 血焰红宫廷 (F2)',
+    frog_starlight: '🌟 星斑幽光蛙 (F2)',
+  };
+
+  const buildEcoLensSnapshot = (): EcoLensSnapshot => {
+    const anaerobicXs: number[] = [];
+    const dp = world.recipe.drainageProfile ?? [];
+    for (let i = 0; i < dp.length; i++) {
+      if (dp[i] < 0.42) anaerobicXs.push(Math.round(i * 40 + 20));
+    }
+    const shelters: Array<{ x: number; y: number; label: string }> = [
+      { x: Math.round(eco.bromeliadPos.x), y: Math.round(eco.bromeliadPos.y), label: '凤梨浴池' },
+    ];
+    for (let i = 0; i < eco.frogPerches.length; i++) {
+      const p = eco.frogPerches[i];
+      if (p.isShelter) {
+        shelters.push({ x: Math.round(p.x), y: Math.round(p.y), label: '夜间庇护' });
+      }
+    }
+
+    const floraPoints: Array<{ x: number; y: number; label: string }> = [];
+    const seenFlora = new Set<string>();
+    for (let i = 0; i < eco.stems.length && floraPoints.length < 4; i++) {
+      const st = eco.stems[i];
+      if (seenFlora.has(st.species)) continue;
+      seenFlora.add(st.species);
+      floraPoints.push({
+        x: Math.round(st.x),
+        y: Math.round(Math.max(world.waterY + 6, st.baseY - st.segments * st.segLen * 0.55)),
+        label: getInspectProfile(st.species).nameCn,
+      });
+    }
+    if (eco.hasDendrobium) {
+      floraPoints.push({ x: Math.round(eco.dendrobiumPos.x), y: Math.round(eco.dendrobiumPos.y), label: '春石斛兰' });
+    }
+    if (eco.flytraps.length > 0) {
+      floraPoints.push({ x: Math.round(eco.flytraps[0].x), y: Math.round(eco.flytraps[0].y - 6), label: '捕蝇草' });
+    }
+
+    const critterPoints: Array<{ x: number; y: number; label: string; isAquatic?: boolean }> = [];
+    for (let i = 0; i < eco.amphibiousCritters.length; i++) {
+      const ac = eco.amphibiousCritters[i];
+      critterPoints.push({
+        x: Math.round(ac.x),
+        y: Math.round(ac.y),
+        label: ac.name,
+        isAquatic: ac.y >= world.waterY - 2,
+      });
+    }
+    for (let i = 0; i < eco.frogs.length; i++) {
+      const f = eco.frogs[i];
+      critterPoints.push({
+        x: Math.round(f.x),
+        y: Math.round(f.y - 6),
+        label: f.species === 'cobalt' ? '钴蓝箭毒蛙' : '黄金箭毒蛙',
+        isAquatic: false,
+      });
+    }
+    if (eco.tetras.length > 0) {
+      critterPoints.push({ x: Math.round(eco.tetras[0].x), y: Math.round(eco.tetras[0].y), label: '红绿灯鱼', isAquatic: true });
+    }
+    if (eco.shrimps.length > 0) {
+      critterPoints.push({ x: Math.round(eco.shrimps[0].x), y: Math.round(eco.shrimps[0].y), label: '极火樱花虾', isAquatic: true });
+    }
+    if (eco.isopods.length > 0) {
+      critterPoints.push({ x: Math.round(eco.isopods[0].x), y: Math.round(eco.isopods[0].y), label: '小黄鸭等足虫', isAquatic: false });
+    }
+    if (lifecycleState.glassFrog.visible) {
+      critterPoints.push({ x: Math.round(lifecycleState.glassFrog.x + 7), y: Math.round(lifecycleState.glassFrog.y + 4), label: '透明玻璃蛙', isAquatic: false });
+    }
+
+    return {
+      worldW: WORLD_W,
+      worldH: 380,
+      waterY: world.waterY,
+      waterfallX: world.waterfallX,
+      ammonia: eco.ammoniaLevel,
+      nitrite: eco.nitriteLevel,
+      nitrate: Math.round(12 + eco.nitriteLevel * 15),
+      dissolvedO2: eco.dissolvedO2,
+      humidityPct: eco.humidityPct,
+      flowIntensity: eco.flowIntensity,
+      anaerobicXs,
+      shelters,
+      floraPoints,
+      critterPoints,
+    };
+  };
+
+  const countPlantStems = (): Record<string, number> => {
+    const counts: Record<string, number> = {};
+    for (let i = 0; i < eco.stems.length; i++) {
+      const sp = eco.stems[i].species;
+      counts[sp] = (counts[sp] || 0) + 1;
+    }
+    counts.fern_vine = eco.vines.length;
+    counts.moss = Math.round(Math.max(genesis.mossStrokes, playMossStrokes) / 3);
+    return counts;
+  };
+
+  const buildPostcardMeta = (): PostcardMeta => {
+    const chem = computeRecipeChemistrySummary(world.recipe);
+    const clean = eco.getAverageAlgaeAndFog();
+    const clarityPct = Math.round(Math.max(0, 1 - eco.waterBloom * 0.5 - microCrises.greenWater * 0.6) * 100);
+    const dayFloor = Math.max(1, Math.floor(simDay));
+    const bioLines = formatFieldCardSummary(heroBios, {
+      simDay: dayFloor,
+      ph: chem.targetPh,
+      humidity: eco.humidityPct,
+      clarityPct,
+      wondersCount: wondersUnlocked.length,
+    });
+    const mutText =
+      mutationsUnlocked.length > 0
+        ? `稀有变异: ${mutationsUnlocked.map((m) => MUTATION_LABELS[m] || m).join(' · ')}`
+        : `洁净 ${100 - clean.algaePct}% · 单宁 ${Math.round(eco.waterTannin * 100)}%`;
+    return {
+      title: `${world.recipe.name || '青苔秘境 #01'} · 第 ${dayFloor} 日`,
+      badgeText: `4:5 生态图鉴卡 · 甜点 ${lastSweetSpotScore} · 奇观 ${wondersUnlocked.length}/18`,
+      subtitleLines: bioLines.slice(0, 2).concat([bioLines[2] || mutText]),
+    };
+  };
+
+  const buildWonderSnapshot = () => {
+    const clean = eco.getAverageAlgaeAndFog();
+    const clarity = Math.max(0, Math.min(1, 1 - eco.waterBloom * 0.55 - microCrises.greenWater * 0.65));
+    const mossCov = Math.max(genesis.getMossCoverage(), Math.min(1, playMossStrokes / 16));
+    return {
+      ...createEmptyWonderEvalSnapshot(),
+      tongueCatchCount: eco.tongueCatchCount,
+      trapSnapCount: eco.trapSnapCount,
+      shrimpGrazingCount: eco.shrimpGrazingCount,
+      isopodRollCount: eco.isopodRollCount,
+      frogBathingCount: eco.frogBathingCount,
+      prunedCount: eco.prunedCount,
+      isNight: eco.lighting === 'night' || eco.lightBlend > 1.4,
+      biolumSporeActive: world.recipe.microbePioneers.indexOf('biolum_spore') !== -1,
+      fireflyCount: eco.fireflies.length,
+      tetraCount: eco.tetras.length,
+      snailCount: eco.snails.length,
+      morphoPerched: Boolean(eco.morpho && eco.morpho.state === 'perched'),
+      oxygenBubbleCount: eco.bubbles.length,
+      waterClarity: clarity,
+      tanninLevel: eco.waterTannin,
+      mossCoverage: mossCov,
+      flowIntensity: eco.flowIntensity,
+      dissolvedO2: eco.dissolvedO2,
+      whiteMold: microCrises.whiteMold,
+      algaePct: clean.algaePct,
+      fogPct: clean.fogPct,
+      healthScore: lastSweetSpotScore,
+      genesisCompleted: true,
+      cycledRecoveredFromCrisis: hadSevereCrisis && lastSweetSpotScore >= 85,
+      unlockedMutationsCount: mutationsUnlocked.length,
+    };
+  };
+
+  const buildCurrentSavePayload = (): SaveSlotPayload => {
+    const chem = computeRecipeChemistrySummary(world.recipe);
+    const cleanStats = eco.getAverageAlgaeAndFog();
+    const gains = audio.getTrackGains();
+    return {
+      version: SAVE_VERSION,
+      name: world.recipe.name || '青苔秘境 #01',
+      createdAt: worldCreatedAt,
+      lastVisitAt: Date.now(),
+      simDay: Math.max(1, Math.round(simDay * 10) / 10),
+      timeScale: 1,
+      sanctuaryLock,
+      genesisCompleted: true,
+      recipe: cloneRecipe(world.recipe),
+      ecoState: {
+        temp: Math.round(waterTempC * 10) / 10,
+        humidity: Math.round(eco.humidityPct),
+        light: lighting === 'night' ? 0 : lighting === 'dusk' ? 35 : 68,
+        doMgL: Math.round(eco.dissolvedO2 * 10) / 10,
+        ph: chem.targetPh,
+        nh3: Math.round(eco.ammoniaLevel * 100) / 100,
+        no3: Math.round(12 + eco.nitriteLevel * 15),
+        bioMaturity: Math.round(eco.cyclingMaturity * 100),
+        tannin: Math.round(eco.waterTannin * 100) / 100,
+        bloom: Math.round(eco.waterBloom * 100) / 100,
+        greenWater: Math.round(microCrises.greenWater * 100) / 100,
+      },
+      crises: {
+        whiteMold: Math.round(microCrises.whiteMold * 100) / 100,
+        algaeGridLevel: cleanStats.algaePct / 100,
+        duckweedCover: Math.round(microCrises.duckweedCover * 100) / 100,
+        planaria: Math.round(microCrises.planaria * 100) / 100,
+      },
+      cuttingsBasket: { ...cuttingsBasket },
+      mutationsUnlocked: mutationsUnlocked.slice(),
+      heroBiographies: heroBios.slice(0, 24),
+      wondersCaptured: wondersUnlocked.slice(),
+      audio: {
+        muted: audio.isMuted(),
+        stream: gains.stream,
+        rain: gains.rain,
+        breeze: gains.breeze,
+        nocturne: gains.nocturne,
+        sleepTimerMin: selectedSleepMin,
+      },
+    };
+  };
+
+  const persistPlaySlot = (slotIndex: SaveSlotIndex, silent = false): boolean => {
+    if (genesis.phase !== 'play') return false;
+    const res = saveManager.saveSlot(slotIndex, buildCurrentSavePayload());
+    if (res.ok) {
+      activeSaveSlot = slotIndex;
+      if (!silent) {
+        showToast(`💾 已保存「${world.recipe.name}」至槽位 #${slotIndex + 1} (${(res.byteSize / 1024).toFixed(1)} KB)`);
+      }
+      return true;
+    }
+    if (!silent) {
+      showToast(`存档失败：${res.error ?? '超出体积或存储受限'}`);
+    }
+    return false;
+  };
+
+  const loadPlaySlot = (slotIndex: SaveSlotIndex): void => {
+    const payload = saveManager.loadSlot(slotIndex);
+    if (!payload) {
+      showToast(`槽位 #${slotIndex + 1} 暂无有效存档`);
+      return;
+    }
+    activeSaveSlot = slotIndex;
+    simDay = payload.simDay;
+    lastChronicleDay = Math.floor(simDay) - 1;
+    worldCreatedAt = payload.createdAt;
+    sanctuaryLock = payload.sanctuaryLock;
+    waterTempC = payload.ecoState.temp || 24.0;
+    eqController = new EquipmentController({
+      ambientTempC: 22,
+      heaterTempC: waterTempC,
+      lightPct: payload.ecoState.light,
+      lidOpenPct: payload.recipe.lidOpenPct,
+      flowPreset: payload.recipe.flowLevel,
+    });
+    wondersUnlocked = payload.wondersCaptured.slice();
+    mutationsUnlocked = payload.mutationsUnlocked.slice();
+    cuttingsBasket = { ...(payload.cuttingsBasket || {}) };
+    heroBios =
+      payload.heroBiographies && payload.heroBiographies.length > 0
+        ? payload.heroBiographies.slice()
+        : createStarterHeroBios(payload.recipe.starterFauna, payload.simDay);
+    currentWeather = rollWeatherForDay(Math.floor(simDay), payload.recipe.backdropMood);
+    chronicleEntries = [
+      buildDailyChronicleEntry({
+        day: Math.max(1, Math.floor(simDay)),
+        weather: currentWeather,
+        sweetSpotScore: 88,
+        newWonders: wondersUnlocked.slice(-2),
+        newMutations: mutationsUnlocked.slice(-1),
+      }),
+    ];
+    microCrises = {
+      whiteMold: payload.crises.whiteMold,
+      greenWater: payload.ecoState.greenWater,
+      duckweedCover: payload.crises.duckweedCover,
+      planaria: payload.crises.planaria,
+    };
+    const recipe = cloneRecipe(payload.recipe);
+    genesis.phase = 'play';
+    genesis.recipe = cloneRecipe(recipe);
+
+    world = bakeWorld(recipe, 'complete', 1, 1);
+    mossMidCtx = world.mossCanvasMid.getContext('2d');
+    mossFrontCtx = world.mossCanvasFront.getContext('2d');
+    eco = new EcosystemEngine(world.sandProfile, world.surfaceTopMask, createEcoCallbacks(), {
+      recipe,
+      emptyFlora: false,
+      emptyFauna: false,
+    });
+    eco.humidityPct = payload.ecoState.humidity;
+    eco.waterTannin = payload.ecoState.tannin;
+    eco.waterBloom = payload.ecoState.bloom;
+    eco.whiteMold = payload.crises.whiteMold;
+    eco.greenWater = payload.ecoState.greenWater;
+    eco.duckweedCover = payload.crises.duckweedCover;
+    eco.cyclingMaturity = Math.max(0.35, Math.min(1, payload.ecoState.bioMaturity / 100));
+    eco.setWaterChemistry(payload.ecoState.nh3, 0, payload.ecoState.doMgL);
+
+    lighting = payload.ecoState.light <= 5 ? 'night' : payload.ecoState.light <= 45 ? 'dusk' : 'day';
+    eco.lighting = lighting;
+
+    if (payload.audio) {
+      audio.setMuted(payload.audio.muted);
+      audio.setTrackGain('stream', payload.audio.stream);
+      audio.setTrackGain('rain', payload.audio.rain);
+      audio.setTrackGain('breeze', payload.audio.breeze);
+      audio.setTrackGain('nocturne', payload.audio.nocturne);
+    }
+
+    renderer.setWorldAndEco(world, eco);
+    renderer.setViewportMode('play');
+    renderer.setGenesisOverlay(null);
+    renderer.setCameraPreset('standard');
+    ecoLensMode = 'off';
+    renderer.setEcoLens('off', null);
+    camPreset = 'standard';
+    toolMode = 'observe';
+    worldMenuOpen = false;
+    audioModalOpen = false;
+    wondersModalOpen = false;
+    eqModalOpen = false;
+    lifecycleState = {
+      glassFrog: { visible: false, x: 48, y: 118, heartbeatPhase: 0 },
+      bromeliadTadpoles: [],
+      isNight: lighting === 'night',
+      humidityPct: eco.humidityPct,
+      clarityPct: 90,
+      ph: payload.ecoState.ph,
+      bromeliadWater: eco.bromeliadWater,
+      adultFrogsCount: eco.frogs.length,
+      isopodCount: eco.isopods.length,
+      nh3: eco.ammoniaLevel,
+      doMgL: eco.dissolvedO2,
+      sanctuaryLock,
+      toxicityStressSec: 0,
+      lastSpawnDay: 0,
+      nextTadpoleId: 1,
+    };
+    renderer.setPhase4Overlay({
+      glassFrog: lifecycleState.glassFrog,
+      tadpoleCount: 0,
+      unlockedMutations: mutationsUnlocked,
+      planariaLevel: microCrises.planaria,
+      weather: currentWeather,
+    });
+    renderHud();
+    showToast(`📂 已读取槽位 #${slotIndex + 1} · 「${payload.name}」第 ${Math.floor(payload.simDay)} 日`);
+  };
+
   const launchPlayWorld = () => {
     const finalCycleSnap = genesis.getCyclingSnapshot();
     const finalRecipe = genesis.completeGenesis();
@@ -381,6 +1008,71 @@ function bootstrap(): void {
       emptyFauna: false,
     });
     eco.applyCyclingCarryover(finalCycleSnap);
+    eco.setWaterChemistry(finalCycleSnap.ammonia, finalCycleSnap.nitrite, finalCycleSnap.dissolvedO2);
+    simDay = Math.max(1, finalCycleSnap.day);
+    lastChronicleDay = Math.floor(simDay) - 1;
+    worldCreatedAt = Date.now();
+    waterTempC = 24.0;
+    eqController = new EquipmentController({
+      ambientTempC: 22,
+      heaterTempC: 24.0,
+      lightPct: lighting === 'night' ? 10 : lighting === 'dusk' ? 40 : 75,
+      lidOpenPct: finalRecipe.lidOpenPct,
+      flowPreset: finalRecipe.flowLevel,
+    });
+    currentWeather = rollWeatherForDay(Math.floor(simDay), finalRecipe.backdropMood);
+    chronicleEntries = [];
+    heroBios = createStarterHeroBios(
+      (finalRecipe.starterFauna as readonly string[]).concat([
+        'vampire_crab',
+        'fire_newt',
+        'stiphodon_goby',
+      ]),
+      simDay
+    );
+    activeInspectCard = null;
+    renderer.clearInspectFocus();
+    cuttingsBasket = {};
+    ecoLensMode = 'off';
+    renderer.setEcoLens('off', null);
+    lifecycleState = {
+      glassFrog: { visible: false, x: 48, y: 118, heartbeatPhase: 0 },
+      bromeliadTadpoles: [],
+      isNight: lighting === 'night',
+      humidityPct: eco.humidityPct,
+      clarityPct: finalCycleSnap.isCycled ? 94 : 74,
+      ph: finalCycleSnap.ph,
+      bromeliadWater: eco.bromeliadWater,
+      adultFrogsCount: eco.frogs.length,
+      isopodCount: eco.isopods.length,
+      nh3: finalCycleSnap.ammonia,
+      doMgL: finalCycleSnap.dissolvedO2,
+      sanctuaryLock,
+      toxicityStressSec: 0,
+      lastSpawnDay: 0,
+      nextTadpoleId: 1,
+    };
+    eqModalOpen = false;
+    microCrises = {
+      whiteMold: finalCycleSnap.whiteMold,
+      greenWater: finalCycleSnap.isCycled ? 0.01 : 0.08,
+      duckweedCover: 0.12,
+      planaria: 0,
+    };
+    renderer.setPhase4Overlay({
+      glassFrog: lifecycleState.glassFrog,
+      tadpoleCount: 0,
+      unlockedMutations: mutationsUnlocked,
+      planariaLevel: microCrises.planaria,
+      weather: currentWeather,
+    });
+    hadSevereCrisis = !finalCycleSnap.isCycled;
+    sweetSpotStreakDays = finalCycleSnap.isCycled ? 2 : 0;
+    playMossStrokes = genesis.mossStrokes;
+    starterChecklist = createStarterChecklistState();
+    wondersModalOpen = false;
+    lighting = step7TrialLight ?? lighting;
+    step7TrialLight = null;
     eco.lighting = lighting;
     renderer.setWorldAndEco(world, eco);
     renderer.setViewportMode('play');
@@ -388,6 +1080,7 @@ function bootstrap(): void {
     renderer.setCameraPreset('standard');
     camPreset = 'standard';
     toolMode = 'observe';
+    persistPlaySlot(activeSaveSlot, true);
     renderHud();
     showToast(
       finalCycleSnap.isCycled
@@ -400,46 +1093,62 @@ function bootstrap(): void {
     const top = document.createElement('div');
     top.className = 'hud-top';
 
-    const badge = document.createElement('div');
-    badge.className = 'tank-badge';
-    const titleEl = document.createElement('div');
-    titleEl.className = 'tank-badge-title';
-    titleEl.textContent = '幽林秘瀑 · 第 42 日';
-    const subEl = document.createElement('div');
-    subEl.className = 'tank-badge-sub';
-    subEl.textContent = '示范生态缸序幕 · 00:00 / 00:26';
-    showcaseTimerEl = subEl;
-    badge.appendChild(titleEl);
-    badge.appendChild(subEl);
-
-    const actions = document.createElement('div');
-    actions.className = 'top-actions';
-
-    const muteBtn = document.createElement('button');
-    muteBtn.className = 'pill-btn';
-    muteBtn.textContent = audio.isMuted() ? '🔇' : '🔊';
-    muteBtn.addEventListener('click', () => {
-      audio.initOnGesture();
-      audio.setMuted(!audio.isMuted());
-      muteBtn.textContent = audio.isMuted() ? '🔇' : '🔊';
-    });
-    actions.appendChild(muteBtn);
-
     if (showShowcaseSkip) {
+      const badge = document.createElement('div');
+      badge.className = 'tank-badge';
+      const titleEl = document.createElement('div');
+      titleEl.className = 'tank-badge-title';
+      titleEl.textContent = '幽林秘瀑 · 第 42 日';
+      const subEl = document.createElement('div');
+      subEl.className = 'tank-badge-sub';
+      subEl.textContent = '示范生态缸序幕 · 00:00 / 00:26';
+      showcaseTimerEl = subEl;
+      badge.appendChild(titleEl);
+      badge.appendChild(subEl);
+
+      const actions = document.createElement('div');
+      actions.className = 'top-actions';
+
+      const muteBtn = document.createElement('button');
+      muteBtn.id = 'btn-showcase-mute';
+      muteBtn.className = `icon-pill${audio.isMuted() ? '' : ' active'}`;
+      muteBtn.title = audio.isMuted() ? '开启声场' : '一键静音';
+      setIconLabel(muteBtn, audio.isMuted() ? 'mute' : 'unmute', undefined, 17);
+      muteBtn.addEventListener('click', () => {
+        audio.initOnGesture();
+        audio.setMuted(!audio.isMuted());
+        muteBtn.className = `icon-pill${audio.isMuted() ? '' : ' active'}`;
+        setIconLabel(muteBtn, audio.isMuted() ? 'mute' : 'unmute', undefined, 17);
+      });
+      actions.appendChild(muteBtn);
+
+      const nonEmptySlot = saveManager.listSlots().find((s) => !s.isEmpty);
+      if (nonEmptySlot) {
+        const resumeBtn = document.createElement('button');
+        resumeBtn.id = 'btn-showcase-resume';
+        resumeBtn.className = 'pill-btn primary-glow';
+        setIconLabel(resumeBtn, 'archive', '继续', 14);
+        resumeBtn.addEventListener('click', () => {
+          audio.initOnGesture();
+          loadPlaySlot(nonEmptySlot.slotIndex);
+        });
+        actions.appendChild(resumeBtn);
+      }
+
       const skipBtn = document.createElement('button');
       skipBtn.id = 'btn-showcase-skip';
       skipBtn.className = 'pill-btn';
-      skipBtn.textContent = '跳过序幕 →';
+      setIconLabel(skipBtn, 'chevron_right', nonEmptySlot ? '跳过' : '跳过序幕', 14);
       skipBtn.addEventListener('click', () => {
         audio.initOnGesture();
         genesis.beginTransitionToGenesis();
         renderHud();
       });
       actions.appendChild(skipBtn);
-    }
 
-    top.appendChild(badge);
-    top.appendChild(actions);
+      top.appendChild(badge);
+      top.appendChild(actions);
+    }
     hudRoot.appendChild(top);
 
     const footer = document.createElement('div');
@@ -480,15 +1189,7 @@ function bootstrap(): void {
   const renderGenesisHud = () => {
     const step = genesis.stepIndex;
     const chem = genesis.getChemistry();
-    const titles = [
-      '选择器皿与顶盖微气候',
-      '倾倒底滤排水层与活性炭',
-      '填土与手绘地形剖面',
-      '安放岩木主骨架',
-      '开闸注水与水循环调试',
-      '覆苔植景与播撒微生物',
-      '养水纪元演出与迎入生命',
-    ];
+    const guide = getGenesisStepPlainGuide(step);
 
     const top = document.createElement('div');
     top.className = 'hud-top';
@@ -497,15 +1198,42 @@ function bootstrap(): void {
     badge.className = 'tank-badge';
     const titleEl = document.createElement('div');
     titleEl.className = 'tank-badge-title';
-    titleEl.textContent = `创世仪式 · Step ${step} / 7`;
+    titleEl.textContent = `开缸准备 · 第 ${step} / 7 步`;
     const subEl = document.createElement('div');
     subEl.className = 'tank-badge-sub';
-    subEl.textContent = chem.traits.slice(0, 3).join(' · ');
+    subEl.textContent = step < 7 ? guide.title : `D${Math.floor(genesis.getCyclingSnapshot().day)} · 养水小观察`;
     badge.appendChild(titleEl);
     badge.appendChild(subEl);
 
     const actions = document.createElement('div');
     actions.className = 'top-actions';
+    if (step === 7) {
+      const trialBar = document.createElement('div');
+      trialBar.className = 'trial-light-bar';
+      const activeLight: LightingPreset =
+        step7TrialLight ?? (genesis.getCyclingSnapshot().lightDimmed ? 'dusk' : 'day');
+      const lightOpts: Array<{ id: LightingPreset; label: string; toast: string }> = [
+        { id: 'day', label: '☀️ 日光', toast: '试灯：☀️ 日光林间穿射' },
+        { id: 'dusk', label: '🌇 黄昏', toast: '试灯：🌇 琥珀黄昏氛围' },
+        { id: 'night', label: '🌙 萤夜', toast: '试灯：🌙 关灯萤夜 · 菌菇宝石兰微光' },
+      ];
+      for (const opt of lightOpts) {
+        const lb = document.createElement('button');
+        lb.id = `btn-step7-light-${opt.id}`;
+        lb.className = `pill-btn trial-light-btn${activeLight === opt.id ? ' active' : ''}`;
+        lb.textContent = opt.label;
+        lb.addEventListener('click', () => {
+          audio.initOnGesture();
+          step7TrialLight = opt.id;
+          eco.lighting = opt.id;
+          audio.playGlassTap();
+          showToast(`${opt.toast}（纯预览试灯，不影响下方抑藻速率）`);
+          renderHud();
+        });
+        trialBar.appendChild(lb);
+      }
+      actions.appendChild(trialBar);
+    }
     const viewBtn = document.createElement('button');
     viewBtn.className = 'pill-btn';
     viewBtn.textContent = '🎞 重看示范缸';
@@ -523,7 +1251,7 @@ function bootstrap(): void {
     head.className = 'genesis-header';
     const stTitle = document.createElement('div');
     stTitle.className = 'genesis-step-title';
-    stTitle.textContent = titles[step - 1];
+    stTitle.textContent = guide.title;
     const dots = document.createElement('div');
     dots.className = 'step-dots';
     for (let i = 1; i <= 7; i++) {
@@ -535,39 +1263,28 @@ function bootstrap(): void {
     head.appendChild(dots);
     sheet.appendChild(head);
 
-    let chipsEl: HTMLElement | null = null;
-    const renderChemChips = (summary: RecipeChemistrySummary) => {
-      if (!chipsEl) return;
-      chipsEl.innerHTML = '';
-      for (const tr of summary.traits) {
-        const c = document.createElement('span');
-        c.className = 'chem-chip';
-        c.textContent = tr;
-        chipsEl.appendChild(c);
-      }
-      if (summary.warnings.length > 0 && step >= 4) {
-        const w = document.createElement('span');
-        w.className = 'chem-chip warn';
-        w.textContent = `⚠ ${summary.warnings[0]}`;
-        chipsEl.appendChild(w);
-      }
-    };
-
-    if (step < 7) {
-      // Live chemical trait chips (condensed on Step 7 into dedicated reagent telemetry below)
-      chipsEl = document.createElement('div');
-      chipsEl.className = 'chem-chips';
-      renderChemChips(chem);
-      sheet.appendChild(chipsEl);
-    }
-
     const desc = document.createElement('div');
     desc.className = 'genesis-desc';
+
+    const appendGroupLabel = (parent: HTMLElement, text: string) => {
+      const lbl = document.createElement('div');
+      lbl.className = 'genesis-group-label';
+      lbl.textContent = text;
+      parent.appendChild(lbl);
+    };
+
     const opts = document.createElement('div');
     opts.className = 'genesis-options';
 
-    const makeOpt = (label: string, active: boolean, onClick: () => void) => {
+    const makeOptInto = (
+      targetRow: HTMLElement,
+      label: string,
+      active: boolean,
+      onClick: () => void,
+      btnId?: string
+    ) => {
       const b = document.createElement('button');
+      if (btnId) b.id = btnId;
       b.className = `pill-btn${active ? ' active' : ''}`;
       b.textContent = label;
       b.addEventListener('click', () => {
@@ -578,22 +1295,59 @@ function bootstrap(): void {
         showImpactCard(label, prevChem, nextChem);
         renderHud();
       });
-      opts.appendChild(b);
+      targetRow.appendChild(b);
     };
 
+    const makeOpt = (label: string, active: boolean, onClick: () => void, btnId?: string) =>
+      makeOptInto(opts, label, active, onClick, btnId);
+
     if (step === 1) {
-      desc.textContent = '选择容器构型与远景林冠氛围：每种容器与大气基调将决定水深与光影气质。';
+      desc.textContent = `${guide.plainSubtitle} ${guide.gestureHint}`;
+      sheet.appendChild(desc);
+
+      appendGroupLabel(sheet, '① 挑一个玻璃缸（默认开放双灯架）');
+      const vesselRow = document.createElement('div');
+      vesselRow.className = 'genesis-options';
       const vessels: Array<{ id: EnclosureType; label: string }> = [
-        { id: 'open', label: '🌿 敞口双吊灯缸' },
+        { id: 'open', label: '🌿 敞口双吊灯 (推荐)' },
         { id: 'semi_closed', label: '🫧 半密闭温室盖' },
         { id: 'deep_stream', label: '🐟 深水溪流方缸' },
       ];
       for (const v of vessels) {
-        makeOpt(v.label, genesis.recipe.enclosure === v.id, () => {
+        makeOptInto(vesselRow, v.label, genesis.recipe.enclosure === v.id, () => {
           genesis.setEnclosure(v.id);
           audio.playGlassTap();
         });
       }
+      sheet.appendChild(vesselRow);
+
+      appendGroupLabel(sheet, '② 选桌面展台风格');
+      const deskRow = document.createElement('div');
+      deskRow.className = 'genesis-options';
+      const activeDesk: TankDeskStyle = genesis.recipe.deskStyle ?? 'oak_desk';
+      const desks: Array<{ id: TankDeskStyle; label: string }> = [
+        { id: 'oak_desk', label: '🪵 浅原木展台 (推荐)' },
+        { id: 'stone_plinth', label: '🪨 浅灰微水泥' },
+        { id: 'obsidian_tray', label: '◼️ 黑曜石悬浮座' },
+      ];
+      for (const dk of desks) {
+        makeOptInto(
+          deskRow,
+          dk.label,
+          activeDesk === dk.id,
+          () => {
+            genesis.setDeskStyle(dk.id);
+            world.recipe.deskStyle = dk.id;
+            audio.playGlassTap();
+          },
+          `btn-desk-${dk.id}`
+        );
+      }
+      sheet.appendChild(deskRow);
+
+      appendGroupLabel(sheet, '③ 选一片远方森林');
+      const moodRow = document.createElement('div');
+      moodRow.className = 'genesis-options';
       const moods: Array<{ id: BackdropMood; label: string }> = [
         { id: 'emerald_mist', label: '🌿 晨雾翡翠林' },
         { id: 'azure_cavern', label: '💎 秘境幽蓝谷' },
@@ -601,19 +1355,18 @@ function bootstrap(): void {
         { id: 'starlight_grotto', label: '✨ 幽光菌窟' },
       ];
       for (const md of moods) {
-        makeOpt(md.label, genesis.recipe.backdropMood === md.id, () => {
+        makeOptInto(moodRow, md.label, genesis.recipe.backdropMood === md.id, () => {
           genesis.setBackdropMood(md.id);
           audio.playGlassTap();
         });
       }
-      sheet.appendChild(desc);
-      sheet.appendChild(opts);
+      sheet.appendChild(moodRow);
 
       if (genesis.recipe.enclosure === 'semi_closed') {
         const slRow = document.createElement('div');
         slRow.className = 'genesis-slider-row';
         const lbl = document.createElement('span');
-        lbl.textContent = `顶盖透气缝：${genesis.recipe.lidOpenPct}%`;
+        lbl.textContent = `顶盖透气缝：${genesis.recipe.lidOpenPct}%（越敞越透气）`;
         const rng = document.createElement('input');
         rng.type = 'range';
         rng.min = '0';
@@ -625,23 +1378,24 @@ function bootstrap(): void {
           eco.baseHumidity = updatedChem.baseHumidity;
           eco.humidityPct = updatedChem.baseHumidity;
           eco.moldRisk = updatedChem.moldRisk;
-          subEl.textContent = updatedChem.traits.slice(0, 3).join(' · ');
-          renderChemChips(updatedChem);
-          lbl.textContent = `顶盖透气缝：${genesis.recipe.lidOpenPct}%（湿度 ${updatedChem.baseHumidity}%）`;
+          lbl.textContent = `顶盖透气缝：${genesis.recipe.lidOpenPct}%（空气湿度约 ${updatedChem.baseHumidity}%）`;
         });
         slRow.appendChild(lbl);
         slRow.appendChild(rng);
         sheet.appendChild(slRow);
       }
     } else if (step === 2) {
+      const doneCount = 16 - chem.thinDrainageCount;
       desc.textContent =
         chem.thinDrainageCount > 0
-          ? `点击/滑动缸底按落点堆高底滤石；当前偏薄区域 ${chem.thinDrainageCount} 处 ⚠（易生厌氧黑斑并抑制水草）。`
-          : '底滤排水层厚度充足，挂菌与根系呼吸状态良好。';
+          ? `${guide.plainSubtitle} ${guide.gestureHint}（已铺 ${doneCount}/16，还差 ${chem.thinDrainageCount} 处）`
+          : `✓ 缸底透气石层已全部铺满！水根呼吸顺畅。`;
+      sheet.appendChild(desc);
+      appendGroupLabel(sheet, guide.optionGroups[0]?.label || '① 选底层透气石料');
       const drs: Array<{ id: DrainageType; label: string }> = [
-        { id: 'volcanic_pumice', label: '🌋 火山轻石 (挂菌+40%)' },
-        { id: 'ceramsite', label: '🟠 高烧陶粒 (稳态中性)' },
-        { id: 'coral_gravel', label: '🐚 珊瑚骨 (pH +0.6)' },
+        { id: 'volcanic_pumice', label: '🌋 火山轻石 (最易养清推荐)' },
+        { id: 'ceramsite', label: '🟠 高烧陶粒 (温和稳水)' },
+        { id: 'coral_gravel', label: '🐚 珊瑚骨 (适合螺壳硬水)' },
       ];
       for (const d of drs) {
         makeOpt(d.label, genesis.recipe.drainage === d.id, () => {
@@ -649,90 +1403,131 @@ function bootstrap(): void {
           audio.playGravelPour();
         });
       }
-      makeOpt(genesis.recipe.activatedCarbon ? '✅ 已加活性炭滤层' : '➕ 铺设活性炭吸黄水', genesis.recipe.activatedCarbon, () => {
+      makeOpt(genesis.recipe.activatedCarbon ? '✓ 已加净水活性炭' : '➕ 加一层净水炭吸黄水', genesis.recipe.activatedCarbon, () => {
         genesis.setActivatedCarbon(!genesis.recipe.activatedCarbon);
         audio.playGravelPour();
       });
-      makeOpt('🪨 自动倒满', genesis.drainageFill >= 0.99, () => {
+      makeOpt(genesis.drainageFill >= 0.99 ? '✓ 已铺满底部' : '🪨 一键帮我铺满', genesis.drainageFill >= 0.99, () => {
         genesis.fillDrainageAll();
         audio.playGravelPour();
       });
-      sheet.appendChild(desc);
       sheet.appendChild(opts);
     } else if (step === 3) {
-      desc.textContent = '直接在缸底基质上涂抹堆高沙丘或向下划出溪谷低洼；黑土高肥但强光易爆藻。';
+      const isSubstrateFlat = !genesis.recipe.sculptOffsets.some((v) => Math.abs(v) > 0.2);
+      if (!genesis.step3SubstrateSelected) {
+        desc.textContent = '👇 请先挑一种底泥倾倒进缸底，选好后再用手指抹出高低地形。';
+      } else {
+        desc.textContent = isSubstrateFlat
+          ? `✓ 已铺好底泥！直接在画布泥床划涂出高坡与小溪谷。`
+          : `✓ 已捏出你的溪谷地形，可继续微调或进入下一步。`;
+      }
+      sheet.appendChild(desc);
+      appendGroupLabel(sheet, '① 选一层泥土底床（点选看铺沙动画）');
       const subs: Array<{ id: SubstrateType; label: string }> = [
-        { id: 'river_sand', label: '🏖 纯净溪沙 (清澈低藻)' },
-        { id: 'aquasoil', label: '⚫ 火山黑土 (降酸高肥)' },
-        { id: 'humus_akadama', label: '🟤 腐殖赤玉泥 (利兰虫)' },
+        { id: 'river_sand', label: '🏖 纯净溪沙 (水清少长藻)' },
+        { id: 'aquasoil', label: '⚫ 火山黑土 (肥沃助长水草)' },
+        { id: 'humus_akadama', label: '🟤 腐殖赤玉泥 (适合苔藓兰花)' },
       ];
       for (const s of subs) {
-        makeOpt(s.label, genesis.recipe.substrate === s.id, () => {
+        const active = genesis.step3SubstrateSelected && genesis.recipe.substrate === s.id;
+        makeOpt(active ? `✓ ${s.label}` : s.label, active, () => {
           genesis.setSubstrate(s.id);
           audio.playSandSculpt();
         });
       }
-      const isSubstrateFlat = !genesis.recipe.sculptOffsets.some((v) => Math.abs(v) > 0.2);
-      makeOpt(isSubstrateFlat ? '🏔 已拉平' : '🏔 拉平重置', isSubstrateFlat, () => {
-        genesis.flattenSubstrate();
-        genesis.needsRebake = false;
-        rebakeGenesisWorld(false);
-        audio.playSandSculpt();
-        showToast('🏔 已将底砂拉平重置');
-      });
-      sheet.appendChild(desc);
+      if (genesis.step3SubstrateSelected) {
+        makeOpt(isSubstrateFlat ? '🏔 已拉平' : '🏔 一键拉平重新塑形', isSubstrateFlat, () => {
+          genesis.flattenSubstrate();
+          genesis.needsRebake = false;
+          rebakeGenesisWorld(false);
+          audio.playSandSculpt();
+          showToast('🏔 已将底泥重新拉平');
+        });
+      }
       sheet.appendChild(opts);
     } else if (step === 4) {
-      desc.textContent = '三套独立山木地貌架构（可切换瀑布构图与主景焦点），在画布左右轻拖可微调偏移。';
+      desc.textContent = !genesis.step4HardscapeSelected
+        ? '👇 挑一块木石骨架放进缸里，看看它缓缓落座的造景氛围。'
+        : '✓ 骨架已就位！可换不同木石、调整瀑布左右位置，或轻拖画布微移。';
+      sheet.appendChild(desc);
+      appendGroupLabel(sheet, '① 挑一块主心骨木石（点选落座入景）');
+      const hardRow = document.createElement('div');
+      hardRow.className = 'genesis-options';
       const hards: Array<{ id: HardscapeType; label: string }> = [
-        { id: 'azalea_wood', label: '🪵 盘根古榕沉木 (黑水单宁)' },
-        { id: 'seiryu_cliff', label: '⛰ 青龙石高山峻峡 (pH+0.3)' },
-        { id: 'lava_cavern', label: '🌋 玄武岩荧光溶洞 (藏虾挂菌)' },
+        { id: 'azalea_wood', label: '🪵 盘根沉木 (柔美温润水色)' },
+        { id: 'seiryu_cliff', label: '⛰ 青龙石峡谷 (硬朗峭壁)' },
+        { id: 'lava_cavern', label: '🌋 火山溶洞 (虾蛙最爱躲藏)' },
       ];
       for (const h of hards) {
-        makeOpt(h.label, genesis.recipe.hardscape === h.id, () => {
+        const active = genesis.step4HardscapeSelected && genesis.recipe.hardscape === h.id;
+        makeOptInto(hardRow, active ? `✓ ${h.label}` : h.label, active, () => {
           genesis.setHardscape(h.id);
           genesis.spawnHardscapeDust(world.waterfallX);
           audio.playHardscapeDrop();
         });
       }
+      sheet.appendChild(hardRow);
+
+      appendGroupLabel(sheet, '② 选小瀑布从哪边流下来');
+      const layoutRow = document.createElement('div');
+      layoutRow.className = 'genesis-options';
       const layouts: Array<{ v: 0 | 1 | 2; label: string }> = [
-        { v: 0, label: '左瀑拱桥' },
-        { v: 1, label: '双峡中瀑' },
-        { v: 2, label: '右崖幽洞' },
+        { v: 0, label: '左侧飞瀑' },
+        { v: 1, label: '中央双瀑' },
+        { v: 2, label: '右侧幽涧' },
       ];
       for (const ly of layouts) {
-        makeOpt(ly.label, genesis.recipe.hardscapeVariant === ly.v, () => {
+        makeOptInto(layoutRow, ly.label, genesis.recipe.hardscapeVariant === ly.v, () => {
           genesis.setHardscapeVariant(ly.v);
           genesis.spawnHardscapeDust(world.waterfallX);
           audio.playHardscapeDrop();
         });
       }
+      sheet.appendChild(layoutRow);
+
+      appendGroupLabel(sheet, '③ 选缸里最吸睛的主景焦点');
+      const focalRow = document.createElement('div');
+      focalRow.className = 'genesis-options';
       const focals: Array<{ id: FocalFeature; label: string }> = [
         { id: 'tiered_falls', label: '🌊 叠瀑水潭' },
         { id: 'wood_arch', label: '🌉 古木拱桥' },
         { id: 'grotto_pool', label: '🕳 荧光石窟' },
       ];
       for (const fc of focals) {
-        makeOpt(fc.label, genesis.recipe.focalFeature === fc.id, () => {
+        makeOptInto(focalRow, fc.label, genesis.recipe.focalFeature === fc.id, () => {
           genesis.setFocalFeature(fc.id);
           genesis.spawnHardscapeDust(world.waterfallX);
           audio.playHardscapeDrop();
         });
       }
-      sheet.appendChild(desc);
-      sheet.appendChild(opts);
+      sheet.appendChild(focalRow);
     } else if (step === 5) {
-      desc.textContent = `先选水源气质并长按开闸放水（当前水位 ${Math.round(genesis.waterFillLevel * 100)}%），放水后可实时调节瀑布流速与溶氧。`;
-      makeOpt('🌧 柔软雨水 (pH 6.2 · 茶翠柔水)', genesis.recipe.waterSource === 'rainwater', () => {
-        genesis.setWaterSource('rainwater');
-        showToast('🌧 雨水：温润雨林茶翠水色，柔和低矿');
-      });
-      makeOpt('💧 矿泉溪水 (pH 7.4 · 清冽高透)', genesis.recipe.waterSource === 'spring_mineral', () => {
-        genesis.setWaterSource('spring_mineral');
-        showToast('💧 矿泉溪水：清冽琉璃蓝水色，光斑晶透');
-      });
+      desc.textContent =
+        genesis.waterFillLevel >= 0.99
+          ? `✓ 水位已注满，下面可以切换瀑布水流快慢！`
+          : `${guide.plainSubtitle} 当前水位 ${Math.round(genesis.waterFillLevel * 100)}%。`;
       sheet.appendChild(desc);
+      appendGroupLabel(sheet, '① 选注入什么样的水');
+      const waterSources: Array<{ id: WaterSourceType; label: string }> = [
+        { id: 'rainwater', label: '🌧 柔软雨水 (适合灯鱼小青蛙)' },
+        { id: 'spring_mineral', label: '💧 矿泉溪水 (清透显螺甲)' },
+      ];
+      for (const ws of waterSources) {
+        const wb = document.createElement('button');
+        wb.className = `pill-btn${genesis.recipe.waterSource === ws.id ? ' active' : ''}`;
+        wb.textContent = ws.label;
+        wb.addEventListener('click', () => {
+          audio.initOnGesture();
+          genesis.setWaterSource(ws.id);
+          showToast(
+            ws.id === 'rainwater'
+              ? '🌧 雨水 · 温润茶翠水色，柔和低矿适合鱼蛙'
+              : '💧 矿泉溪水 · 清冽琉璃蓝水色，光斑晶透'
+          );
+          renderHud();
+        });
+        opts.appendChild(wb);
+      }
       sheet.appendChild(opts);
 
       const valve = document.createElement('button');
@@ -740,8 +1535,8 @@ function bootstrap(): void {
       valve.className = `hold-valve-btn${genesis.isFillingWater ? ' active' : ''}`;
       valve.textContent =
         genesis.waterFillLevel >= 0.99
-          ? '✅ 水位已满（下方实时调节流速）'
-          : `💧 长按此处开闸放水成瀑 (${Math.round(genesis.waterFillLevel * 100)}%)`;
+          ? '✓ 水位已满（下方调节瀑布快慢）'
+          : `👇 长按这里注水成瀑 (${Math.round(genesis.waterFillLevel * 100)}%)`;
       const startHold = (e: Event) => {
         e.preventDefault();
         audio.initOnGesture();
@@ -776,15 +1571,18 @@ function bootstrap(): void {
         fb.textContent = fl.label;
         fb.addEventListener('click', () => {
           audio.initOnGesture();
-          const prevChem = genesis.getChemistry();
           genesis.setFlowLevel(fl.id);
-          const nextChem = genesis.getChemistry();
-          showImpactCard(fl.label, prevChem, nextChem);
           eco.flowIntensity = fl.id === 'rapids' ? 1.5 : fl.id === 'waterfall_mid' ? 1.0 : 0.35;
           if (genesis.waterFillLevel < 0.08) {
             showToast(`已设「${fl.label}」，长按上方水阀注水看实景`);
           } else {
-            showToast(`🌊 已切换：${fl.label}`);
+            showToast(
+              fl.id === 'rapids'
+                ? '🌊 高氧急流 · 溶氧最足，适合喜氧鱼虾'
+                : fl.id === 'waterfall_mid'
+                  ? '🌊 中速秘瀑 · 溪瀑潺潺，溶氧均衡'
+                  : '🌊 静潭微流 · 水面如镜，倒影最安静'
+            );
           }
           renderHud();
         });
@@ -792,44 +1590,110 @@ function bootstrap(): void {
       }
       sheet.appendChild(flowOpts);
     } else if (step === 6) {
-      desc.textContent = '划过木石表面刷涂苔藓，挑选先锋草木并滴加先驱微生物（防氨氮飙升与闷霉）。';
+      const floraCount = genesis.recipe.starterFlora.length;
+      desc.textContent = activeStep6Seedling
+        ? `👆 已拿起幼苗！直接在缸内水域或木石上轻点，就能亲手种进你心仪的位置（也可划木石涂绿苔）。`
+        : floraCount > 0 || genesis.mossStrokes > 0
+          ? `✓ 已搭配 ${floraCount}/${genesis.maxCuratedFlora} 丛花草、涂抹 ${genesis.mossStrokes} 处绿苔，继续点选或点缸内角落安家。`
+          : `👇 第 6 步从一片空白开始：滴加益生菌、精选至多 ${genesis.maxCuratedFlora} 种花草并在画布点种！`;
+      sheet.appendChild(desc);
+
+      appendGroupLabel(sheet, '① 滴几份净水小帮手（不加会有浑水或发霉差异）');
+      const micRow = document.createElement('div');
+      micRow.className = 'genesis-options';
       const mics: Array<{ id: MicrobePioneer; label: string }> = [
-        { id: 'nitrifier', label: '🧪 硝化菌液' },
-        { id: 'springtail', label: '🪲 白跳虫抗霉' },
-        { id: 'biolum_spore', label: '🍄 夜光孢子粉' },
+        { id: 'nitrifier', label: '🧪 透明益生菌 (更快养清)' },
+        { id: 'springtail', label: '🪲 小白跳虫 (压制白霉)' },
+        { id: 'biolum_spore', label: '🍄 萤光小菇 (夜里发光)' },
       ];
       for (const m of mics) {
         const active = genesis.recipe.microbePioneers.indexOf(m.id) !== -1;
-        makeOpt(active ? `✓ ${m.label}` : m.label, active, () => {
-          genesis.toggleMicrobePioneer(m.id);
+        makeOptInto(micRow, active ? `✓ ${m.label}` : m.label, active, () => {
+          const added = genesis.toggleMicrobePioneer(m.id);
           audio.playMicrobeDrop();
+          showToast(
+            added
+              ? `✓ 已滴入「${m.label.split(' ')[1]}」，微粒正飘落菌床`
+              : `已暂缓添加「${m.label.split(' ')[1]}」（可在第 7 步感受差异）`
+          );
         });
       }
+      sheet.appendChild(micRow);
+
+      appendGroupLabel(
+        sheet,
+        `② 精选花草做搭配 (${floraCount}/${genesis.maxCuratedFlora}) · 选中后也可直接点缸内种`
+      );
+      const floraRow = document.createElement('div');
+      floraRow.className = 'genesis-options';
       const fls: Array<{ id: StarterFloraId; label: string }> = [
-        { id: 'rotala', label: '红宫廷' },
-        { id: 'vallisneria', label: '苦草' },
+        { id: 'rotala', label: '🌿 红宫廷 (吸氮水草)' },
+        { id: 'vallisneria', label: '🌾 苦草 (飘逸净水)' },
         { id: 'carpet', label: '🍀 矮珍珠草坪' },
         { id: 'monstera', label: '🌿 龟背竹阔叶' },
         { id: 'pitcher', label: '🪴 悬挂猪笼草' },
-        { id: 'bromeliad', label: '积水凤梨' },
-        { id: 'flytrap', label: '捕蝇草' },
-        { id: 'orchid', label: '兰花与闪蝶' },
+        { id: 'bromeliad', label: '🌺 积水凤梨 (蛙澡堂)' },
+        { id: 'flytrap', label: '🪲 捕蝇草 (会抓虫)' },
+        { id: 'orchid', label: '🦋 附生兰花 (引闪蝶)' },
       ];
       for (const f of fls) {
         const active = genesis.recipe.starterFlora.indexOf(f.id) !== -1;
-        makeOpt(f.label, active, () => {
-          genesis.toggleStarterFlora(f.id);
-          if (f.id === 'carpet') genesis.needsRebake = true;
-          eco.applyStarterFlora(
-            genesis.recipe.starterFlora,
-            false,
-            genesis.recipe.microbePioneers.indexOf('biolum_spore') !== -1
-          );
-          audio.playPlantSilt();
+        const holding = activeStep6Seedling === f.id;
+        const fb = document.createElement('button');
+        fb.className = `pill-btn${holding || active ? ' active' : ''}`;
+        fb.textContent = holding ? `🌱 准备种:${f.label.split(' ')[1]}` : active ? `✓ ${f.label}` : f.label;
+        fb.addEventListener('click', () => {
+          audio.initOnGesture();
+          if (active && activeStep6Seedling === f.id) {
+            genesis.toggleStarterFlora(f.id, true);
+            activeStep6Seedling = null;
+            eco.applyStarterFlora(
+              genesis.recipe.starterFlora,
+              false,
+              genesis.recipe.microbePioneers.indexOf('biolum_spore') !== -1
+            );
+            showToast(`已从首发阵容移出「${f.label.split(' ')[1]}」`);
+          } else {
+            const res = active
+              ? 'added'
+              : genesis.addStarterFloraIfRoom(f.id, true);
+            if (res === 'full') {
+              showToast(`首发苗床限选 ${genesis.maxCuratedFlora} 丛以保美感！再点已选种类可取消腾出位置`);
+              return;
+            }
+            activeStep6Seedling = f.id;
+            if (f.id === 'carpet') genesis.needsRebake = true;
+            eco.applyStarterFlora(
+              genesis.recipe.starterFlora,
+              false,
+              genesis.recipe.microbePioneers.indexOf('biolum_spore') !== -1
+            );
+            audio.playPlantSilt();
+            showToast(`已选中「${f.label.split(' ')[1]}」· 轻点缸内对应位置可多点种一株`);
+          }
+          renderHud();
         });
+        floraRow.appendChild(fb);
       }
-      sheet.appendChild(desc);
-      sheet.appendChild(opts);
+      const autoBtn = document.createElement('button');
+      autoBtn.id = 'btn-step6-classic';
+      autoBtn.className = 'pill-btn primary-glow';
+      autoBtn.textContent = '✨ 一键经典搭配';
+      autoBtn.addEventListener('click', () => {
+        audio.initOnGesture();
+        genesis.applyClassicFloraPreset();
+        activeStep6Seedling = null;
+        eco.applyStarterFlora(
+          genesis.recipe.starterFlora,
+          false,
+          genesis.recipe.microbePioneers.indexOf('biolum_spore') !== -1
+        );
+        audio.playPlantSilt();
+        showToast('✨ 已帮你种好「红宫廷 + 小水榕 + 凤梨 + 兰花」经典搭配');
+        renderHud();
+      });
+      floraRow.appendChild(autoBtn);
+      sheet.appendChild(floraRow);
     } else {
       const snap = genesis.getCyclingSnapshot();
       lastTimelapseDoneRendered = snap.isCycled;
@@ -960,6 +1824,7 @@ function bootstrap(): void {
       dimBtn.addEventListener('click', () => {
         audio.initOnGesture();
         const on = genesis.toggleCyclingDimLight();
+        step7TrialLight = null;
         audio.playMossTap();
         showToast(on ? '🌙 已调低光强，褐藻增殖速率减少 65%' : '☀️ 已恢复自然漫射光照');
         renderHud();
@@ -1075,8 +1940,6 @@ function bootstrap(): void {
   };
 
   const renderPlayHud = () => {
-    const chem = computeRecipeChemistrySummary(world.recipe);
-
     if (pureObserve) {
       const topSpacer = document.createElement('div');
       const exitBtn = document.createElement('button');
@@ -1096,12 +1959,13 @@ function bootstrap(): void {
     const top = document.createElement('div');
     top.className = 'hud-top';
 
+    const { plain: plainStatus, subline } = getPlainPlayStatus();
     const badge = document.createElement('div');
     badge.className = 'tank-badge';
     const subText = document.createElement('div');
     subText.id = 'eco-subline';
     subText.className = 'tank-badge-sub';
-    subText.textContent = `pH ${chem.targetPh.toFixed(1)} · 💧 ${Math.round(eco.humidityPct)}% · 🫧 ${eco.bubbles.length}泡`;
+    subText.textContent = subline;
     const titleEl = document.createElement('div');
     titleEl.className = 'tank-badge-title';
     titleEl.textContent = world.recipe.name;
@@ -1111,41 +1975,31 @@ function bootstrap(): void {
     const actions = document.createElement('div');
     actions.className = 'top-actions';
 
-    const genesisBtn = document.createElement('button');
-    genesisBtn.id = 'btn-world-menu';
-    genesisBtn.className = 'pill-btn';
-    genesisBtn.textContent = '🌱 创世';
-    genesisBtn.addEventListener('click', () => {
-      worldMenuOpen = true;
-      renderHud();
-    });
-
-    const camBtn = document.createElement('button');
-    camBtn.id = 'btn-cam-preset';
-    camBtn.className = 'pill-btn';
-    camBtn.textContent = camPreset === 'standard' ? '🔍 标准' : camPreset === 'overview' ? '🏞 全景' : '🔬 微距';
-    camBtn.addEventListener('click', () => {
-      camPreset = camPreset === 'standard' ? 'overview' : camPreset === 'overview' ? 'macro' : 'standard';
-      renderer.setCameraPreset(camPreset);
-      renderHud();
-    });
-
-    const lightBtn = document.createElement('button');
-    lightBtn.id = 'btn-lighting';
-    lightBtn.className = 'pill-btn';
-    lightBtn.textContent = lighting === 'day' ? '☀️ 日光' : lighting === 'dusk' ? '🌇 黄昏' : '🌙 萤夜';
-    lightBtn.addEventListener('click', () => {
-      lighting = lighting === 'day' ? 'dusk' : lighting === 'dusk' ? 'night' : 'day';
-      eco.lighting = lighting;
-      if (lighting === 'night') {
-        showToast('关灯入夜：零光束，萤火菌菇与宝石兰点亮');
-      }
+    const lensBtn = document.createElement('button');
+    lensBtn.id = 'btn-ecolens';
+    lensBtn.className = `icon-pill${ecoLensMode !== 'off' ? ' active' : ''}`;
+    lensBtn.title = '生态透视镜';
+    setIconLabel(lensBtn, 'lens', undefined, 17);
+    lensBtn.addEventListener('click', () => {
+      const order: EcoLensMode[] = ['off', 'nitrogen', 'microclimate', 'shelter'];
+      const next = order[(order.indexOf(ecoLensMode) + 1) % order.length];
+      ecoLensMode = next;
+      renderer.setEcoLens(ecoLensMode, buildEcoLensSnapshot());
+      const tips: Record<EcoLensMode, string> = {
+        off: '已关闭生态透视镜，回归纯净观赏画面',
+        nitrogen: '透视镜 · 氮循环流向与底部厌氧热斑检测',
+        microclimate: '透视镜 · 空中湿场与水下溶氧瀑布散气',
+        shelter: '透视镜 · 蛙类隐蔽栖位与凤梨浴水坐标',
+      };
+      showToast(tips[ecoLensMode]);
       renderHud();
     });
 
     const muteBtn = document.createElement('button');
-    muteBtn.className = 'pill-btn';
-    muteBtn.textContent = audio.isMuted() ? '🔇' : '🔊';
+    muteBtn.id = 'btn-play-mute';
+    muteBtn.className = `icon-pill${audio.isMuted() ? '' : ' active'}`;
+    muteBtn.title = audio.isMuted() ? '解除静音' : '一键静音';
+    setIconLabel(muteBtn, audio.isMuted() ? 'mute' : 'unmute', undefined, 17);
     muteBtn.addEventListener('click', () => {
       audio.initOnGesture();
       audio.setMuted(!audio.isMuted());
@@ -1154,18 +2008,32 @@ function bootstrap(): void {
 
     const snapBtn = document.createElement('button');
     snapBtn.id = 'btn-snapshot';
-    snapBtn.className = 'pill-btn';
-    snapBtn.textContent = '📸';
+    snapBtn.className = 'icon-pill';
+    snapBtn.title = '生态留影明信片';
+    setIconLabel(snapBtn, 'camera', undefined, 17);
     snapBtn.addEventListener('click', () => {
-      postcardDataUrl = renderer.exportPostcard(postcardType);
+      postcardDataUrl = renderer.exportPostcard(postcardType, buildPostcardMeta());
       renderHud();
     });
 
-    actions.appendChild(genesisBtn);
-    actions.appendChild(camBtn);
-    actions.appendChild(lightBtn);
+    const ccBtn = document.createElement('button');
+    ccBtn.id = 'btn-control-center';
+    ccBtn.className = `icon-pill${ccModalOpen ? ' active' : ''}`;
+    ccBtn.title = '控制中心';
+    setIconLabel(ccBtn, 'control_center', undefined, 17);
+    ccBtn.addEventListener('click', () => {
+      worldMenuOpen = false;
+      audioModalOpen = false;
+      wondersModalOpen = false;
+      eqModalOpen = false;
+      ccModalOpen = !ccModalOpen;
+      renderHud();
+    });
+
+    actions.appendChild(lensBtn);
     actions.appendChild(muteBtn);
     actions.appendChild(snapBtn);
+    actions.appendChild(ccBtn);
     top.appendChild(badge);
     top.appendChild(actions);
     hudRoot.appendChild(top);
@@ -1176,7 +2044,63 @@ function bootstrap(): void {
     const sub = document.createElement('div');
     sub.className = 'sub-tray';
 
-    if (toolMode === 'feed') {
+    if (toolMode === 'observe') {
+      const unseenBios = countUnseenHeroArrivals(heroBios);
+      const wondersBtn = document.createElement('button');
+      wondersBtn.id = 'btn-wonders-modal';
+      wondersBtn.className = `pill-btn${unseenBios > 0 ? ' has-unseen' : ''}`;
+      setIconLabel(
+        wondersBtn,
+        'museum',
+        unseenBios > 0 ? `博物志 · ${unseenBios}新` : `博物志 ${wondersUnlocked.length}/18`,
+        14
+      );
+      wondersBtn.addEventListener('click', () => {
+        ccModalOpen = false;
+        worldMenuOpen = false;
+        audioModalOpen = false;
+        eqModalOpen = false;
+        if (unseenBios > 0) wondersTab = 'bios';
+        wondersModalOpen = true;
+        renderHud();
+      });
+
+      const sanBtn = document.createElement('button');
+      sanBtn.id = 'btn-sanctuary-toggle';
+      sanBtn.className = `pill-btn${sanctuaryLock ? ' active' : ''}`;
+      setIconLabel(sanBtn, 'shield', sanctuaryLock ? '安心锁: 开' : '真实挑战', 14);
+      sanBtn.addEventListener('click', () => {
+        sanctuaryLock = !sanctuaryLock;
+        showToast(
+          sanctuaryLock
+            ? '🛡️ 已开启安心庇护锁：保留失衡警示，生灵零死亡'
+            : '⚔️ 已切至真实挑战模式：高压毒峰可引发种群衰减'
+        );
+        persistPlaySlot(activeSaveSlot, true);
+        renderHud();
+      });
+
+      const statusChip = document.createElement('button');
+      statusChip.id = 'btn-sweetspot-chip';
+      statusChip.className = 'pill-btn';
+      setIconLabel(
+        statusChip,
+        'sparkles',
+        plainStatus.needsCareHint ? plainStatus.comfortLabel : `${plainStatus.comfortLabel} ${lastSweetSpotScore}`,
+        14
+      );
+      statusChip.addEventListener('click', () => {
+        if (plainStatus.needsCareHint) {
+          showToast(plainStatus.needsCareHint);
+        } else {
+          showToast(`生灵舒适度 ${lastSweetSpotScore} · ${plainStatus.airComfortText}（点开生态透视镜可看具体数值）`);
+        }
+      });
+
+      sub.appendChild(wondersBtn);
+      sub.appendChild(sanBtn);
+      sub.appendChild(statusChip);
+    } else if (toolMode === 'feed') {
       const pBtn = document.createElement('button');
       pBtn.className = `pill-btn${feedType === 'pellet' ? ' active' : ''}`;
       pBtn.textContent = '🐟 撒鱼虾粮 (点水)';
@@ -1209,7 +2133,8 @@ function bootstrap(): void {
       for (const o of opts) {
         const b = document.createElement('button');
         b.className = `pill-btn${plantChoice === o.id ? ' active' : ''}`;
-        b.textContent = o.label;
+        const stock = cuttingsBasket[o.id] || 0;
+        b.textContent = stock > 0 ? `${o.label} (${stock})` : o.label;
         b.addEventListener('click', () => {
           plantChoice = o.id;
           renderHud();
@@ -1219,6 +2144,7 @@ function bootstrap(): void {
     } else if (toolMode === 'care') {
       const stats = eco.getAverageAlgaeAndFog();
       const scrubPill = document.createElement('button');
+      scrubPill.id = 'btn-scrub-pill';
       scrubPill.className = 'pill-btn active';
       scrubPill.textContent = `🧽 拖动擦缸 (藻${stats.algaePct}% · 雾${stats.fogPct}%)`;
 
@@ -1230,6 +2156,7 @@ function bootstrap(): void {
         mistBtn.classList.add('active');
         eco.isMisting = true;
         audio.setMisting(true);
+        recordStarter('mist');
       };
       const stopMist = () => {
         mistBtn.classList.remove('active');
@@ -1277,26 +2204,161 @@ function bootstrap(): void {
       sub.appendChild(pureBtn);
     }
 
+    const evalStarter = evaluateStarterChecklist(starterChecklist);
+    if (evalStarter.shouldShow) {
+      const strip = document.createElement('div');
+      strip.id = 'starter-checklist-strip';
+      strip.className = 'sub-tray starter-strip';
+      const promptPill = document.createElement('button');
+      promptPill.className = 'pill-btn active';
+      promptPill.textContent = `🌱 新手小事 (${evalStarter.completedCount}/3) · ${evalStarter.nextPrompt}`;
+      promptPill.addEventListener('click', () => {
+        if (!starterChecklist.tappedCritter) toolMode = 'observe';
+        else if (!starterChecklist.fedOnce) toolMode = 'feed';
+        else toolMode = 'care';
+        renderHud();
+      });
+      const skipStarter = document.createElement('button');
+      skipStarter.id = 'btn-starter-dismiss';
+      skipStarter.className = 'icon-pill';
+      skipStarter.title = '先收起引导';
+      setIconLabel(skipStarter, 'close', undefined, 13);
+      skipStarter.addEventListener('click', () => recordStarter('dismiss'));
+      strip.appendChild(promptPill);
+      strip.appendChild(skipStarter);
+      bottom.appendChild(strip);
+    } else if (toolMode === 'observe') {
+      const { clean } = getPlainPlayStatus();
+      const causal = diagnoseEcologyCausal({
+        greenWater: microCrises.greenWater,
+        whiteMold: microCrises.whiteMold,
+        algaePct: clean.algaePct,
+        fogPct: clean.fogPct,
+        humidityPct: eco.humidityPct,
+        dissolvedO2: eco.dissolvedO2,
+        nh3: eco.ammoniaLevel,
+        nitrite: eco.nitriteLevel,
+        tempC: waterTempC,
+      });
+      const navigateToTarget = (target: WishTargetTool) => {
+        if (target === 'control_center') {
+          ccModalOpen = true;
+        } else {
+          toolMode = target;
+        }
+        renderHud();
+      };
+
+      if (causal) {
+        const cPill = document.createElement('button');
+        cPill.id = 'btn-daily-causal-pill';
+        cPill.className = 'causal-pill';
+        cPill.textContent = `💡 ${causal.phenomenon} ← ${causal.cause} → ${causal.actionHint}`;
+        cPill.addEventListener('click', () => {
+          showToast(causal.actionHint);
+          navigateToTarget(causal.suggestedTool);
+        });
+        bottom.appendChild(cPill);
+      } else {
+        const wishes = getDailyMicroWishes({
+          simDay: Math.floor(simDay),
+          stemCount: eco.stems.length,
+          humidityPct: eco.humidityPct,
+          waterTempC,
+          lighting,
+          algaePct: clean.algaePct,
+          fogPct: clean.fogPct,
+          hasOrchid: eco.hasDendrobium || eco.jewelOrchids.length > 0,
+          hasBromeliad: eco.hasBromeliad,
+          tadpoleCount: lifecycleState.bromeliadTadpoles.length,
+          glassFrogVisible: lifecycleState.glassFrog.visible,
+          wondersUnlockedCount: wondersUnlocked.length,
+        });
+        if (wishes.length > 0) {
+          const wPill = document.createElement('button');
+          wPill.id = 'btn-daily-wish-pill';
+          wPill.className = 'wish-pill';
+          wPill.textContent = `${wishes[0].title} · ${wishes[0].hint}`;
+          wPill.addEventListener('click', () => {
+            showToast(wishes[0].hint);
+            navigateToTarget(wishes[0].targetTool);
+          });
+          bottom.appendChild(wPill);
+        }
+      }
+    }
+
+    if (toolMode === 'observe' && activeInspectCard) {
+      const ic = document.createElement('div');
+      ic.id = 'tap-inspect-card';
+      ic.className = 'inspect-card';
+
+      const head = document.createElement('div');
+      head.className = 'inspect-head';
+      const titleWrap = document.createElement('div');
+      titleWrap.className = 'inspect-title-wrap';
+      const titleEl = document.createElement('span');
+      titleEl.className = 'inspect-title';
+      titleEl.textContent = activeInspectCard.title;
+      titleWrap.appendChild(titleEl);
+      if (activeInspectCard.badge) {
+        const badgeEl = document.createElement('span');
+        badgeEl.className = 'inspect-badge';
+        badgeEl.textContent = activeInspectCard.badge;
+        titleWrap.appendChild(badgeEl);
+      }
+      const closeBtn = document.createElement('button');
+      closeBtn.id = 'btn-inspect-close';
+      closeBtn.className = 'icon-pill';
+      closeBtn.style.width = '24px';
+      closeBtn.style.height = '24px';
+      setIconLabel(closeBtn, 'close', undefined, 12);
+      closeBtn.addEventListener('click', () => {
+        activeInspectCard = null;
+        renderer.clearInspectFocus();
+        renderHud();
+      });
+      head.appendChild(titleWrap);
+      head.appendChild(closeBtn);
+
+      const subEl = document.createElement('div');
+      subEl.className = 'inspect-sub';
+      subEl.textContent = activeInspectCard.subtitle;
+
+      const tipEl = document.createElement('div');
+      tipEl.className = 'inspect-tip';
+      tipEl.textContent = `照料小贴士：${activeInspectCard.careTip}`;
+
+      ic.appendChild(head);
+      ic.appendChild(subEl);
+      ic.appendChild(tipEl);
+      bottom.appendChild(ic);
+    }
+
     if (sub.childElementCount > 0) {
       bottom.appendChild(sub);
     }
 
     const dock = document.createElement('div');
     dock.className = 'dock-row';
-    const tools: Array<{ id: ToolMode; label: string; tip: string }> = [
-      { id: 'observe', label: '👀 观赏', tip: '单指左右漫游，双指缩放；点水点蛙有互动' },
-      { id: 'feed', label: '🫙 投喂', tip: '点水撒鱼粮，点陆地放果蝇引蛙吐舌' },
-      { id: 'prune', label: '✂️ 修剪', tip: '划过水草或藤条即可咔嚓剪枝' },
-      { id: 'plant', label: '🌱 种草', tip: '点水底插草（或选苔藓刷木石顶面）' },
-      { id: 'care', label: '🧽 养护', tip: '拖磁力刷擦藻除雾，或长按喷雾起风' },
+    const tools: Array<{ id: ToolMode; icon: IosIconName; label: string; tip: string }> = [
+      { id: 'observe', icon: 'observe', label: '观赏', tip: '单指左右漫游，双指缩放；点缸内万物可识别百科名片' },
+      { id: 'feed', icon: 'feed', label: '投喂', tip: '点水撒鱼粮，点陆地放果蝇引蛙吐舌' },
+      { id: 'prune', icon: 'prune', label: '修剪', tip: '划过水草或藤条即可咔嚓剪枝' },
+      { id: 'plant', icon: 'plant', label: '种草', tip: '点水底插草（或选苔藓刷木石顶面）' },
+      { id: 'care', icon: 'care', label: '养护', tip: '拖磁力刷擦藻除雾，或长按喷雾起风' },
     ];
     for (const tl of tools) {
       const btn = document.createElement('button');
       btn.id = `tool-${tl.id}`;
       btn.className = `dock-btn${toolMode === tl.id ? ' active' : ''}`;
-      btn.textContent = tl.label;
+      setIconLabel(btn, tl.icon, tl.label, 17);
       btn.addEventListener('click', () => {
         toolMode = tl.id;
+        if (toolMode !== 'observe') {
+          activeInspectCard = null;
+          renderer.clearInspectFocus();
+        }
         eco.releaseBrush();
         showToast(tl.tip);
         renderHud();
@@ -1306,15 +2368,234 @@ function bootstrap(): void {
     bottom.appendChild(dock);
     hudRoot.appendChild(bottom);
 
+    if (ccModalOpen) {
+      const backdrop = document.createElement('div');
+      backdrop.className = 'cc-backdrop hud-interactive';
+      const sheet = document.createElement('div');
+      sheet.className = 'cc-sheet';
+      addSheetGrabberAndDismiss(backdrop, sheet, () => {
+        ccModalOpen = false;
+        renderHud();
+      });
+
+      const ccHead = document.createElement('div');
+      ccHead.className = 'genesis-header';
+      const ccTitle = document.createElement('div');
+      ccTitle.className = 'genesis-step-title';
+      ccTitle.textContent = '控制中心 · 微境工作室';
+      const ccSub = document.createElement('span');
+      ccSub.className = 'chem-chip';
+      ccSub.textContent = `${getWeatherModifier(currentWeather).label} · 滤镜 ${ecoLensMode === 'off' ? '关' : ecoLensMode}`;
+      ccHead.appendChild(ccTitle);
+      ccHead.appendChild(ccSub);
+      sheet.appendChild(ccHead);
+
+      const grid = document.createElement('div');
+      grid.className = 'cc-grid';
+
+      const makeTile = (
+        id: string,
+        icon: IosIconName,
+        label: string,
+        subLabel: string,
+        active: boolean,
+        onClick: () => void
+      ) => {
+        const tile = document.createElement('button');
+        tile.id = id;
+        tile.className = `cc-tile${active ? ' active' : ''}`;
+        const ic = document.createElement('span');
+        ic.className = 'cc-tile-icon';
+        const iconEl = createIosIconElement(icon, 19);
+        if (iconEl) ic.appendChild(iconEl);
+        const lb = document.createElement('div');
+        lb.className = 'cc-tile-label';
+        lb.textContent = label;
+        const sb = document.createElement('div');
+        sb.className = 'cc-tile-sub';
+        sb.textContent = subLabel;
+        tile.appendChild(ic);
+        tile.appendChild(lb);
+        tile.appendChild(sb);
+        tile.addEventListener('click', onClick);
+        grid.appendChild(tile);
+      };
+
+      const lightIcon: IosIconName = lighting === 'day' ? 'sun' : lighting === 'dusk' ? 'sunset' : 'moon';
+      const lightSub = lighting === 'day' ? '当前：日光漫射' : lighting === 'dusk' ? '当前：暮色柔光' : '当前：萤夜荧光';
+      makeTile('btn-lighting', lightIcon, '光影氛围', lightSub, lighting !== 'day', () => {
+        lighting = lighting === 'day' ? 'dusk' : lighting === 'dusk' ? 'night' : 'day';
+        eco.lighting = lighting;
+        eqController.setLightPct(lighting === 'night' ? 8 : lighting === 'dusk' ? 40 : 75);
+        if (lighting === 'night') {
+          showToast('关灯入夜：零光束，萤火菌菇与宝石兰点亮');
+        }
+        renderHud();
+      });
+
+      const camSub = camPreset === 'standard' ? '当前：标准视角' : camPreset === 'overview' ? '当前：全景桌面' : '当前：微距特写';
+      makeTile('btn-cam-preset', 'view', '景别镜头', camSub, camPreset !== 'standard', () => {
+        camPreset = camPreset === 'standard' ? 'overview' : camPreset === 'overview' ? 'macro' : 'standard';
+        renderer.setCameraPreset(camPreset);
+        renderHud();
+      });
+
+      makeTile(
+        'btn-equipment-modal',
+        'sliders',
+        '设备与换水',
+        `恒温 ${Math.round(waterTempC)}°C · 透气 ${Math.round(eqController.getState().lidOpenPct)}%`,
+        false,
+        () => {
+          ccModalOpen = false;
+          worldMenuOpen = false;
+          audioModalOpen = false;
+          wondersModalOpen = false;
+          eqModalOpen = true;
+          renderHud();
+        }
+      );
+
+      const sleepRem = audio.getSleepTimerRemainingSec();
+      makeTile(
+        'btn-audio-mixer',
+        'audio',
+        '助眠音场',
+        sleepRem > 0 ? `定时剩余 ${formatRemainingTime(sleepRem)}` : '四轨瀑布雨声混音',
+        sleepRem > 0,
+        () => {
+          audio.initOnGesture();
+          ccModalOpen = false;
+          worldMenuOpen = false;
+          wondersModalOpen = false;
+          eqModalOpen = false;
+          audioModalOpen = true;
+          renderHud();
+        }
+      );
+
+      makeTile(
+        'btn-world-menu',
+        'archive',
+        '世界存档',
+        `当前：槽位 #${activeSaveSlot + 1} · D${Math.floor(simDay)}`,
+        false,
+        () => {
+          ccModalOpen = false;
+          audioModalOpen = false;
+          wondersModalOpen = false;
+          eqModalOpen = false;
+          worldMenuOpen = true;
+          renderHud();
+        }
+      );
+
+      makeTile(
+        'btn-pure-observe',
+        'observe',
+        '纯享壁纸模式',
+        '隐藏全部控件静静观缸',
+        false,
+        () => {
+          audio.initOnGesture();
+          audio.setAmbientBoost(true);
+          void platformBridge.setKeepScreenOn(true);
+          ccModalOpen = false;
+          pureObserve = true;
+          renderHud();
+        }
+      );
+
+      sheet.appendChild(grid);
+
+      const closeCc = document.createElement('button');
+      closeCc.id = 'btn-cc-close';
+      closeCc.className = 'pill-btn';
+      setIconLabel(closeCc, 'close', '收起控制中心', 14);
+      closeCc.addEventListener('click', () => {
+        ccModalOpen = false;
+        renderHud();
+      });
+      sheet.appendChild(closeCc);
+
+      backdrop.appendChild(sheet);
+      hudRoot.appendChild(backdrop);
+    }
+
     if (worldMenuOpen) {
       const backdrop = document.createElement('div');
       backdrop.className = 'modal-backdrop hud-interactive';
       const card = document.createElement('div');
-      card.className = 'postcard-card';
+      card.className = 'postcard-card world-drawer-card';
+      addSheetGrabberAndDismiss(backdrop, card, () => {
+        worldMenuOpen = false;
+        renderHud();
+      });
 
       const mTitle = document.createElement('div');
       mTitle.className = 'genesis-step-title';
-      mTitle.textContent = '造物主世界切换';
+      mTitle.textContent = '生态缸多槽存档 · 造物主世界';
+      card.appendChild(mTitle);
+
+      const slotsWrap = document.createElement('div');
+      slotsWrap.className = 'save-slots-list';
+      const slots = saveManager.listSlots();
+      for (const sl of slots) {
+        const row = document.createElement('div');
+        row.className = `save-slot-row${sl.slotIndex === activeSaveSlot && !sl.isEmpty ? ' current' : ''}`;
+
+        const meta = document.createElement('div');
+        meta.className = 'save-slot-meta';
+        const sName = document.createElement('div');
+        sName.className = 'save-slot-name';
+        sName.textContent = sl.isEmpty ? `槽位 #${sl.slotIndex + 1} · 空` : `#${sl.slotIndex + 1} ${sl.name}`;
+        const sSub = document.createElement('div');
+        sSub.className = 'save-slot-sub';
+        sSub.textContent = sl.isEmpty
+          ? '尚未写入生态世界进度'
+          : `第 ${Math.floor(sl.simDay)} 日 · 健康 ${sl.healthScore} · ${(sl.byteSize / 1024).toFixed(1)} KB`;
+        meta.appendChild(sName);
+        meta.appendChild(sSub);
+
+        const btns = document.createElement('div');
+        btns.className = 'save-slot-btns';
+        const saveSlotBtn = document.createElement('button');
+        saveSlotBtn.id = `btn-slot-save-${sl.slotIndex}`;
+        saveSlotBtn.className = 'opt-pill active';
+        saveSlotBtn.textContent = sl.isEmpty ? '存入' : '覆盖';
+        saveSlotBtn.addEventListener('click', () => {
+          persistPlaySlot(sl.slotIndex);
+          renderHud();
+        });
+        btns.appendChild(saveSlotBtn);
+
+        if (!sl.isEmpty) {
+          const loadSlotBtn = document.createElement('button');
+          loadSlotBtn.id = `btn-slot-load-${sl.slotIndex}`;
+          loadSlotBtn.className = 'opt-pill';
+          loadSlotBtn.textContent = '读取';
+          loadSlotBtn.addEventListener('click', () => {
+            loadPlaySlot(sl.slotIndex);
+          });
+
+          const delSlotBtn = document.createElement('button');
+          delSlotBtn.id = `btn-slot-del-${sl.slotIndex}`;
+          delSlotBtn.className = 'opt-pill';
+          delSlotBtn.textContent = '删';
+          delSlotBtn.addEventListener('click', () => {
+            saveManager.deleteSlot(sl.slotIndex);
+            showToast(`已清空存档槽位 #${sl.slotIndex + 1}`);
+            renderHud();
+          });
+          btns.appendChild(loadSlotBtn);
+          btns.appendChild(delSlotBtn);
+        }
+
+        row.appendChild(meta);
+        row.appendChild(btns);
+        slotsWrap.appendChild(row);
+      }
+      card.appendChild(slotsWrap);
 
       const newWorldBtn = document.createElement('button');
       newWorldBtn.className = 'pill-btn primary-glow';
@@ -1340,10 +2621,487 @@ function bootstrap(): void {
         renderHud();
       });
 
-      card.appendChild(mTitle);
       card.appendChild(newWorldBtn);
       card.appendChild(replayBtn);
       card.appendChild(closeBtn);
+      backdrop.appendChild(card);
+      hudRoot.appendChild(backdrop);
+    }
+
+    if (audioModalOpen) {
+      const backdrop = document.createElement('div');
+      backdrop.className = 'modal-backdrop hud-interactive';
+      const card = document.createElement('div');
+      card.className = 'postcard-card mixer-card';
+      addSheetGrabberAndDismiss(backdrop, card, () => {
+        audioModalOpen = false;
+        renderHud();
+      });
+
+      const mTitle = document.createElement('div');
+      mTitle.className = 'genesis-step-title';
+      mTitle.textContent = '🎧 4 轨 ASMR 混音与助眠定时';
+      card.appendChild(mTitle);
+
+      const gains = audio.getTrackGains();
+      const tracks: Array<{ key: AudioTrackName; label: string }> = [
+        { key: 'stream', label: '🌊 溪瀑流水' },
+        { key: 'rain', label: '🌧 热带细雨' },
+        { key: 'breeze', label: '🍃 林间微风' },
+        { key: 'nocturne', label: '🌙 虫鸣蛙夜' },
+      ];
+      const slidersWrap = document.createElement('div');
+      slidersWrap.className = 'mixer-sliders';
+      for (const tr of tracks) {
+        const row = document.createElement('div');
+        row.className = 'mixer-row';
+        const lbl = document.createElement('span');
+        lbl.className = 'mixer-label';
+        lbl.textContent = tr.label;
+        const valEl = document.createElement('span');
+        valEl.className = 'mixer-pct';
+        valEl.textContent = `${Math.round(gains[tr.key] * 100)}%`;
+
+        const inp = document.createElement('input');
+        inp.id = `slider-audio-${tr.key}`;
+        inp.type = 'range';
+        inp.min = '0';
+        inp.max = '100';
+        inp.value = String(Math.round(gains[tr.key] * 100));
+        inp.addEventListener('input', () => {
+          audio.initOnGesture();
+          const pct = Number(inp.value);
+          audio.setTrackGain(tr.key, pct / 100);
+          valEl.textContent = `${pct}%`;
+        });
+
+        row.appendChild(lbl);
+        row.appendChild(inp);
+        row.appendChild(valEl);
+        slidersWrap.appendChild(row);
+      }
+      card.appendChild(slidersWrap);
+
+      const sleepHeader = document.createElement('div');
+      sleepHeader.className = 'mixer-sleep-header';
+      const sleepTitle = document.createElement('span');
+      sleepTitle.textContent = '⏳ 助眠渐隐定时';
+      const countdown = document.createElement('span');
+      countdown.id = 'audio-sleep-countdown';
+      countdown.className = 'mixer-pct';
+      const remSec = audio.getSleepTimerRemainingSec();
+      countdown.textContent = remSec > 0 ? `剩余 ${formatRemainingTime(remSec)}` : '未开启';
+      sleepCountdownEl = countdown;
+      sleepHeader.appendChild(sleepTitle);
+      sleepHeader.appendChild(countdown);
+      card.appendChild(sleepHeader);
+
+      const timerRow = document.createElement('div');
+      timerRow.className = 'mixer-timer-row';
+      for (const mins of [0, 15, 30, 60]) {
+        const tb = document.createElement('button');
+        tb.id = `btn-sleep-${mins}`;
+        const active = mins === 0 ? remSec <= 0 : selectedSleepMin === mins && remSec > 0;
+        tb.className = `opt-pill${active ? ' active' : ''}`;
+        tb.textContent = mins === 0 ? '关闭' : `${mins}分钟`;
+        tb.addEventListener('click', () => {
+          audio.initOnGesture();
+          selectedSleepMin = mins;
+          if (mins === 0) {
+            audio.cancelSleepTimer();
+            showToast('已取消助眠定时，音场恢复常驻');
+          } else {
+            audio.startSleepTimer(mins);
+            showToast(`已开启 ${mins} 分钟助眠渐隐定时`);
+          }
+          renderHud();
+        });
+        timerRow.appendChild(tb);
+      }
+      card.appendChild(timerRow);
+
+      const actionsRow = document.createElement('div');
+      actionsRow.className = 'postcard-actions';
+      const toggleMute = document.createElement('button');
+      toggleMute.className = `pill-btn${audio.isMuted() ? '' : ' active'}`;
+      toggleMute.textContent = audio.isMuted() ? '🔇 当前静音（点此开启）' : '🔊 声场播放中';
+      toggleMute.addEventListener('click', () => {
+        audio.initOnGesture();
+        audio.setMuted(!audio.isMuted());
+        renderHud();
+      });
+
+      const doneBtn = document.createElement('button');
+      doneBtn.id = 'btn-audio-close';
+      doneBtn.className = 'pill-btn';
+      doneBtn.textContent = '完成';
+      doneBtn.addEventListener('click', () => {
+        audioModalOpen = false;
+        persistPlaySlot(activeSaveSlot, true);
+        renderHud();
+      });
+      actionsRow.appendChild(toggleMute);
+      actionsRow.appendChild(doneBtn);
+      card.appendChild(actionsRow);
+
+      backdrop.appendChild(card);
+      hudRoot.appendChild(backdrop);
+    }
+
+    if (eqModalOpen) {
+      const backdrop = document.createElement('div');
+      backdrop.className = 'modal-backdrop hud-interactive';
+      const card = document.createElement('div');
+      card.className = 'postcard-card mixer-card';
+      addSheetGrabberAndDismiss(backdrop, card, () => {
+        eqModalOpen = false;
+        renderHud();
+      });
+
+      const eqHead = document.createElement('div');
+      eqHead.className = 'genesis-header';
+      const eqTitle = document.createElement('div');
+      eqTitle.className = 'genesis-step-title';
+      eqTitle.textContent = '⚙️ 造物主调控台与压测实验';
+      const wTag = document.createElement('span');
+      wTag.className = 'chem-chip';
+      wTag.textContent = `${getWeatherModifier(currentWeather).label}`;
+      eqHead.appendChild(eqTitle);
+      eqHead.appendChild(wTag);
+      card.appendChild(eqHead);
+
+      const eqState = eqController.getState();
+      const makeEqWorldSnapshot = (): EquipmentWorldState => ({
+        tempC: waterTempC,
+        humidityPct: eco.humidityPct,
+        nh3: eco.ammoniaLevel,
+        nitrite: eco.nitriteLevel,
+        no3: Math.round(14 + eco.nitriteLevel * 15),
+        tannin: eco.waterTannin,
+        greenWater: microCrises.greenWater,
+        whiteMold: microCrises.whiteMold,
+        duckweedCover: microCrises.duckweedCover,
+        planaria: microCrises.planaria,
+        bioMaturity: eco.cyclingMaturity,
+        bloom: eco.waterBloom,
+      });
+
+      const applyEqWorldSnapshot = (w: EquipmentWorldState) => {
+        waterTempC = w.tempC;
+        eco.humidityPct = w.humidityPct;
+        eco.setWaterChemistry(w.nh3, w.nitrite, eco.dissolvedO2);
+        eco.waterTannin = w.tannin;
+        eco.waterBloom = w.bloom;
+        eco.cyclingMaturity = w.bioMaturity;
+        eco.whiteMold = w.whiteMold;
+        eco.greenWater = w.greenWater;
+        eco.duckweedCover = w.duckweedCover;
+        microCrises = {
+          whiteMold: w.whiteMold,
+          greenWater: w.greenWater,
+          duckweedCover: w.duckweedCover,
+          planaria: w.planaria,
+        };
+        if (w.whiteMold >= 0.35 || w.greenWater >= 0.35 || w.planaria >= 0.3) {
+          hadSevereCrisis = true;
+        }
+      };
+
+      const slidersWrap = document.createElement('div');
+      slidersWrap.className = 'mixer-sliders';
+
+      const makeEqSlider = (
+        id: string,
+        label: string,
+        min: number,
+        max: number,
+        val: number,
+        unit: string,
+        onInput: (v: number) => void
+      ) => {
+        const row = document.createElement('div');
+        row.className = 'mixer-row';
+        const lbl = document.createElement('span');
+        lbl.className = 'mixer-label';
+        lbl.textContent = label;
+        const pctEl = document.createElement('span');
+        pctEl.className = 'mixer-pct';
+        pctEl.textContent = `${val}${unit}`;
+        const inp = document.createElement('input');
+        inp.id = id;
+        inp.type = 'range';
+        inp.min = String(min);
+        inp.max = String(max);
+        inp.value = String(val);
+        inp.addEventListener('input', () => {
+          const nv = Number(inp.value);
+          pctEl.textContent = `${nv}${unit}`;
+          onInput(nv);
+        });
+        row.appendChild(lbl);
+        row.appendChild(inp);
+        row.appendChild(pctEl);
+        slidersWrap.appendChild(row);
+      };
+
+      makeEqSlider('slider-eq-light', '💡 顶灯亮度', 0, 100, Math.round(eqState.lightPct), '%', (v) => {
+        const preset = eqController.setLightPct(v);
+        lighting = preset;
+        eco.lighting = preset;
+      });
+      makeEqSlider('slider-eq-heater', '🌡 恒温棒', 18, 30, Math.round(eqState.heaterTempC), '°C', (v) => {
+        eqController.setHeaterTempC(v);
+      });
+      makeEqSlider('slider-eq-lid', '🫧 顶盖透气', 0, 100, Math.round(eqState.lidOpenPct), '%', (v) => {
+        eqController.setLidOpenPct(v);
+      });
+      card.appendChild(slidersWrap);
+
+      const flowRow = document.createElement('div');
+      flowRow.className = 'mixer-timer-row';
+      const flows: Array<{ id: FlowPreset; label: string }> = [
+        { id: 'still', label: '静潭微流' },
+        { id: 'waterfall_mid', label: '中速瀑布' },
+        { id: 'rapids', label: '高氧急流' },
+      ];
+      for (const fl of flows) {
+        const fb = document.createElement('button');
+        fb.id = `btn-eq-flow-${fl.id}`;
+        fb.className = `opt-pill${eqState.flowPreset === fl.id ? ' active' : ''}`;
+        fb.textContent = fl.label;
+        fb.addEventListener('click', () => {
+          const factor = eqController.setFlowPreset(fl.id);
+          eco.flowIntensity = factor;
+          renderHud();
+        });
+        flowRow.appendChild(fb);
+      }
+
+      const siphonBtn = document.createElement('button');
+      siphonBtn.id = 'btn-eq-siphon';
+      siphonBtn.className = 'opt-pill active';
+      siphonBtn.textContent = '🧹 虹吸30%';
+      siphonBtn.addEventListener('click', () => {
+        const wc = eqController.siphonWaterChange(makeEqWorldSnapshot(), 0.3);
+        applyEqWorldSnapshot(wc.nextState);
+        audio.playWaterDrop();
+        eco.ripples.push({ x: WORLD_W * 0.5, radius: 3, age: 0, life: 0.8 });
+        showToast(wc.notice);
+        renderHud();
+      });
+      flowRow.appendChild(siphonBtn);
+      card.appendChild(flowRow);
+
+      const stressLbl = document.createElement('div');
+      stressLbl.className = 'mixer-sleep-header';
+      const sTitle = document.createElement('span');
+      sTitle.textContent = '🧪 生态压力测试实验台（检验韧性）';
+      stressLbl.appendChild(sTitle);
+      card.appendChild(stressLbl);
+
+      const stressRow = document.createElement('div');
+      stressRow.className = 'postcard-fmt-bar';
+      const stresses: Array<{ id: StressTestAction; label: string }> = [
+        { id: 'inject_white_mold', label: '🌫 注入白霉' },
+        { id: 'inject_green_water', label: '🧪 注入绿水' },
+        { id: 'inject_duckweed', label: '🌿 投放浮萍' },
+        { id: 'inject_planaria', label: '🪱 注入涡虫' },
+      ];
+      for (const st of stresses) {
+        const sb = document.createElement('button');
+        sb.id = `btn-stress-${st.id}`;
+        sb.className = 'opt-pill warn-pill';
+        sb.textContent = st.label;
+        sb.addEventListener('click', () => {
+          const res = eqController.triggerStressTest(makeEqWorldSnapshot(), st.id);
+          applyEqWorldSnapshot(res.nextState);
+          audio.playWaterDrop();
+          showToast(res.message);
+          renderHud();
+        });
+        stressRow.appendChild(sb);
+      }
+      card.appendChild(stressRow);
+
+      const closeEq = document.createElement('button');
+      closeEq.id = 'btn-eq-close';
+      closeEq.className = 'pill-btn';
+      closeEq.textContent = '关闭调控台';
+      closeEq.addEventListener('click', () => {
+        eqModalOpen = false;
+        persistPlaySlot(activeSaveSlot, true);
+        renderHud();
+      });
+      card.appendChild(closeEq);
+
+      backdrop.appendChild(card);
+      hudRoot.appendChild(backdrop);
+    }
+
+    if (wondersModalOpen) {
+      const backdrop = document.createElement('div');
+      backdrop.className = 'modal-backdrop hud-interactive';
+      const card = document.createElement('div');
+      card.className = 'postcard-card wonders-card';
+      addSheetGrabberAndDismiss(backdrop, card, () => {
+        wondersModalOpen = false;
+        renderHud();
+      });
+
+      const wHead = document.createElement('div');
+      wHead.className = 'genesis-header';
+      const wTitle = document.createElement('div');
+      wTitle.className = 'genesis-step-title';
+      wTitle.textContent = `📖 微境博物志 (${wondersUnlocked.length}/18)`;
+      const wPct = document.createElement('span');
+      wPct.className = 'chem-chip';
+      wPct.textContent = `在册 ${heroBios.length} 灵 · 日报 ${chronicleEntries.length}`;
+      wHead.appendChild(wTitle);
+      wHead.appendChild(wPct);
+      card.appendChild(wHead);
+
+      const tabs = document.createElement('div');
+      tabs.className = 'modal-tabs modal-tabs--4';
+      const tabDefs: Array<{ id: 'wonders' | 'bios' | 'flora' | 'chronicle'; label: string }> = [
+        { id: 'wonders', label: `奇观 ${wondersUnlocked.length}` },
+        { id: 'bios', label: `小传 ${heroBios.length}` },
+        { id: 'flora', label: '图鉴插条' },
+        { id: 'chronicle', label: '生态日报' },
+      ];
+      for (const td of tabDefs) {
+        const tb = document.createElement('button');
+        tb.id = `tab-museum-${td.id}`;
+        tb.className = `modal-tab${wondersTab === td.id ? ' active' : ''}`;
+        tb.textContent = td.label;
+        tb.addEventListener('click', () => {
+          wondersTab = td.id;
+          renderHud();
+        });
+        tabs.appendChild(tb);
+      }
+      card.appendChild(tabs);
+
+      if (wondersTab === 'wonders') {
+        if (mutationsUnlocked.length > 0) {
+          const mutRow = document.createElement('div');
+          mutRow.className = 'chem-chips';
+          for (const m of mutationsUnlocked) {
+            const mc = document.createElement('span');
+            mc.className = 'chem-chip';
+            mc.textContent = MUTATION_LABELS[m] || m;
+            mutRow.appendChild(mc);
+          }
+          card.appendChild(mutRow);
+        }
+        const grid = document.createElement('div');
+        grid.className = 'wonders-grid';
+        for (const w of WONDERS_CATALOG) {
+          const unlocked = wondersUnlocked.indexOf(w.id) !== -1;
+          const item = document.createElement('div');
+          item.className = `wonder-item${unlocked ? ' unlocked' : ''}`;
+          const wt = document.createElement('div');
+          wt.className = 'wonder-title';
+          wt.textContent = `${unlocked ? '✨ ' : ''}${w.id} ${w.title}`;
+          const wh = document.createElement('div');
+          wh.className = 'wonder-hint';
+          wh.textContent = w.hint;
+          item.appendChild(wt);
+          item.appendChild(wh);
+          grid.appendChild(item);
+        }
+        card.appendChild(grid);
+      } else if (wondersTab === 'bios') {
+        const list = document.createElement('div');
+        list.className = 'bio-list';
+        if (heroBios.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'genesis-desc';
+          empty.textContent = '当前缸内暂未迎入首批生灵，开启开缸或放入鱼虾蛙后将自动生成个体小传。';
+          list.appendChild(empty);
+        } else {
+          for (const b of heroBios) {
+            const hasMut = Boolean(b.mutationTag);
+            const isUnseen = b.seenByUser === false;
+            const row = document.createElement('div');
+            row.className = `wonder-item unlocked${hasMut ? ' mutated-gold' : ''}${isUnseen ? ' unseen-arrival' : ''}`;
+            const topRow = document.createElement('div');
+            topRow.className = 'wonder-title';
+            const mutLabel = b.mutationTag ? ` · ${translateMutationTag(b.mutationTag)}` : '';
+            const unseenLabel = isUnseen ? ' · ✨ 待认识' : '';
+            topRow.textContent = `${b.name} · 第${b.gen + 1}代(F${b.gen})${mutLabel}${unseenLabel}`;
+            const subRow = document.createElement('div');
+            subRow.className = 'wonder-hint';
+            const speciesCn = translateSpeciesName(b.species);
+            const storyOrEvent = b.mutationTag
+              ? formatMutationStory(b.mutationTag)
+              : b.events[b.events.length - 1] || '安稳栖息中';
+            subRow.textContent = `${speciesCn} · 生于第 ${b.bornDay} 天 · ${storyOrEvent}`;
+            row.appendChild(topRow);
+            row.appendChild(subRow);
+            row.addEventListener('click', () => {
+              if (b.seenByUser === false) {
+                heroBios = markHeroInteracted(heroBios, b.uid);
+                eco.dismissSpeciesHalo(b.species);
+                renderHud();
+              }
+            });
+            list.appendChild(row);
+          }
+        }
+        card.appendChild(list);
+      } else if (wondersTab === 'flora') {
+        const list = document.createElement('div');
+        list.className = 'wonders-grid';
+        for (const fl of FLORA_GUIDE_CATALOG) {
+          const count = cuttingsBasket[fl.id] || 0;
+          const item = document.createElement('div');
+          item.className = `wonder-item${count > 0 ? ' unlocked' : ''}`;
+          const ft = document.createElement('div');
+          ft.className = 'wonder-title';
+          ft.textContent = count > 0 ? `${fl.name} · 篮存 ${count}` : fl.name;
+          const fh = document.createElement('div');
+          fh.className = 'wonder-hint';
+          fh.textContent = `${fl.ecoTags.slice(0, 2).join(' / ')} · 吸氮 ${fl.nitrateUptake}`;
+          item.appendChild(ft);
+          item.appendChild(fh);
+          list.appendChild(item);
+        }
+        card.appendChild(list);
+      } else {
+        const list = document.createElement('div');
+        list.className = 'bio-list';
+        const wMod = getWeatherModifier(currentWeather);
+        const wBanner = document.createElement('div');
+        wBanner.className = 'chem-chip';
+        wBanner.textContent = `今日天象：${wMod.label} · ${wMod.asmrHint}`;
+        list.appendChild(wBanner);
+
+        for (let i = chronicleEntries.length - 1; i >= 0; i--) {
+          const ch = chronicleEntries[i];
+          const row = document.createElement('div');
+          row.className = 'wonder-item unlocked';
+          const cHead = document.createElement('div');
+          cHead.className = 'wonder-title';
+          cHead.textContent = `[${ch.moodGrade}] ${ch.headline}`;
+          const cBody = document.createElement('div');
+          cBody.className = 'wonder-hint';
+          cBody.textContent = ch.bullets.slice(0, 2).join(' · ');
+          row.appendChild(cHead);
+          row.appendChild(cBody);
+          list.appendChild(row);
+        }
+        card.appendChild(list);
+      }
+
+      const closeWBtn = document.createElement('button');
+      closeWBtn.id = 'btn-wonders-close';
+      closeWBtn.className = 'pill-btn';
+      closeWBtn.textContent = '合上博物志';
+      closeWBtn.addEventListener('click', () => {
+        wondersModalOpen = false;
+        renderHud();
+      });
+      card.appendChild(closeWBtn);
       backdrop.appendChild(card);
       hudRoot.appendChild(backdrop);
     }
@@ -1353,33 +3111,65 @@ function bootstrap(): void {
       backdrop.className = 'modal-backdrop hud-interactive';
       const card = document.createElement('div');
       card.className = 'postcard-card';
+      addSheetGrabberAndDismiss(backdrop, card, () => {
+        postcardDataUrl = null;
+        renderHud();
+      });
 
       const img = document.createElement('img');
       img.className = 'postcard-preview';
       img.src = postcardDataUrl;
 
+      const fmtBar = document.createElement('div');
+      fmtBar.className = 'postcard-fmt-bar';
+      const formats: Array<{ id: PostcardFormat; label: string }> = [
+        { id: 'panorama', label: '🖼 全景明信片' },
+        { id: 'current', label: '🔬 特写图' },
+        { id: 'fieldcard', label: '📖 4:5图鉴卡' },
+        { id: 'wallpaper', label: '📱 9:16壁纸' },
+      ];
+      for (const fmt of formats) {
+        const fb = document.createElement('button');
+        fb.id = `btn-export-fmt-${fmt.id}`;
+        fb.className = `opt-pill${postcardType === fmt.id ? ' active' : ''}`;
+        fb.textContent = fmt.label;
+        fb.addEventListener('click', () => {
+          postcardType = fmt.id;
+          postcardDataUrl = renderer.exportPostcard(postcardType, buildPostcardMeta());
+          renderHud();
+        });
+        fmtBar.appendChild(fb);
+      }
+
       const row = document.createElement('div');
       row.className = 'postcard-actions';
 
-      const toggleTypeBtn = document.createElement('button');
-      toggleTypeBtn.className = 'pill-btn';
-      toggleTypeBtn.textContent = postcardType === 'panorama' ? '🖼 全景明信片' : '🔬 当前视角图';
-      toggleTypeBtn.addEventListener('click', () => {
-        postcardType = postcardType === 'panorama' ? 'current' : 'panorama';
-        postcardDataUrl = renderer.exportPostcard(postcardType);
-        renderHud();
-      });
-
       const saveBtn = document.createElement('button');
+      saveBtn.id = 'btn-postcard-save';
       saveBtn.className = 'pill-btn active';
-      saveBtn.textContent = '💾 保存高清图';
+      saveBtn.textContent = '💾 保存相册';
       saveBtn.addEventListener('click', async () => {
         if (!postcardDataUrl) return;
         const ok = await platformBridge.saveImageDataUrl(postcardDataUrl, `micro_rainforest_${postcardType}.png`);
-        showToast(ok ? '已保存高清生态明信片' : '请长按图片保存');
+        showToast(ok ? '已保存高清生态成果图' : '请长按图片保存');
+      });
+
+      const shareBtn = document.createElement('button');
+      shareBtn.id = 'btn-postcard-share';
+      shareBtn.className = 'pill-btn';
+      shareBtn.textContent = '📕 发笔记';
+      shareBtn.addEventListener('click', async () => {
+        if (!postcardDataUrl) return;
+        const ok = await platformBridge.postNoteWithImage(
+          postcardDataUrl,
+          `${world.recipe.name} · 微境生态缸`,
+          `我在微境雨林养护第 ${Math.floor(simDay)} 日，甜点评分 ${lastSweetSpotScore}，已收集 ${wondersUnlocked.length}/18 项生态奇观！`
+        );
+        showToast(ok ? '已唤起小红书发布器' : '已生成成果图（请在小红书小程序内一键发笔记）');
       });
 
       const closeBtn = document.createElement('button');
+      closeBtn.id = 'btn-postcard-close';
       closeBtn.className = 'pill-btn';
       closeBtn.textContent = '关闭';
       closeBtn.addEventListener('click', () => {
@@ -1387,10 +3177,11 @@ function bootstrap(): void {
         renderHud();
       });
 
-      row.appendChild(toggleTypeBtn);
       row.appendChild(saveBtn);
+      row.appendChild(shareBtn);
       row.appendChild(closeBtn);
       card.appendChild(img);
+      card.appendChild(fmtBar);
       card.appendChild(row);
       backdrop.appendChild(card);
       hudRoot.appendChild(backdrop);
@@ -1399,6 +3190,7 @@ function bootstrap(): void {
 
   const renderHud = () => {
     hudRoot.innerHTML = '';
+    sleepCountdownEl = null;
     showcaseActCaptionEl = null;
     showcaseTitleEl = null;
     showcaseTaglineEl = null;
@@ -1447,6 +3239,7 @@ function bootstrap(): void {
     mountEl.setPointerCapture?.(ev.pointerId);
 
     if (genesis.phase === 'showcase') {
+      unlockShowcaseAudio();
       if (!showShowcaseSkip && genesis.showcaseElapsed < 20) {
         showShowcaseSkip = true;
         renderHud();
@@ -1549,6 +3342,8 @@ function bootstrap(): void {
         genesis.nudgeHardscapeX(Math.sign(wPt.x - lastWorldPt.x) * 2);
       } else if (wPt && genesis.stepIndex === 6) {
         if (eco.paintMossAt(wPt.x, wPt.y)) genesis.recordMossPainted();
+      } else if (genesis.stepIndex === 7 && pointerMoved) {
+        renderer.panByScreenDelta(pt.x - lastCssPt.x, pt.y - lastCssPt.y);
       }
       lastCssPt = pt;
       if (wPt) lastWorldPt = wPt;
@@ -1561,11 +3356,14 @@ function bootstrap(): void {
       }
     } else if (toolMode === 'prune' && wPt && lastWorldPt) {
       const cuts = eco.cutAlongSegment(lastWorldPt.x, lastWorldPt.y, wPt.x, wPt.y);
-      if (cuts > 0) showToast(`咔嚓修剪了 ${cuts} 处枝叶`);
+      if (cuts > 0) {
+        cuttingsBasket = recordPrunedCuttings(cuttingsBasket, 'rotala', cuts);
+        showToast(`✂️ 修剪 ${cuts} 处枝叶，已收入插条育苗篮 (${cuttingsBasket.rotala || cuts})`);
+      }
     } else if (toolMode === 'care' && wPt) {
       eco.scrubAt(wPt.x, wPt.y);
     } else if (toolMode === 'plant' && plantChoice === 'moss' && wPt) {
-      eco.paintMossAt(wPt.x, wPt.y);
+      if (eco.paintMossAt(wPt.x, wPt.y)) playMossStrokes++;
     }
 
     lastCssPt = pt;
@@ -1585,6 +3383,22 @@ function bootstrap(): void {
       if (genesis.stepIndex === 5 && genesis.isFillingWater) {
         genesis.setFillingWater(false);
         audio.setWaterFillFlow(0);
+      } else if (genesis.stepIndex === 6 && !pointerMoved && activePointers.size === 0 && activeStep6Seedling) {
+        const wPt = renderer.screenToWorld(pt.x, pt.y);
+        if (wPt) {
+          const res = eco.placeFloraSeedAt(activeStep6Seedling, wPt.x, wPt.y);
+          if (res.ok) {
+            genesis.addStarterFloraIfRoom(activeStep6Seedling, true);
+          }
+          showToast(res.hint);
+          renderHud();
+        }
+      } else if (genesis.stepIndex === 7 && !pointerMoved && activePointers.size === 0) {
+        const wPt = renderer.screenToWorld(pt.x, pt.y);
+        if (wPt) {
+          const msg = eco.tapInteract(wPt.x, wPt.y);
+          if (msg) showToast(msg);
+        }
       }
       lastWorldPt = null;
       return;
@@ -1600,14 +3414,62 @@ function bootstrap(): void {
       const wPt = renderer.screenToWorld(pt.x, pt.y);
       if (wPt) {
         if (toolMode === 'observe') {
+          let hit = eco.inspectAt(wPt.x, wPt.y);
+          if (
+            !hit &&
+            lifecycleState.glassFrog.visible &&
+            Math.hypot(lifecycleState.glassFrog.x + 7 - wPt.x, lifecycleState.glassFrog.y + 5 - wPt.y) < 18
+          ) {
+            hit = {
+              targetId: 'glass_frog',
+              x: lifecycleState.glassFrog.x + 7,
+              y: lifecycleState.glassFrog.y + 5,
+              hadHalo: eco.dismissSpeciesHalo('glass_frog'),
+            };
+          }
           const msg = eco.tapInteract(wPt.x, wPt.y);
-          if (msg) showToast(msg);
+          recordStarter('tap_critter');
+          if (hit) {
+            const profile = getInspectProfile(hit.targetId);
+            const matchedHero =
+              heroBios.find((b) => b.species === hit!.targetId && b.seenByUser === false) ??
+              heroBios.find((b) => b.species === hit!.targetId && Boolean(b.mutationTag)) ??
+              heroBios.find((b) => b.species === hit!.targetId);
+            if (matchedHero && matchedHero.seenByUser === false) {
+              heroBios = markHeroInteracted(heroBios, matchedHero.uid);
+            }
+            const formatted = formatTapInspectCard(profile, matchedHero);
+            activeInspectCard = {
+              targetId: hit.targetId,
+              title: formatted.title,
+              subtitle: formatted.subtitle,
+              badge: hit.hadHalo ? '✨ 初次相识' : formatted.badge,
+              careTip: profile.careTip,
+              heroUid: matchedHero?.uid,
+              isMutated: Boolean(matchedHero?.mutationTag),
+            };
+            renderer.setInspectFocus(hit.x, hit.y);
+            if (hit.hadHalo) {
+              showToast(`✨ 认识了新伙伴：${profile.nameCn}`);
+            } else if (msg) {
+              showToast(msg);
+            }
+            renderHud();
+          } else {
+            if (activeInspectCard) {
+              activeInspectCard = null;
+              renderer.clearInspectFocus();
+              renderHud();
+            }
+            if (msg) showToast(msg);
+          }
         } else if (toolMode === 'feed') {
           if (feedType === 'pellet') {
             eco.dropFood(wPt.x, wPt.y);
           } else {
             eco.releaseFruitFlies(wPt.x, wPt.y);
           }
+          recordStarter('feed');
         } else if (toolMode === 'plant') {
           if (plantChoice === 'moss') {
             if (!eco.paintMossAt(wPt.x, wPt.y)) {
@@ -1616,6 +3478,12 @@ function bootstrap(): void {
           } else {
             if (!eco.plantAt(wPt.x, wPt.y, plantChoice)) {
               showToast('请点击水面以下河沙处种草');
+            } else {
+              const used = consumeCuttingForPlant(cuttingsBasket, plantChoice);
+              if (used.ok) {
+                cuttingsBasket = used.nextBasket;
+                showToast(`🌱 消耗 1 份插条成功扦插`);
+              }
             }
           }
         }
@@ -1653,10 +3521,20 @@ function bootstrap(): void {
       eco.isFanning = false;
       eco.releaseBrush();
       genesis.setFillingWater(false);
+      persistPlaySlot(activeSaveSlot, true);
     }
   });
 
+  platformBridge.setBeforeSocialHook(() => {
+    showToast('正在准备保存到相册...');
+  });
+
   renderHud();
+  void bridgedStore.syncFromBridge().then((updated) => {
+    if (updated && genesis.phase === 'showcase') {
+      renderHud();
+    }
+  });
 
   let lastTime = performance.now();
   let hudRefreshAccum = 0;
@@ -1738,10 +3616,11 @@ function bootstrap(): void {
         eco.whiteMold = snap.whiteMold;
         eco.humidityPct = snap.humidityPct;
         eco.fishStress = snap.stressLevel;
+        eco.setWaterChemistry(snap.ammonia, snap.nitrite, snap.dissolvedO2);
         const baseFlow =
           genesis.recipe.flowLevel === 'rapids' ? 1.45 : genesis.recipe.flowLevel === 'waterfall_mid' ? 1.0 : 0.35;
         eco.flowIntensity = snap.aerationBoosted ? Math.max(1.5, baseFlow * 1.35) : baseFlow;
-        eco.lighting = snap.lightDimmed ? 'dusk' : 'day';
+        eco.lighting = step7TrialLight ?? (snap.lightDimmed ? 'dusk' : 'day');
 
         cyclingHudAccum += dtSec;
         if (cyclingHudAccum >= 0.12) {
@@ -1755,6 +3634,7 @@ function bootstrap(): void {
           updateCyclingTelemetryDom(snap);
         }
       }
+      const revMetrics = genesis.getRevealMetrics();
       renderer.setGenesisOverlay({
         waterFillLevel: genesis.stepIndex < 5 ? 0 : genesis.waterFillLevel,
         activeFlowing:
@@ -1766,6 +3646,8 @@ function bootstrap(): void {
         veilAlpha: 0,
         showLid: genesis.recipe.enclosure === 'semi_closed',
         lidOpenPct: genesis.recipe.lidOpenPct,
+        hardscapeDropOffsetY: genesis.stepIndex === 4 ? revMetrics.hardscapeDropOffsetY : 0,
+        substrateRevealAlpha: genesis.stepIndex === 3 ? revMetrics.substrateAlpha : 1,
       });
       renderer.updateCamera(dtSec);
     } else {
@@ -1776,13 +3658,237 @@ function bootstrap(): void {
     renderer.render();
 
     if (genesis.phase === 'play') {
+      simDay += dtSec / 180;
+      if (eco.ammoniaLevel > 0 || eco.nitriteLevel > 0) {
+        const decay = dtSec * 0.015 * Math.max(0.4, eco.cyclingMaturity);
+        eco.setWaterChemistry(
+          Math.max(0, eco.ammoniaLevel - decay),
+          Math.max(0, eco.nitriteLevel - decay),
+          eco.dissolvedO2
+        );
+      }
+
+      microEvalAccum += dtSec;
+      if (microEvalAccum >= 1.0) {
+        const evalDt = microEvalAccum;
+        microEvalAccum = 0;
+        const chemNow = computeRecipeChemistrySummary(world.recipe);
+        const wMod = getWeatherModifier(currentWeather);
+        const eqEnv = eqController.step(
+          {
+            tempC: waterTempC,
+            humidityPct: eco.humidityPct,
+            nh3: eco.ammoniaLevel,
+            nitrite: eco.nitriteLevel,
+            no3: Math.round(14 + eco.nitriteLevel * 15),
+            tannin: eco.waterTannin,
+            greenWater: microCrises.greenWater,
+            whiteMold: microCrises.whiteMold,
+            duckweedCover: microCrises.duckweedCover,
+            planaria: microCrises.planaria,
+            bioMaturity: eco.cyclingMaturity,
+            bloom: eco.waterBloom,
+          },
+          evalDt
+        );
+        waterTempC = eqEnv.nextState.tempC;
+        if (!eco.isMisting && !eco.isFanning) {
+          eco.humidityPct = Math.max(
+            35,
+            Math.min(99, eco.humidityPct + (wMod.humidityDelta * 0.04 + (eqEnv.nextState.humidityPct - eco.humidityPct) * 0.15))
+          );
+        }
+
+        const uptake = computeFloraNitrateAbsorption(countPlantStems());
+        const effNo3 = Math.max(2, Math.round(14 + eco.nitriteLevel * 15 - uptake * 0.45));
+        const microRes = stepMicroClimate({
+          dtSec: evalDt,
+          simDay,
+          humidityPct: eco.humidityPct,
+          tempC: waterTempC,
+          nh3: eco.ammoniaLevel,
+          no3: effNo3,
+          doMgL: eco.dissolvedO2,
+          lighting,
+          fanActive: eco.isFanning,
+          hasSpringtail: eco.hasSpringtail,
+          shrimpCount: eco.shrimps.length,
+          snailCount: eco.snails.length,
+          floatingPlantCover: microCrises.duckweedCover,
+          woodBiofilm: eco.woodBiofilm,
+          currentCrises: microCrises,
+          sanctuaryLock,
+          tanninLevel: eco.waterTannin,
+          mossCoverage: Math.max(genesis.getMossCoverage(), Math.min(1, playMossStrokes / 16)),
+          sweetSpotStreakDays,
+          unlockedMutations: mutationsUnlocked,
+        });
+        microCrises = microRes.nextCrises;
+        lastSweetSpotScore = microRes.sweetSpotScore;
+        latestMicroWarnings = microRes.warnings;
+        if (lastSweetSpotScore >= 82) {
+          sweetSpotStreakDays += evalDt / 180;
+        } else {
+          sweetSpotStreakDays = Math.max(0, sweetSpotStreakDays - evalDt / 90);
+        }
+        if (microCrises.whiteMold >= 0.35 || microCrises.greenWater >= 0.35 || microCrises.planaria >= 0.3) {
+          hadSevereCrisis = true;
+        }
+        eco.whiteMold = microCrises.whiteMold;
+        eco.greenWater = microCrises.greenWater;
+        eco.duckweedCover = microCrises.duckweedCover;
+
+        if (microRes.newlyUnlockedMutations.length > 0) {
+          for (const m of microRes.newlyUnlockedMutations) {
+            if (mutationsUnlocked.indexOf(m) === -1) {
+              mutationsUnlocked.push(m);
+              const targetSp =
+                m === 'shrimp_goldback' || m === 'shrimp_snow'
+                  ? 'cherry_shrimp'
+                  : m === 'frog_starlight'
+                    ? 'cobalt_dart'
+                    : 'rotala';
+              eco.grantBreathingHalo(targetSp);
+              if (heroBios.length > 0) {
+                const matchBio = heroBios.find((b) => b.species === targetSp) ?? heroBios[0];
+                heroBios = appendHeroMilestone(
+                  heroBios,
+                  matchBio.uid,
+                  simDay,
+                  `觉醒${translateMutationTag(m)}`
+                ).map((item) =>
+                  item.uid === matchBio.uid
+                    ? { ...item, mutationTag: item.mutationTag || m, seenByUser: false }
+                    : item
+                );
+              }
+              showToast(`✨ 罕见觉醒：${translateMutationTag(m)} · 点缸内发光生灵看看！`);
+            }
+          }
+          persistPlaySlot(activeSaveSlot, true);
+        }
+        if (ecoLensMode !== 'off') {
+          renderer.setEcoLens(ecoLensMode, buildEcoLensSnapshot());
+        }
+        if (latestMicroWarnings.length > 0 && performance.now() - lastWarningToastAt > 18000) {
+          lastWarningToastAt = performance.now();
+          showToast(`⚠️ ${latestMicroWarnings[0]}`);
+        }
+
+        const wRes = evaluateWonders(buildWonderSnapshot(), wondersUnlocked);
+        const clarityPct = Math.round(Math.max(0, 1 - eco.waterBloom * 0.5 - microCrises.greenWater * 0.6) * 100);
+        const lcRes = stepRareVisitorsAndLifecycle(
+          {
+            ...lifecycleState,
+            isNight: lighting === 'night' || eco.lightBlend > 1.4,
+            humidityPct: eco.humidityPct,
+            clarityPct,
+            ph: chemNow.targetPh,
+            bromeliadWater: eco.bromeliadWater,
+            adultFrogsCount: eco.frogs.length,
+            isopodCount: eco.isopods.length,
+            nh3: eco.ammoniaLevel,
+            doMgL: eco.dissolvedO2,
+            sanctuaryLock,
+          },
+          evalDt,
+          simDay
+        );
+        lifecycleState = lcRes.nextState;
+        if (lcRes.nh3Delta > 0) {
+          eco.setWaterChemistry(eco.ammoniaLevel + lcRes.nh3Delta, eco.nitriteLevel, eco.dissolvedO2);
+        }
+        for (const ve of lcRes.visitorEvents) {
+          if (ve.indexOf('玻璃蛙') !== -1) {
+            eco.grantBreathingHalo('glass_frog');
+            if (!heroBios.some((b) => b.species === 'glass_frog')) {
+              const glassArrival: HeroRecord = {
+                uid: `glass_frog_${Math.round(simDay * 10)}`,
+                species: 'glass_frog',
+                name: '晶心',
+                gen: 0,
+                bornDay: Math.max(1, Math.round(simDay)),
+                events: [`D${Math.max(1, Math.round(simDay))} 循夜露降临微境`],
+                seenByUser: false,
+              };
+              heroBios = [glassArrival].concat(heroBios).slice(0, 24);
+            }
+          }
+          showToast(`✨ ${ve}`);
+        }
+        for (const ce of lcRes.casualtyEvents) {
+          showToast(`⚠️ ${ce}`);
+        }
+        if (lcRes.newFledglingsCount > 0 && heroBios.length > 0) {
+          const parentBio =
+            heroBios.find((b) => b.species === 'cobalt_dart' || b.species === 'golden_dart') ?? heroBios[0];
+          const mutForChild = mutationsUnlocked.find((m) =>
+            parentBio.species.indexOf('shrimp') !== -1 ? m.indexOf('shrimp') !== -1 : m.indexOf('frog') !== -1
+          );
+          const child = breedNextGeneration(parentBio, simDay, mutForChild);
+          heroBios = [child].concat(heroBios).slice(0, 24);
+          eco.grantBreathingHalo(child.species);
+          showToast(`🐸 凤梨蝌蚪变态上岸：诞生 ${child.name} (第${child.gen + 1}代)`);
+        }
+
+        const dayInt = Math.max(1, Math.floor(simDay));
+        if (dayInt > lastChronicleDay) {
+          lastChronicleDay = dayInt;
+          currentWeather = rollWeatherForDay(dayInt, world.recipe.backdropMood);
+          const entry = buildDailyChronicleEntry({
+            day: dayInt,
+            weather: currentWeather,
+            sweetSpotScore: lastSweetSpotScore,
+            newWonders: wRes.newlyUnlocked.map((w) => w.title),
+            newMutations: microRes.newlyUnlockedMutations.map((m) => MUTATION_LABELS[m] || m),
+            newOffspringCount: lcRes.newFledglingsCount,
+            crisisAlerts: latestMicroWarnings.slice(0, 1),
+          });
+          chronicleEntries = appendChronicleEntry(chronicleEntries, entry);
+        }
+
+        renderer.setPhase4Overlay({
+          glassFrog: lifecycleState.glassFrog,
+          tadpoleCount: lifecycleState.bromeliadTadpoles.length,
+          unlockedMutations: mutationsUnlocked,
+          planariaLevel: microCrises.planaria,
+          weather: currentWeather,
+        });
+
+        const wBtn = document.getElementById('btn-wonders-modal');
+        if (wRes.newlyUnlocked.length > 0) {
+          wondersUnlocked = wRes.allUnlocked;
+          const first = wRes.newlyUnlocked[0];
+          showToast(`📖 解锁生态奇观「${first.id} ${first.title}」(${wondersUnlocked.length}/18)`);
+          persistPlaySlot(activeSaveSlot, true);
+          const wLbl = wBtn ? (wBtn.querySelector('.btn-lbl') || wBtn) : null;
+          if (wLbl) wLbl.textContent = `博物志 ${wondersUnlocked.length}/18`;
+        }
+      }
+
       hudRefreshAccum += dtSec;
       if (hudRefreshAccum >= 0.6) {
         hudRefreshAccum = 0;
+        const { plain, subline } = getPlainPlayStatus();
         const sub = document.getElementById('eco-subline');
         if (sub) {
-          const chem = computeRecipeChemistrySummary(world.recipe);
-          sub.textContent = `pH ${chem.targetPh.toFixed(1)} · 💧 ${Math.round(eco.humidityPct)}% · 🫧 ${eco.bubbles.length}泡`;
+          sub.textContent = subline;
+        }
+        const scrubBtn = document.getElementById('btn-scrub-pill');
+        if (scrubBtn) {
+          const stats = eco.getAverageAlgaeAndFog();
+          scrubBtn.textContent = `🧽 拖动擦缸 (藻${stats.algaePct}% · 雾${stats.fogPct}%)`;
+        }
+        const ssChip = document.getElementById('btn-sweetspot-chip');
+        if (ssChip) {
+          const ssLbl = ssChip.querySelector('.btn-lbl') || ssChip;
+          ssLbl.textContent = plain.needsCareHint
+            ? plain.comfortLabel
+            : `${plain.comfortLabel} ${lastSweetSpotScore}`;
+        }
+        if (sleepCountdownEl) {
+          const remSec = audio.getSleepTimerRemainingSec();
+          sleepCountdownEl.textContent = remSec > 0 ? `剩余 ${formatRemainingTime(remSec)}` : '未开启';
         }
       }
     }

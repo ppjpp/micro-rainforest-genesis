@@ -31,6 +31,11 @@ interface XhsMiniToolApi {
     success?: (res: { data?: string }) => void;
     fail?: (err: unknown) => void;
   }) => Promise<{ data?: string }> | void;
+  removeStorage?: (opts: {
+    key: string;
+    success?: () => void;
+    fail?: (err: unknown) => void;
+  }) => Promise<unknown> | void;
   getWindowInfo?: (opts?: {
     success?: (res: XhsWindowInfo) => void;
     fail?: () => void;
@@ -270,6 +275,54 @@ export class PlatformBridge {
         { key, data, encrypt: false }
       );
       return { ok: true };
+    } catch {
+      return { ok: false, reason: 'storage_error' };
+    }
+  }
+
+  public async removeStorage(key: string): Promise<StorageResult<void>> {
+    if (this.getPlatform() === 'h5') {
+      try {
+        window.localStorage.removeItem(key);
+        return { ok: true };
+      } catch {
+        return { ok: false, reason: 'storage_error' };
+      }
+    }
+
+    const ver = await this.resolveClientVersion();
+    if (ver === null) {
+      return { ok: false, reason: 'version_unknown' };
+    }
+    if (ver < 9460) {
+      try {
+        window.localStorage.removeItem(key);
+        return { ok: true };
+      } catch {
+        return { ok: false, reason: 'storage_error' };
+      }
+    }
+
+    const miniTool = getXhsGlobal()?.miniTool;
+    if (!miniTool) {
+      return { ok: false, reason: 'sdk_missing' };
+    }
+    try {
+      if (typeof miniTool.removeStorage === 'function') {
+        await invokeXhsAsync(
+          miniTool.removeStorage as unknown as (opts: Record<string, unknown>) => Promise<unknown>,
+          { key }
+        );
+        return { ok: true };
+      }
+      if (typeof miniTool.setStorage === 'function') {
+        await invokeXhsAsync(
+          miniTool.setStorage as unknown as (opts: Record<string, unknown>) => Promise<unknown>,
+          { key, data: '', encrypt: false }
+        );
+        return { ok: true };
+      }
+      return { ok: false, reason: 'sdk_missing' };
     } catch {
       return { ok: false, reason: 'storage_error' };
     }

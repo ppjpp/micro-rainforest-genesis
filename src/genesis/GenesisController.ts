@@ -16,6 +16,7 @@ import {
   type StarterFaunaId,
   type StarterFloraId,
   type SubstrateType,
+  type TankDeskStyle,
   type WaterSourceType,
   type WorldRecipe,
 } from '../pixel/WorldRecipe';
@@ -83,6 +84,11 @@ export class GenesisController {
   public waterFillLevel = 0;
   public isFillingWater = false;
   public mossStrokes = 0;
+  public step3SubstrateSelected = false;
+  public step4HardscapeSelected = false;
+  public substrateRevealTimer = 0;
+  public hardscapeDropTimer = 0;
+  public readonly maxCuratedFlora = 4;
 
   public timelapseElapsed = 0;
   public timelapseDay = 1;
@@ -112,11 +118,17 @@ export class GenesisController {
     this.stepIndex = 1;
     this.recipe = createDefaultEmptyRecipe(name);
     this.recipe.drainageProfile = new Array(16).fill(0.08);
+    this.recipe.microbePioneers = [];
+    this.recipe.starterFlora = [];
     this.drainageFill = 0.08;
     this.substrateFill = 0.08;
     this.waterFillLevel = 0;
     this.isFillingWater = false;
     this.mossStrokes = 0;
+    this.step3SubstrateSelected = false;
+    this.step4HardscapeSelected = false;
+    this.substrateRevealTimer = 0;
+    this.hardscapeDropTimer = 0;
     this.timelapseElapsed = 0;
     this.timelapseDay = 1;
     this.timelapseDone = false;
@@ -226,9 +238,9 @@ export class GenesisController {
       case 2:
         return 'drainage';
       case 3:
-        return 'substrate';
+        return this.step3SubstrateSelected ? 'substrate' : 'drainage';
       case 4:
-        return 'hardscape';
+        return this.step4HardscapeSelected ? 'hardscape' : 'substrate';
       case 5:
         return 'water';
       case 6:
@@ -236,6 +248,14 @@ export class GenesisController {
       default:
         return 'complete';
     }
+  }
+
+  public getRevealMetrics(): { substrateAlpha: number; hardscapeDropOffsetY: number } {
+    const substrateAlpha =
+      this.substrateRevealTimer > 0 ? clamp(1 - this.substrateRevealTimer / 0.55, 0.15, 1) : 1;
+    const dropFrac = this.hardscapeDropTimer > 0 ? clamp(this.hardscapeDropTimer / 0.55, 0, 1) : 0;
+    const hardscapeDropOffsetY = -Math.round(dropFrac * dropFrac * 24);
+    return { substrateAlpha, hardscapeDropOffsetY };
   }
 
   public getChemistry(): RecipeChemistrySummary {
@@ -355,6 +375,10 @@ export class GenesisController {
     this.needsRebake = true;
   }
 
+  public setDeskStyle(deskStyle: TankDeskStyle): void {
+    this.recipe.deskStyle = deskStyle;
+  }
+
   public setBackdropMood(mood: BackdropMood): void {
     this.recipe.backdropMood = mood;
     this.needsRebake = true;
@@ -362,6 +386,8 @@ export class GenesisController {
 
   public setFocalFeature(focal: FocalFeature): void {
     this.recipe.focalFeature = focal;
+    this.step4HardscapeSelected = true;
+    this.hardscapeDropTimer = 0.45;
     this.needsRebake = true;
   }
 
@@ -381,16 +407,47 @@ export class GenesisController {
 
   public setSubstrate(substrate: SubstrateType): void {
     this.recipe.substrate = substrate;
+    this.step3SubstrateSelected = true;
+    this.substrateFill = 1;
+    this.substrateRevealTimer = 0.55;
+    this.spawnSubstratePourWave(substrate);
     this.needsRebake = true;
+  }
+
+  public spawnSubstratePourWave(substrate: SubstrateType): void {
+    const colors =
+      substrate === 'river_sand'
+        ? ['#c7b58d', '#a8966e', '#867554']
+        : substrate === 'humus_akadama'
+          ? ['#76553d', '#5c412d', '#422e1f']
+          : [PALETTE.sand.mid, PALETTE.soil.pellet, PALETTE.soil.mid];
+    for (let i = 0; i < 30; i++) {
+      this.particles.push({
+        x: 24 + ((i * 21) % (WORLD_W - 48)) + (Math.random() - 0.5) * 14,
+        y: 165 + Math.random() * 48,
+        vx: (Math.random() - 0.5) * 20,
+        vy: 115 + Math.random() * 65,
+        color: colors[i % colors.length],
+        size: i % 3 === 0 ? 2 : 1,
+        life: 0.72,
+        age: 0,
+        targetY: TANK_BOTTOM_Y - 26,
+        kind: 'soil',
+      });
+    }
   }
 
   public setHardscape(hardscape: HardscapeType): void {
     this.recipe.hardscape = hardscape;
+    this.step4HardscapeSelected = true;
+    this.hardscapeDropTimer = 0.55;
     this.needsRebake = true;
   }
 
   public setHardscapeVariant(variant: 0 | 1 | 2): void {
     this.recipe.hardscapeVariant = variant;
+    this.step4HardscapeSelected = true;
+    this.hardscapeDropTimer = 0.45;
     this.needsRebake = true;
   }
 
@@ -446,10 +503,31 @@ export class GenesisController {
     }
   }
 
-  public toggleStarterFlora(f: StarterFloraId): void {
+  public toggleStarterFlora(
+    f: StarterFloraId,
+    enforceCap = false
+  ): 'added' | 'removed' | 'full' {
     const idx = this.recipe.starterFlora.indexOf(f);
-    if (idx === -1) this.recipe.starterFlora.push(f);
-    else if (this.recipe.starterFlora.length > 1) this.recipe.starterFlora.splice(idx, 1);
+    if (idx !== -1) {
+      this.recipe.starterFlora.splice(idx, 1);
+      return 'removed';
+    }
+    if (enforceCap && this.recipe.starterFlora.length >= this.maxCuratedFlora) {
+      return 'full';
+    }
+    this.recipe.starterFlora.push(f);
+    return 'added';
+  }
+
+  public addStarterFloraIfRoom(f: StarterFloraId, enforceCap = true): 'added' | 'exists' | 'full' {
+    if (this.recipe.starterFlora.indexOf(f) !== -1) return 'exists';
+    if (enforceCap && this.recipe.starterFlora.length >= this.maxCuratedFlora) return 'full';
+    this.recipe.starterFlora.push(f);
+    return 'added';
+  }
+
+  public applyClassicFloraPreset(): void {
+    this.recipe.starterFlora = ['rotala', 'anubias', 'bromeliad', 'orchid'];
   }
 
   public toggleStarterFauna(f: StarterFaunaId): void {
@@ -551,8 +629,8 @@ export class GenesisController {
 
   public flattenSubstrate(): void {
     this.recipe.sculptOffsets.fill(0);
+    this.step3SubstrateSelected = true;
     this.substrateFill = 1;
-    this.particles = this.particles.filter((pt) => pt.kind !== 'soil');
     this.needsRebake = true;
   }
 
@@ -582,8 +660,11 @@ export class GenesisController {
   }
 
   public goNextStep(): void {
-    if (this.stepIndex === 3 && this.substrateFill < 0.98) {
+    if (this.stepIndex === 3) {
+      this.step3SubstrateSelected = true;
       this.substrateFill = 1;
+    } else if (this.stepIndex === 4) {
+      this.step4HardscapeSelected = true;
     } else if (this.stepIndex === 5 && this.waterFillLevel < 0.98) {
       this.waterFillLevel = 1;
       this.isFillingWater = false;
@@ -616,6 +697,9 @@ export class GenesisController {
   public completeGenesis(): WorldRecipe {
     this.phase = 'play';
     this.isFillingWater = false;
+    if (this.recipe.starterFlora.length === 0) {
+      this.recipe.starterFlora = ['rotala', 'anubias', 'bromeliad', 'orchid'];
+    }
     if (this.cycledFaunaUnlocked.length > 0) {
       this.recipe.starterFauna = this.cycledFaunaUnlocked.slice();
     } else if (this.recipe.starterFauna.length === 0) {
@@ -625,6 +709,12 @@ export class GenesisController {
   }
 
   public step(dtSec: number): void {
+    if (this.substrateRevealTimer > 0) {
+      this.substrateRevealTimer = Math.max(0, this.substrateRevealTimer - dtSec);
+    }
+    if (this.hardscapeDropTimer > 0) {
+      this.hardscapeDropTimer = Math.max(0, this.hardscapeDropTimer - dtSec);
+    }
     if (this.phase === 'genesis') {
       if (this.stepIndex === 5 && this.isFillingWater && this.waterFillLevel < 1) {
         this.waterFillLevel = Math.min(1, this.waterFillLevel + dtSec * 0.38);

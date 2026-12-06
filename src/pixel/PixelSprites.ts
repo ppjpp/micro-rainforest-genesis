@@ -46,7 +46,7 @@ function makePair(rows: string[], legend: Record<string, string>): SpritePair {
   };
 }
 
-// ---------- Cobalt Dart Frog (18x15, Hi-Bit anatomical silhouette + wet dorsal highlight) ----------
+// ---------- Cobalt Dart Frog (18x12, Hi-Bit anatomical silhouette + wet dorsal highlight) ----------
 const BLUE_FROG_LEGEND: Record<string, string> = {
   o: '#0b1933',
   d: '#17408a',
@@ -61,10 +61,10 @@ const BLUE_IDLE = [
   '...........ooo....',
   '..........obwmo...',
   '.........omsebo...',
-  '......ooooommboo..',
-  '.....obhsmmmmdmo..',
-  '....obmmmmmssmdo..',
-  '...ommsmmddmddo...',
+  '......ooooombboo..',
+  '.....obhhsmmmddo..',
+  '....obhmmmmssmdo..',
+  '...ombmsmmddmddo..',
   '...omdmd...mdo....',
   '..oodmmd...mbo....',
   '.odmmmmo...mdo....',
@@ -76,10 +76,10 @@ const BLUE_BLINK = [
   '...........ooo....',
   '..........obbmo...',
   '.........omddbo...',
-  '......ooooommboo..',
-  '.....obhsmmmmdmo..',
-  '....obmmmmmssmdo..',
-  '...ommsmmddmddo...',
+  '......ooooombboo..',
+  '.....obhhsmmmddo..',
+  '....obhmmmmssmdo..',
+  '...ombmsmmddmddo..',
   '...omdmd...mdo....',
   '..oodmmd...mbo....',
   '.odmmmmo...mdo....',
@@ -92,8 +92,8 @@ const BLUE_CROUCH = [
   '...........ooo....',
   '..........obwmo...',
   '......oooomsebo...',
-  '....oobhsmmmmboo..',
-  '...obsmmmssmdmmo..',
+  '....oobhhsmmmboo..',
+  '...obhsmmssmdmmo..',
   '..ooddmddmddmdo...',
   '..odmmmdmmmmdo....',
   '...oooombmooo.....',
@@ -104,8 +104,8 @@ const BLUE_LEAP = [
   '............ooo...',
   '...........obwmo..',
   '..........omsebo..',
-  '.......oooommboo..',
-  '......obhsmmmmmo..',
+  '.......oooombboo..',
+  '......obhhsmmmmo..',
   '....oommmssmddo...',
   '...odmdmddooo.....',
   '..ommdo..mbo......',
@@ -119,9 +119,9 @@ const BLUE_TONGUE = [
   '..........obwmo...',
   '.........omsebo...',
   '......ooooommbso..',
-  '.....obhsmmmmmd...',
-  '....obmmmmmssmooo.',
-  '...ommsmmddmddo...',
+  '.....obhhsmmmmmd..',
+  '....obhmmmmssmooo.',
+  '...ombmsmmddmddo..',
   '...omdmd...mdo....',
   '..oodmmd...mbo....',
   '.odmmmmo...mdo....',
@@ -132,14 +132,14 @@ const BLUE_TONGUE = [
 const BLUE_SLEEP = [
   '..................',
   '......ooooooo.....',
-  '....oobhsmmddoo...',
-  '...obsmmmssmdddo..',
+  '....oobhhsmddoo...',
+  '...obhsmmssmdddo..',
   '..odmmdddmddmddo..',
   '..ooddddmddmddoo..',
   '...oooooooooooo...',
 ];
 
-// ---------- Golden Dart Frog (17x13) ----------
+// ---------- Golden Dart Frog (17x11) ----------
 const YELLOW_FROG_LEGEND: Record<string, string> = {
   o: '#301c07',
   d: '#a65c12',
@@ -154,10 +154,10 @@ const YELLOW_IDLE = [
   '..........ooo....',
   '.........obwmo...',
   '........omsebo...',
-  '.....ooooommbo...',
-  '....obhsmmmmdo...',
-  '...obmmmmssmmo...',
-  '..omsmdmdmddo....',
+  '.....ooooombbo...',
+  '....obhhsmmmdo...',
+  '...obhmmmssmmo...',
+  '..ombmdmdmddo....',
   '..omdd...mdo.....',
   '.ooddd...mbo.....',
   '..oommo..ooo.....',
@@ -168,10 +168,10 @@ const YELLOW_BLINK = [
   '..........ooo....',
   '.........obbmo...',
   '........omddbo...',
-  '.....ooooommbo...',
-  '....obhsmmmmdo...',
-  '...obmmmmssmmo...',
-  '..omsmdmdmddo....',
+  '.....ooooombbo...',
+  '....obhhsmmmdo...',
+  '...obhmmmssmmo...',
+  '..ombmdmdmddo....',
   '..omdd...mdo.....',
   '.ooddd...mbo.....',
   '..oommo..ooo.....',
@@ -183,8 +183,8 @@ const YELLOW_CROUCH = [
   '..........ooo....',
   '.........obwmo...',
   '.....oooomsebo...',
-  '...oobhsmmmmbo...',
-  '..obsmmssmddo....',
+  '...oobhhsmmmbo...',
+  '..obhsmssmddo....',
   '.oodmdmddmdo.....',
   '..oooombooo......',
   '.................',
@@ -194,8 +194,8 @@ const YELLOW_LEAP = [
   '...........ooo...',
   '..........obwmo..',
   '.........omsebo..',
-  '......oooommbo...',
-  '.....obhsmmmmo...',
+  '......oooombbo...',
+  '.....obhhsmmmo...',
   '...oommssmddo....',
   '..odmdmddoo......',
   '.ommdo..mbo......',
@@ -205,8 +205,8 @@ const YELLOW_LEAP = [
 const YELLOW_SLEEP = [
   '.................',
   '.....ooooooo.....',
-  '...oobhsmmddoo...',
-  '..obsmmssmdddo...',
+  '...oobhhsmddoo...',
+  '..obhsmssmdddo...',
   '.odmmddmdmmddo...',
   '.ooddddmdddoo....',
   '..ooooooooooo....',
@@ -249,7 +249,7 @@ const TREEFROG_AWAKE = [
   '....oo....oo......',
 ];
 
-// ---------- Multi-Head Venus Flytrap (22x20, 4 distinct real jaw-closing frames!) ----------
+// ---------- Multi-Head Venus Flytrap (22x17, 4 distinct real jaw-closing frames, 4-step leaf shading) ----------
 const FLYTRAP_LEGEND: Record<string, string> = {
   o: '#0d2113',
   g: '#2a6b35',
@@ -263,20 +263,20 @@ const FLYTRAP_LEGEND: Record<string, string> = {
 
 const FLYTRAP_OPEN = [
   '..cc..........cc......',
-  '.olrro......orrho.....',
-  '.orrpro....orprro.....',
-  '..orrplo..olprro..cc..',
-  '...ogllo..ollgo..orpo.',
-  '....oooggggoo...orpro.',
-  '..cc...ogo......ollgo.',
-  '.orpro.ogo..cc...ogo..',
-  '.olrprolgloorpro.ogo..',
-  '..oollgggggllloo.ogo..',
-  '....ogggggggo...olgo..',
-  '.....oggglgo....ogo...',
-  '......ogggo....oggo...',
-  '.......oggo...oggo....',
-  '.......ogggggggo......',
+  '.olrro......orrcho....',
+  '.orrpro....orprrpo....',
+  '..orrplo..olprrpo.cc..',
+  '...ohlgo..oglhgo.orpo.',
+  '....ooogggghooo.orpro.',
+  '..cc...ogho.....ohlgo.',
+  '.orpro.ogho.cc...ogo..',
+  '.olrprolghoorpro.ogo..',
+  '..oohlggggghlloo.ogo..',
+  '....oggggglhgo..olgo..',
+  '.....oggglgho...ogo...',
+  '......ogggho...oggo...',
+  '.......oggo...ogho....',
+  '.......oggglgggo......',
   '........oggglgo.......',
   '.......ooogggooo......',
 ];
@@ -286,17 +286,17 @@ const FLYTRAP_SNAP = [
   '....cc......cc........',
   '...orpo....opro.......',
   '...olrpo..oprlo..cc...',
-  '....oglloollgo..orpo..',
-  '.....ooggggoo...olpo..',
-  '.......ogo.......ogo..',
-  '....cc.ogo..cc...ogo..',
+  '....ohlloollhgo.orpo..',
+  '.....ooghggooo..olpo..',
+  '.......ogho......ogo..',
+  '....cc.ogho.cc...ogo..',
   '...orplogolopro..ogo..',
-  '...ollggggglllo..ogo..',
+  '...ohlgghgglllo..ogo..',
   '....oogggggoo...olgo..',
-  '.....oggglgo....ogo...',
-  '......ogggo....oggo...',
-  '.......oggo...oggo....',
-  '.......ogggggggo......',
+  '.....oggglgho...ogo...',
+  '......ogggho...oggo...',
+  '.......oggo...ogho....',
+  '.......oggglgggo......',
   '........oggglgo.......',
   '.......ooogggooo......',
 ];
@@ -304,19 +304,19 @@ const FLYTRAP_SNAP = [
 const FLYTRAP_CLOSED = [
   '......................',
   '.....cccccccc.........',
-  '....ollpbbpllo........',
+  '....ohhpbbphlo........',
   '....oglprrplgo..cccc..',
-  '.....oggggggo..olrplo.',
-  '......ooggoo...ogggo..',
-  '.......ogo......ogo...',
+  '.....oggghggo..olrplo.',
+  '......ooggoo...oghgo..',
+  '.......ogho.....ogo...',
   '.....cccccccc...ogo...',
-  '....ollggggllo..ogo...',
-  '....oggggggggo..ogo...',
+  '....ohlgghgllo..ogo...',
+  '....oggghggggo..ogo...',
   '.....ooggggoo..olgo...',
-  '.....oggglgo....ogo...',
-  '......ogggo....oggo...',
-  '.......oggo...oggo....',
-  '.......ogggggggo......',
+  '.....oggglgho...ogo...',
+  '......ogggho...oggo...',
+  '.......oggo...ogho....',
+  '.......oggglgggo......',
   '........oggglgo.......',
   '.......ooogggooo......',
 ];
@@ -324,24 +324,24 @@ const FLYTRAP_CLOSED = [
 const FLYTRAP_DIGEST = [
   '......................',
   '.....cccccccc.........',
-  '....ollprrpllo........',
+  '....ohhprrphlo........',
   '....oglprrplgo..cccc..',
-  '.....oggggggo..ollglo.',
-  '......ooggoo...ogggo..',
-  '.......ogo......ogo...',
+  '.....oggghggo..ohlhlo.',
+  '......ooggoo...oghgo..',
+  '.......ogho.....ogo...',
   '.....cccccccc...ogo...',
-  '....ollggggllo..ogo...',
-  '....oggggggggo..ogo...',
+  '....ohlgghgllo..ogo...',
+  '....oggghggggo..ogo...',
   '.....ooggggoo..olgo...',
-  '.....oggglgo....ogo...',
-  '......ogggo....oggo...',
-  '.......oggo...oggo....',
-  '.......ogggggggo......',
+  '.....oggglgho...ogo...',
+  '......ogggho...oggo...',
+  '.......oggo...ogho....',
+  '.......oggglgggo......',
   '........oggglgo.......',
   '.......ooogggooo......',
 ];
 
-// ---------- Zebra-Banded Bromeliad 3-Layer Pocket (28x18) ----------
+// ---------- Zebra-Banded Bromeliad 3-Layer Pocket (28x18, 4-step leaf shading & crimson heart) ----------
 const BROM_LEGEND: Record<string, string> = {
   o: '#0c1f14',
   d: '#1c4d2b',
@@ -355,16 +355,16 @@ const BROM_LEGEND: Record<string, string> = {
 };
 
 const BROM_BACK = [
-  '............oo..oo..........',
-  '.....oo....opkoohmo....oo...',
-  '..oohbmo...orkpobmmo..ohbmo.',
-  '..odmbmbo..orrpoorbbmmbmbdo.',
-  '...odmmbboookppkpmmbmmbddo..',
-  '....ooddmmmrrrrrrmmmmddo....',
-  '......oodmmrrrrrrmmdoo......',
-  '.......odmmddrrddmmdo.......',
-  '........odddddddddo.........',
-  '.........ooooooooo..........',
+  '...........ooo..ooo.........',
+  '....ooo...opkkoohbmo...ooo..',
+  '..oohbmo..orkkpobmmmo.ohbmo.',
+  '..odmbmbo.oorrpporbbmmbmbdo.',
+  '...odmbbboookppkppmmbmmbddo.',
+  '....ooddmbmrrrrrrrrbmmmddo..',
+  '......oodmmpprrrrppmmddoo...',
+  '.......odmmddrrrrddmmddo....',
+  '........odddddddddddddo.....',
+  '.........ooooooooooooo......',
 ];
 
 const BROM_WATER = [
@@ -374,14 +374,14 @@ const BROM_WATER = [
 
 const BROM_FRONT = [
   '.....oo..............oo.....',
-  '..oobbmmmo........ommmbboo..',
-  '.ohbmmmmmmddoooooddmmmmmbho.',
-  '..ooddddmmddddddddmmddddoo..',
+  '..oohbmmmo........ommmbhoo..',
+  '.ohhbmmmmdddoooooddmmmmbhho.',
+  '..oodddmmbddddddddbmmddddo..',
   '.....ooooddddddddddoooo.....',
   '........ooooddddoooo........',
 ];
 
-// ---------- Spring Dendrobium Orchid Blooming Cluster (24x24, NEW!) ----------
+// ---------- Spring Dendrobium Orchid Blooming Cluster (24x19, layered petals & gold lip) ----------
 const ORCHID_LEGEND: Record<string, string> = {
   o: '#1b2c1d',
   s: '#325930',
@@ -398,21 +398,21 @@ const ORCHID_CLUSTER = [
   '......ppppp.............',
   '....ppwwwwrpp...ppppp...',
   '...pwwrrrrrmpp.pwwwwrp..',
-  '...pwwrmgmmrpp.pwrmgrp..',
-  '....ppmmmmmpp...ppmmpp..',
+  '...pwwrmggmrpp.pwrmgrp..',
+  '....ppmmrmmpp...ppmmpp..',
   '......ppspp.......sp....',
   '....pppppp...ppppp.sp...',
   '..ppwwwwrpp.pwwwwrps....',
-  '.pwwrrrrrmppwrmgmrp.s...',
-  '.pwwrmgmmrp.ppmmmpp.s...',
-  '..ppmmmmmpp....sp..ss...',
+  '.pwwrrrrrmppwrmggmrp.s..',
+  '.pwwrmggmrp.ppmmrmpp.s..',
+  '..ppmmrmmpp....sp..ss...',
   '....pppspp.....ss.ss....',
   '......ss.......sllls....',
   '......ss..oo..oshhhso...',
-  '.....olllooso.osllso....',
-  '....ohhhhlsso.osso......',
-  '....osllllssoosso.......',
-  '.....ooosssssso.........',
+  '.....olhhloso.oshlso....',
+  '....ohhhhlssso.osso.....',
+  '....osllllsssoosso......',
+  '.....ooossssssso........',
   '........oosso...........',
 ];
 
@@ -505,12 +505,12 @@ const MUSH_CYAN_LEGEND: Record<string, string> = {
 const MUSH_CYAN = [
   '.....oooooo......',
   '...oodmmmbbbo....',
-  '..odmmmbbbbbbdo..',
+  '..odmmbbbbbbmdo..',
   '..odddddddddddo..',
   '....ooosso..oooo.',
   '....ooosso.odmbbo',
   '..oooodssoodbbbbo',
-  '.odmboossssddddo.',
+  '.odmbmossssddddo.',
   '.obbbbosso..oso..',
   '.oddddosso..oso..',
   '...ososs....oso..',
@@ -554,8 +554,8 @@ const ISO_WALK_A = [
   '..ooooooo...',
   '.ommmdmdmo..',
   'ommmdmdmdyoo',
-  'ommdmdmmyeyo',
-  '.ooooohhhyho',
+  'omdmdmdmyeyo',
+  '.ooooohhyhho',
   '..l.l..l..l.',
 ];
 
@@ -563,8 +563,8 @@ const ISO_WALK_B = [
   '..ooooooo...',
   '.ommmdmdmo..',
   'ommmdmdmdyoo',
-  'ommdmdmmyeyo',
-  '.ooooohhhyho',
+  'omdmdmdmyeyo',
+  '.ooooohhyhho',
   '...l.l..l...',
 ];
 
@@ -597,9 +597,9 @@ const SNAIL_LEGEND: Record<string, string> = {
 
 const SNAIL_GLIDE = [
   '..ooooo....',
-  '.obhmbdo...',
-  'obmmdmdo...',
-  'obmmmdmo..f',
+  '.ohhbmdo...',
+  'obhmmmdo...',
+  'obmmdmdo..f',
   'oddddmdo.f.',
   '.oooooofff.',
   '.offffffffo',
@@ -608,8 +608,8 @@ const SNAIL_GLIDE = [
 
 const SNAIL_FRONT = [
   '..ooooo....',
-  '.obhmbdo...',
-  'obmmmdmo...',
+  '.ohhbmdo...',
+  'obhmmmdo...',
   'omddmdmo...',
   '..oooo.....',
   '.f....f....',
@@ -619,9 +619,9 @@ const SNAIL_FRONT = [
 
 const SNAIL_TUCK = [
   '..ooooo....',
-  '.obhmbdo...',
+  '.ohhbmdo...',
+  'obhmmmdo...',
   'obmmdmdo...',
-  'obmmmdmo...',
   'oddddmdo...',
   '.ooooooo...',
   '...........',
@@ -641,7 +641,7 @@ const SHRIMP_LEGEND: Record<string, string> = {
 const SHRIMP_A = [
   '........aaa.',
   '..oooooombba',
-  '.ommmmdmmeeo',
+  '.obmmmdmmeeo',
   'odmoooo..oo.',
   '.o..l..l....',
 ];
@@ -649,7 +649,7 @@ const SHRIMP_A = [
 const SHRIMP_B = [
   '........aaa.',
   '..oooooombba',
-  '.ommmmdmmeeo',
+  '.obmmmdmmeeo',
   'odmoooo..oo.',
   '..l..l..l...',
 ];
@@ -657,7 +657,7 @@ const SHRIMP_B = [
 const SHRIMP_FLEE = [
   '.......aaa..',
   '...oooombba.',
-  '..ommmdmmeo.',
+  '..obmmdmmeo.',
   '.odmooo.oo..',
   '.o.l.l......',
 ];
@@ -673,14 +673,14 @@ const TETRA_LEGEND: Record<string, string> = {
 
 const TETRA_A = [
   '.....w......',
-  'rooccccewo..',
+  'roowcccewo..',
   'ooorrrcccoo.',
   'r...w..f....',
 ];
 
 const TETRA_B = [
   '.....w......',
-  '.ooccccewo..',
+  '.oowcccewo..',
   'roorrrcccoo.',
   '.o..w..f....',
 ];
@@ -703,7 +703,7 @@ const BRUSH_BODY = [
   '.oooooooooo.',
 ];
 
-// ---------- Monstera Fenestrated Leaves (24x20) ----------
+// ---------- Monstera Fenestrated Leaves (24x20, 4-step leaf shading & fenestration ribs) ----------
 const MONSTERA_LEGEND: Record<string, string> = {
   o: PALETTE.foliage.shadow,
   d: PALETTE.foliage.dark,
@@ -717,7 +717,7 @@ const MONSTERA_CLUSTER = [
   '......ooooooo...........',
   '....oolrrrrrrloo........',
   '...olllbb.bblllro.......',
-  '..olbmmmmmmmmmblro......',
+  '..olbmmmbmbmmmblro......',
   '.obmm.mmbllllllmdo......',
   '.obmm.mmbbbbmmmddo......',
   'odmbbbb....bmmmddo......',
@@ -736,10 +736,12 @@ const MONSTERA_CLUSTER = [
   '....................o...',
 ];
 
-// ---------- Hanging Nepenthes Pitcher Trap (12x20) ----------
+// ---------- Hanging Nepenthes Pitcher Trap (12x20, 4-step volume shading) ----------
 const PITCHER_LEGEND: Record<string, string> = {
   o: PALETTE.pitcher.shadow,
+  d: PALETTE.foliage.dark,
   b: PALETTE.pitcher.body,
+  m: PALETTE.foliage.lit,
   g: PALETTE.foliage.bright,
   s: PALETTE.pitcher.spot,
   l: PALETTE.pitcher.lip,
@@ -755,15 +757,15 @@ const PITCHER_FRAME = [
   '...og.oooo..',
   '..ooolhhhhlo',
   '..ollllllllo',
-  '..obllbbllso',
-  '.obbbsbbbbsb',
-  '.obbssbbbssb',
-  '.obbbsbsbbbo',
-  '.obssbbbbsbo',
-  '.oobbsbbbsoo',
-  '..obbbssbbo.',
-  '..oobbssboo.',
-  '...oobbboo..',
+  '..omllbbllso',
+  '.ombbbsbbbdo',
+  '.ombssbbbsdo',
+  '.ommbsbsbbdo',
+  '.obssbbbbsdo',
+  '.oobbsbbddoo',
+  '..obbbssddo.',
+  '..oobbssdoo.',
+  '...oobbddo..',
   '....ooooo...',
   '............',
   '............',
@@ -815,7 +817,7 @@ const LOTUS_PAD_FRAME = [
   '................',
 ];
 
-// ---------- Iridescent Blue Morpho Butterfly (14x11) ----------
+// ---------- Iridescent Blue Morpho Butterfly (14x11, 4-step shimmer) ----------
 const MORPHO_LEGEND: Record<string, string> = {
   o: PALETTE.morpho.edge,
   d: PALETTE.morpho.deep,
@@ -828,10 +830,10 @@ const MORPHO_OPEN = [
   '.ooo......ooo.',
   'owbbo....obbwo',
   'obggbo..obggbo',
-  'obbbbdoodbbbbo',
+  'obgbbdoodbbgbo',
   'owdbbbddbbbdwo',
   '.oodbddddbdoo.',
-  '.obbbddddbbbo.',
+  '.obgbddddbgbo.',
   'owdbbbddbbbdwo',
   '.oodddoodddoo.',
   '..ooo....ooo..',
@@ -842,10 +844,10 @@ const MORPHO_MID = [
   '....oo..oo....',
   '...owb..bwo...',
   '...obg..gbo...',
-  '...obbddbbbo..',
+  '...obgddbgo...',
   '...odbddbbdo..',
   '....oodddoo...',
-  '....obddbo....',
+  '....obgdbo....',
   '...owbddbdwo..',
   '....oooooo....',
   '..............',

@@ -10,11 +10,49 @@ import {
   type StemPlant,
 } from './EcosystemEngine';
 import { getPixelAtlas, type PixelSpriteAtlas, type SpriteFrame } from './PixelSprites';
+import {
+  AMANO_SHRIMP,
+  FIRE_NEWT_LAND,
+  FIRE_NEWT_SWIM,
+  GLASS_FROG,
+  LEAF_LITTER,
+  OTOCINCLUS,
+  PLANARIA_WORM,
+  STIPHODON_GOBY,
+  TADPOLE_PAIR,
+  VAMPIRE_CRAB,
+  applyVariantLegend,
+  renderPixelGridToCanvas,
+} from './ExtraSprites';
 import { FAR_PARALLAX_PAD, MIDBACK_PARALLAX_PAD, type BakedWorld } from './WorldBaker';
 import type { GenesisParticle } from '../genesis/GenesisController';
+import {
+  drawEcoLensOverlay,
+  type EcoLensMode,
+  type EcoLensSnapshot,
+} from '../engine/EcoLensOverlay';
+import { drawWalnutShowcaseStage, drawLaminatedTankVessel } from './TankVesselRenderer';
+import type { GlassFrogState } from '../engine/RareVisitorsEngine';
+import type { RainforestWeather } from '../data/DailyChronicle';
+
+export interface Phase4VisualOverlay {
+  glassFrog: GlassFrogState;
+  tadpoleCount: number;
+  unlockedMutations: string[];
+  planariaLevel: number;
+  weather: RainforestWeather;
+  feedLeafLitter?: boolean;
+}
 
 export type CameraPreset = 'standard' | 'overview' | 'macro';
 export type ViewportMode = 'showcase' | 'genesis' | 'play';
+export type PostcardFormat = 'panorama' | 'current' | 'fieldcard' | 'wallpaper';
+
+export interface PostcardMeta {
+  title?: string;
+  subtitleLines?: string[];
+  badgeText?: string;
+}
 
 export interface GenesisVisualOverlay {
   waterFillLevel: number;
@@ -25,6 +63,8 @@ export interface GenesisVisualOverlay {
   showLid: boolean;
   lidOpenPct: number;
   timelapseLabel?: string;
+  hardscapeDropOffsetY?: number;
+  substrateRevealAlpha?: number;
 }
 
 export interface TankViewportRect {
@@ -51,6 +91,12 @@ export class HD2DRenderer {
   private dpr = 1;
   private viewportMode: ViewportMode = 'play';
   private genesisOverlay: GenesisVisualOverlay | null = null;
+  private phase4Overlay: Phase4VisualOverlay | null = null;
+  private extraSprites: Record<string, HTMLCanvasElement | null> = {};
+  private ecoLensMode: EcoLensMode = 'off';
+  private ecoLensSnapshot: EcoLensSnapshot | null = null;
+  private inspectFocus: { x: number; y: number; until: number } | null = null;
+  private isExportingPostcard = false;
   private tankRect: TankViewportRect = { x: 10, y: 58, w: 355, h: 525 };
 
   public camPreset: CameraPreset = 'standard';
@@ -109,10 +155,10 @@ export class HD2DRenderer {
   private recomputeTankRect(): void {
     if (this.viewportMode === 'showcase') {
       this.tankRect = {
-        x: 4,
-        y: 16,
-        w: this.cssW - 8,
-        h: Math.max(280, this.cssH - 32),
+        x: 6,
+        y: 30,
+        w: this.cssW - 12,
+        h: Math.max(260, this.cssH - 122),
       };
     } else if (this.viewportMode === 'genesis') {
       const topY = 48;
@@ -128,7 +174,7 @@ export class HD2DRenderer {
         x: 10,
         y: 58,
         w: this.cssW - 20,
-        h: Math.max(260, this.cssH - 138),
+        h: Math.max(250, this.cssH - 150),
       };
     }
   }
@@ -380,17 +426,24 @@ export class HD2DRenderer {
         const my = Math.round((a.y + b.y) * 0.5);
         ctx.fillStyle = PALETTE.moss.shadow;
         ctx.fillRect(Math.round(a.x), Math.round(a.y), 1, Math.ceil(v.segLen));
-        // Pointed asymmetrical leaf blades rather than uniform blocks
-        const flip = (i + v.id) % 2 === 0;
-        ctx.fillStyle = flip ? PALETTE.moss.bright : PALETTE.moss.mid;
-        ctx.fillRect(mx - 3, my, 2, 1);
-        ctx.fillRect(mx - 2, my + 1, 2, 1);
-        ctx.fillStyle = flip ? PALETTE.moss.mid : PALETTE.moss.bright;
-        ctx.fillRect(mx + 1, my + 1, 2, 1);
-        ctx.fillRect(mx + 2, my + 2, 2, 1);
-        ctx.fillStyle = PALETTE.moss.tip;
-        ctx.fillRect(mx - 3, my, 1, 1);
-        ctx.fillRect(mx + 3, my + 1, 1, 1);
+
+        // Natural irregular trailing leaf clusters (avoid monotonous uniform ladder rungs)
+        const pattern = (i * 3 + v.id) % 5;
+        if (pattern === 0 || pattern === 2) {
+          const dir = pattern === 0 ? -1 : 1;
+          ctx.fillStyle = PALETTE.moss.mid;
+          ctx.fillRect(mx + dir, my, 2, 2);
+          ctx.fillStyle = PALETTE.moss.bright;
+          ctx.fillRect(mx + dir * 2, my + 1, 2, 1);
+          ctx.fillStyle = PALETTE.moss.tip;
+          ctx.fillRect(mx + dir * 3, my + 1, 1, 1);
+        } else if (pattern === 1 || pattern === 4) {
+          const dir = pattern === 1 ? 1 : -1;
+          ctx.fillStyle = PALETTE.moss.bright;
+          ctx.fillRect(mx + dir, my + 1, 1, 2);
+          ctx.fillStyle = PALETTE.moss.dark;
+          ctx.fillRect(mx - dir, my, 1, 1);
+        }
         if (i === pts.length - 2) {
           ctx.fillStyle = PALETTE.moss.dark;
           ctx.fillRect(Math.round(b.x), Math.round(b.y), 1, 2);
@@ -466,6 +519,10 @@ export class HD2DRenderer {
 
     const frame = f.facing === 1 ? pair.right : pair.left;
     this.drawSprite(ctx, frame, f.x, f.y + 1);
+    const haloKey = isBlue ? 'cobalt_dart' : 'golden_dart';
+    if (this.eco.hasSpeciesHalo(haloKey) || this.eco.hasSpeciesHalo(`${f.species}_frog`)) {
+      this.drawBreathingHalo(ctx, f.x, f.y - 6, this.eco.elapsed, '116, 250, 224');
+    }
 
     if (f.state === 'tongue' && f.tongueTarget) {
       const ext = Math.sin(f.tongueProgress * Math.PI);
@@ -800,6 +857,16 @@ export class HD2DRenderer {
     ctx.restore();
   }
 
+  /**
+   * Computes current world-space water surface Y accounting for Step 5 progressive fill.
+   */
+  private getActiveWaterY(): number {
+    const fillLevel = this.genesisOverlay ? this.genesisOverlay.waterFillLevel : 1;
+    if (fillLevel >= 0.999) return this.world.waterY;
+    const baseEmptyY = TANK_BOTTOM_Y - 36;
+    return Math.round(baseEmptyY + (this.world.waterY - baseEmptyY) * fillLevel);
+  }
+
   private renderPixelWorld(): void {
     const ctx = this.pixelCtx;
     const t = this.eco.elapsed;
@@ -810,10 +877,7 @@ export class HD2DRenderer {
     const isFlowing = this.genesisOverlay
       ? this.genesisOverlay.activeFlowing || fillLevel >= 0.99
       : this.eco.flowIntensity > 0.45;
-    const activeWaterY =
-      fillLevel >= 0.999
-        ? this.world.waterY
-        : Math.round((TANK_BOTTOM_Y - 36) + (this.world.waterY - (TANK_BOTTOM_Y - 36)) * fillLevel);
+    const activeWaterY = this.getActiveWaterY();
 
     // Multi-plane 2.5D parallax offsets (strictly padded so edges never show)
     const panRatio = (this.camX - WORLD_W * 0.5) / (WORLD_W * 0.5);
@@ -841,8 +905,18 @@ export class HD2DRenderer {
     this.drawInterLayerMist(ctx, activeWaterY, 'mid', t);
 
     // 6. Plane 2 Hero Hardscape + Moss + Translucent Multi-Strand Waterfall (1.00x anchor plane)
-    ctx.drawImage(this.world.midHardscapeCanvas, 0, 0);
-    ctx.drawImage(this.world.mossCanvasMid, 0, 0);
+    const dropY = this.genesisOverlay?.hardscapeDropOffsetY ?? 0;
+    const subAlpha = this.genesisOverlay?.substrateRevealAlpha ?? 1;
+    if (subAlpha < 0.99) {
+      ctx.save();
+      ctx.globalAlpha = subAlpha;
+      ctx.drawImage(this.world.midHardscapeCanvas, 0, dropY);
+      ctx.drawImage(this.world.mossCanvasMid, 0, dropY);
+      ctx.restore();
+    } else {
+      ctx.drawImage(this.world.midHardscapeCanvas, 0, dropY);
+      ctx.drawImage(this.world.mossCanvasMid, 0, dropY);
+    }
     this.drawWaterfall(ctx, activeWaterY, isFlowing, Boolean(this.genesisOverlay?.waterfallPreview));
 
     if (this.eco.woodBiofilm > 0.06 && this.world.recipe.hardscape === 'azalea_wood') {
@@ -937,16 +1011,19 @@ export class HD2DRenderer {
         this.drawSprite(ctx, this.atlas.bromeliad.water, brom.x, brom.y - 2);
         ctx.restore();
       }
-      if (this.eco.hasTadpole && this.eco.bromeliadWater > 0.35) {
-        const tx = Math.round(brom.x + Math.sin(t * 2.8) * 3.5);
-        const ty = Math.round(brom.y - 5 + Math.cos(t * 3.5) * 0.8);
-        ctx.fillStyle = '#2b241c';
-        ctx.fillRect(tx - 1, ty, 3, 2);
-        ctx.fillStyle = '#6c5a46';
-        ctx.fillRect(tx + (Math.sin(t * 14) > 0 ? 2 : -2), ty + 1, 2, 1);
+      if (this.eco.hasTadpole || (this.phase4Overlay && this.phase4Overlay.tadpoleCount > 0)) {
+        const tpSprite = this.getExtraSprite('tadpole', TADPOLE_PAIR);
+        const tx = Math.round(brom.x - 5 + Math.sin(t * 2.8) * 3.5);
+        const ty = Math.round(brom.y - 7 + Math.cos(t * 3.5) * 0.8);
+        if (tpSprite) {
+          ctx.drawImage(tpSprite, tx, ty);
+        } else {
+          ctx.fillStyle = '#2b241c';
+          ctx.fillRect(tx, ty, 3, 2);
+        }
       }
       for (const f of this.eco.frogs) {
-        if (f.state === 'bathing') this.drawFrog(ctx, f);
+        if (f.state === 'bathing' && f.y < activeWaterY - 12) this.drawFrog(ctx, f);
       }
       this.drawSprite(ctx, this.atlas.bromeliad.front, brom.x, brom.y + 4);
     }
@@ -993,6 +1070,10 @@ export class HD2DRenderer {
       if (sh.depth !== 'front') continue;
       const pair = sh.mode === 'flee' ? this.atlas.shrimp.flee : Math.sin(t * 9 + sh.phase) > 0 ? this.atlas.shrimp.walkA : this.atlas.shrimp.walkB;
       this.drawSprite(ctx, sh.facing === 1 ? pair.right : pair.left, sh.x, sh.y + 2);
+      if (this.phase4Overlay && this.phase4Overlay.unlockedMutations.indexOf('shrimp_goldback') !== -1) {
+        ctx.fillStyle = Math.sin(t * 6 + sh.phase) > 0.2 ? '#ffe57f' : '#e6b83a';
+        ctx.fillRect(Math.round(sh.x - 2), Math.round(sh.y - 2), 3, 1);
+      }
     }
     for (const te of this.eco.tetras) {
       if (te.depth !== 'front') continue;
@@ -1034,14 +1115,15 @@ export class HD2DRenderer {
       const baseR = isMineral ? 22 : 10;
       const baseG = isMineral ? 92 : 46;
       const baseB = isMineral ? 124 : 44;
-      const topR = Math.round(baseR + 12 + this.eco.waterTannin * 86 + this.eco.waterBloom * 135);
-      const topG = Math.round(baseG + 20 + this.eco.waterTannin * 34 + this.eco.waterBloom * 140);
-      const topB = Math.round(baseB + 26 - this.eco.waterTannin * 28 + this.eco.waterBloom * 132);
-      const deepR = Math.round(baseR * 0.48 + this.eco.waterTannin * 64 + this.eco.waterBloom * 96);
-      const deepG = Math.round(baseG * 0.52 + this.eco.waterTannin * 22 + this.eco.waterBloom * 102);
-      const deepB = Math.round(baseB * 0.62 - this.eco.waterTannin * 18 + this.eco.waterBloom * 98);
-      const topA = Math.min(0.44, (isMineral ? 0.19 : 0.21) + this.eco.waterTannin * 0.18 + this.eco.waterBloom * 0.28);
-      const deepA = Math.min(0.74, (isMineral ? 0.36 : 0.4) + this.eco.waterTannin * 0.24 + this.eco.waterBloom * 0.36);
+      const gw = Math.max(0, Math.min(1, this.eco.greenWater));
+      const topR = Math.round(baseR + 12 + this.eco.waterTannin * 86 + this.eco.waterBloom * 135 - gw * 12);
+      const topG = Math.round(baseG + 20 + this.eco.waterTannin * 34 + this.eco.waterBloom * 140 + gw * 76);
+      const topB = Math.round(baseB + 26 - this.eco.waterTannin * 28 + this.eco.waterBloom * 132 - gw * 28);
+      const deepR = Math.round(baseR * 0.48 + this.eco.waterTannin * 64 + this.eco.waterBloom * 96 - gw * 8);
+      const deepG = Math.round(baseG * 0.52 + this.eco.waterTannin * 22 + this.eco.waterBloom * 102 + gw * 58);
+      const deepB = Math.round(baseB * 0.62 - this.eco.waterTannin * 18 + this.eco.waterBloom * 98 - gw * 20);
+      const topA = Math.min(0.48, (isMineral ? 0.19 : 0.21) + this.eco.waterTannin * 0.18 + this.eco.waterBloom * 0.28 + gw * 0.22);
+      const deepA = Math.min(0.76, (isMineral ? 0.36 : 0.4) + this.eco.waterTannin * 0.24 + this.eco.waterBloom * 0.36 + gw * 0.22);
 
       // Dual-layer translucent depth gradient bounded cleanly by sandProfile
       const waterDepthH = Math.max(24, TANK_BOTTOM_Y - 20 - activeWaterY);
@@ -1142,7 +1224,9 @@ export class HD2DRenderer {
     }
 
     for (const f of this.eco.frogs) {
-      if (f.depth === 'front' && f.state !== 'bathing') this.drawFrog(ctx, f);
+      if ((f.depth === 'front' && f.state !== 'bathing') || (f.state === 'bathing' && f.y >= activeWaterY - 12)) {
+        this.drawFrog(ctx, f);
+      }
     }
 
     if (this.eco.morpho) {
@@ -1211,24 +1295,110 @@ export class HD2DRenderer {
       }
     }
 
+    this.drawPhase4LifeAndWeather(ctx, activeWaterY, t);
+    this.drawAmphibiousCrittersAndFocus(ctx, t);
+
     // 8. Glass Algae & Fog + Visible Brush
+    // 8. Front Glass Micro-Algae Filaments, Condensation Droplets & Magnetic Brush
+    this.drawGlassSurfaceDetails(ctx, activeWaterY);
+
+    if (this.eco.brushPos.active) {
+      this.drawSprite(ctx, this.atlas.brush, this.eco.brushPos.x, this.eco.brushPos.y + 4);
+    }
+  }
+
+  /**
+   * Renders organic 1-2px clinging algae tendrils (submerged/splash glass) and natural
+   * above-waterline condensation dew drops weighted toward cool glass edges and misted pockets.
+   */
+  private drawGlassSurfaceDetails(ctx: CanvasRenderingContext2D, activeWaterY: number): void {
     const previewLidFog =
       this.genesisOverlay?.showLid && this.genesisOverlay.lidOpenPct < 45
         ? ((45 - this.genesisOverlay.lidOpenPct) / 45) * 0.36
         : 0;
+
     for (let r = 0; r < GRID_ROWS; r++) {
       for (let c = 0; c < GRID_COLS; c++) {
         const idx = r * GRID_COLS + c;
         const a = this.eco.glassAlgae[idx];
         const edgeFog = r < 5 || c < 2 || c > GRID_COLS - 3 ? previewLidFog : 0;
         const f = Math.max(this.eco.glassFog[idx], edgeFog);
+        const seed = ((c * 73856093) ^ (r * 19349663)) >>> 0;
+        const cellX = c * CELL_PX;
+        const cellY = r * CELL_PX;
+
         if (a > 0.04) {
-          ctx.fillStyle = `rgba(64, 118, 52, ${(a * 0.42).toFixed(2)})`;
-          ctx.fillRect(c * CELL_PX, r * CELL_PX, CELL_PX, CELL_PX);
+          const nearWaterOrSplash = cellY >= activeWaterY - 26;
+          const chance = nearWaterOrSplash ? 100 : Math.round(a * 65);
+          if (seed % 100 < chance) {
+            const ox = 1 + (seed % 3);
+            const oy = 1 + ((seed >> 2) % 3);
+            ctx.fillStyle = `rgba(54, 108, 44, ${(a * 0.14).toFixed(2)})`;
+            ctx.fillRect(cellX + ox, cellY + oy, CELL_PX - 3, CELL_PX - 3);
+
+            const strandCount = Math.min(7, 1 + Math.floor(a * 6));
+            for (let s = 0; s < strandCount; s++) {
+              const h = (seed + s * 2654435761) >>> 0;
+              const px = cellX + (h % (CELL_PX - 2));
+              const py = cellY + ((h >> 4) % (CELL_PX - 2));
+              const vertical = ((h >> 8) & 1) === 0;
+              ctx.fillStyle =
+                s % 3 === 0
+                  ? `rgba(104, 162, 68, ${Math.min(0.72, a * 0.65).toFixed(2)})`
+                  : `rgba(52, 104, 42, ${Math.min(0.75, a * 0.7).toFixed(2)})`;
+              ctx.fillRect(px, py, vertical ? 1 : 2, vertical ? 2 : 1);
+              if (a > 0.38 && s % 2 === 0) {
+                ctx.fillRect(px + (vertical ? 1 : 0), py + (vertical ? 1 : -1), 1, 1);
+              }
+            }
+          }
         }
-        if (f > 0.04) {
-          ctx.fillStyle = `rgba(206, 235, 228, ${(f * 0.34).toFixed(2)})`;
-          ctx.fillRect(c * CELL_PX, r * CELL_PX, CELL_PX, CELL_PX);
+
+        // Condensation droplets strictly form above the waterline on cool glass zones
+        if (f > 0.04 && cellY < activeWaterY - 2) {
+          const isEdge = r < 7 || c < 4 || c > GRID_COLS - 5;
+          const clusterWave = Math.sin(c * 0.48 + r * 0.35) * 0.18;
+          const localDensity = Math.max(0, f * (isEdge ? 1.35 : 0.78) + clusterWave);
+
+          if (localDensity > 0.1) {
+            const mx = cellX + (seed & 1);
+            const my = cellY + ((seed >> 1) & 1);
+            ctx.fillStyle = `rgba(206, 238, 232, ${Math.min(0.18, localDensity * 0.14).toFixed(2)})`;
+            ctx.fillRect(mx, my, CELL_PX - 1, CELL_PX - 2);
+          }
+
+          const spawnPct = Math.min(92, Math.round(localDensity * 105));
+          if ((seed % 100) < spawnPct) {
+            const dropCount = Math.min(4, 1 + Math.floor(Math.max(0, localDensity - 0.18) * 3.8));
+            for (let d = 0; d < dropCount; d++) {
+              const h = (seed + d * 1597334677) >>> 0;
+              const dx = cellX + 1 + (h % (CELL_PX - 3));
+              const dy = cellY + 1 + ((h >> 5) % (CELL_PX - 3));
+              if (dy >= activeWaterY - 2) continue;
+
+              const big = localDensity > 0.56 && d === 0 && (h & 1) === 0;
+              const bodyAlpha = Math.min(0.56, localDensity * 0.44 + 0.1);
+              if (big) {
+                ctx.fillStyle = `rgba(22, 46, 42, ${(bodyAlpha * 0.38).toFixed(2)})`;
+                ctx.fillRect(dx, dy + 1, 2, 1);
+                ctx.fillStyle = `rgba(212, 242, 236, ${bodyAlpha.toFixed(2)})`;
+                ctx.fillRect(dx, dy, 2, 2);
+                ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.75, bodyAlpha + 0.22).toFixed(2)})`;
+                ctx.fillRect(dx, dy, 1, 1);
+                if (localDensity > 0.78 && dy + 4 < activeWaterY) {
+                  ctx.fillStyle = `rgba(212, 242, 236, ${(bodyAlpha * 0.42).toFixed(2)})`;
+                  ctx.fillRect(dx, dy + 2, 1, 2);
+                }
+              } else {
+                ctx.fillStyle = `rgba(216, 244, 238, ${bodyAlpha.toFixed(2)})`;
+                ctx.fillRect(dx, dy, 1, 1);
+                if (localDensity > 0.45 && (h & 7) === 0) {
+                  ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.68, bodyAlpha + 0.16).toFixed(2)})`;
+                  ctx.fillRect(dx, dy - 1, 1, 1);
+                }
+              }
+            }
+          }
         }
       }
     }
@@ -1247,10 +1417,6 @@ export class HD2DRenderer {
         ctx.fillRect(bx + 3, by, 2, 1);
       }
     }
-
-    if (this.eco.brushPos.active) {
-      this.drawSprite(ctx, this.atlas.brush, this.eco.brushPos.x, this.eco.brushPos.y + 4);
-    }
   }
 
   private compositeLightingAndTank(
@@ -1264,22 +1430,6 @@ export class HD2DRenderer {
     withGalleryBg: boolean
   ): void {
     ctx.clearRect(0, 0, canvasW, canvasH);
-
-    if (withGalleryBg) {
-      const bgGrad = ctx.createRadialGradient(
-        canvasW * 0.5,
-        canvasH * 0.42,
-        40,
-        canvasW * 0.5,
-        canvasH * 0.5,
-        Math.max(canvasW, canvasH) * 0.85
-      );
-      bgGrad.addColorStop(0, '#13221d');
-      bgGrad.addColorStop(0.6, '#09120f');
-      bgGrad.addColorStop(1, '#040807');
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, canvasW, canvasH);
-    }
 
     const tankCx = rect.x + rect.w * 0.5;
     const tankCy = rect.y + rect.h * 0.5;
@@ -1300,31 +1450,28 @@ export class HD2DRenderer {
     };
 
     if (withGalleryBg) {
-      // Soft reflected desk glow + shadow underneath tank
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.50)';
-      ctx.fillRect(frameRect.x + 4, frameRect.y + 7, frameRect.w, frameRect.h);
-      const deskGlow = ctx.createRadialGradient(
-        frameRect.x + frameRect.w * 0.5,
-        frameRect.y + frameRect.h + 4,
-        10,
-        frameRect.x + frameRect.w * 0.5,
-        frameRect.y + frameRect.h + 6,
-        frameRect.w * 0.65
-      );
-      const deskGlowRgb =
-        this.eco.lightBlend > 1.2
-          ? '65, 200, 185, 0.10'
-          : this.world.recipe.backdropMood === 'azure_cavern'
-            ? '90, 195, 235, 0.14'
-            : this.world.recipe.backdropMood === 'amber_amazon'
-              ? '235, 175, 85, 0.14'
-              : this.world.recipe.backdropMood === 'starlight_grotto'
-                ? '145, 130, 240, 0.14'
-                : '120, 205, 168, 0.13';
-      deskGlow.addColorStop(0, `rgba(${deskGlowRgb})`);
-      deskGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = deskGlow;
-      ctx.fillRect(frameRect.x - 20, frameRect.y + frameRect.h, frameRect.w + 40, 28);
+      const mood = this.world.recipe.backdropMood;
+      const waterBlendRgb: [number, number, number] =
+        mood === 'azure_cavern'
+          ? [88, 194, 224]
+          : mood === 'amber_amazon'
+            ? [216, 162, 82]
+            : mood === 'starlight_grotto'
+              ? [118, 134, 214]
+              : [78, 178, 152];
+      const activeWaterRatio = Math.max(0.18, Math.min(0.95, 1 - (this.world.waterY || 240) / WORLD_H));
+      drawWalnutShowcaseStage(ctx, {
+        canvasW,
+        canvasH,
+        frameRect,
+        backdropMood: mood,
+        waterBlendRgb,
+        lightBlend: this.eco.lightBlend,
+        activeWaterRatio,
+        elapsed: this.eco.elapsed,
+        dpr: this.dpr,
+        deskStyle: this.world.recipe.deskStyle,
+      });
     }
 
     ctx.save();
@@ -1349,35 +1496,13 @@ export class HD2DRenderer {
     }
 
     const beamAlpha = lv <= 1 ? 1.0 - lv * 0.28 : Math.max(0, 0.72 * (1 - (lv - 1)));
+    const activeWaterY = this.getActiveWaterY();
+    const waterScreenY = drawY + activeWaterY * pixelScale;
+    const showWaterContact =
+      !this.genesisOverlay || this.genesisOverlay.waterFillLevel > 0.04;
+
     if (beamAlpha > 0.02) {
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      const isDusk = lv > 0.5;
-      const rCol = this.getMoodBeamRgb(isDusk);
-      const shafts = [
-        { x0: 148, w0: 66, x1: 278, w1: 128, s: 0.13 },
-        { x0: 280, w0: 52, x1: 424, w1: 112, s: 0.11 },
-        { x0: 432, w0: 48, x1: 562, w1: 108, s: 0.10 },
-      ];
-      for (const sh of shafts) {
-        const sx0 = drawX + sh.x0 * pixelScale;
-        const sx1 = drawX + sh.x1 * pixelScale;
-        const sy1 = drawY + this.world.waterY * 1.28 * pixelScale; // Refracted sunbeams penetrate gently into shallow stream!
-        const sPeak = sh.s * 0.58;
-        const grad = ctx.createLinearGradient(sx0, drawY, sx1, sy1);
-        grad.addColorStop(0, `rgba(${rCol}, ${(sPeak * beamAlpha).toFixed(3)})`);
-        grad.addColorStop(0.58, `rgba(${rCol}, ${(sPeak * 0.42 * beamAlpha).toFixed(3)})`);
-        grad.addColorStop(1, `rgba(${rCol}, 0)`);
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.moveTo(sx0, drawY);
-        ctx.lineTo(sx0 + sh.w0 * pixelScale, drawY);
-        ctx.lineTo(sx1 + sh.w1 * pixelScale, sy1);
-        ctx.lineTo(sx1, sy1);
-        ctx.closePath();
-        ctx.fill();
-      }
-      ctx.restore();
+      this.drawLayeredVolumetricBeams(ctx, drawX, drawY, waterScreenY, pixelScale, beamAlpha, lv > 0.5, showWaterContact);
     }
 
     // Nocturnal Bioluminescence Halos
@@ -1413,7 +1538,7 @@ export class HD2DRenderer {
       ctx.restore();
     }
 
-    // Subtle cinematic inner vignette + diagonal top-left ADA low-iron glass glint
+    // Subtle cinematic inner vignette + crisp diagonal ADA glass sheen & waterline contact highlight
     const vig = ctx.createRadialGradient(
       frameRect.x + frameRect.w * 0.5,
       frameRect.y + frameRect.h * 0.5,
@@ -1427,81 +1552,413 @@ export class HD2DRenderer {
     ctx.fillStyle = vig;
     ctx.fillRect(frameRect.x, frameRect.y, frameRect.w, frameRect.h);
 
-    const glassGlint = ctx.createLinearGradient(frameRect.x, frameRect.y, frameRect.x + frameRect.w * 0.35, frameRect.y + frameRect.h * 0.35);
-    glassGlint.addColorStop(0, 'rgba(218, 250, 242, 0.09)');
-    glassGlint.addColorStop(0.5, 'rgba(218, 250, 242, 0.02)');
-    glassGlint.addColorStop(1, 'rgba(218, 250, 242, 0)');
-    ctx.fillStyle = glassGlint;
-    ctx.fillRect(frameRect.x, frameRect.y, frameRect.w * 0.5, frameRect.h * 0.5);
+    this.drawInnerGlassRefraction(ctx, frameRect, waterScreenY, pixelScale, beamAlpha, showWaterContact);
 
-    ctx.strokeStyle = 'rgba(130, 228, 206, 0.32)';
-    ctx.lineWidth = Math.max(1, pixelScale * 0.8);
-    ctx.strokeRect(frameRect.x + 1, frameRect.y + 1, frameRect.w - 2, frameRect.h - 2);
+    if (!this.isExportingPostcard && this.ecoLensMode !== 'off' && this.ecoLensSnapshot) {
+      const viewX = (frameRect.x - drawX) / Math.max(0.05, pixelScale);
+      const viewY = (frameRect.y - drawY) / Math.max(0.05, pixelScale);
+      ctx.save();
+      ctx.translate(frameRect.x, frameRect.y);
+      drawEcoLensOverlay(
+        ctx,
+        viewX,
+        viewY,
+        frameRect.w,
+        frameRect.h,
+        pixelScale,
+        this.ecoLensMode,
+        this.ecoLensSnapshot,
+        this.eco.elapsed
+      );
+      ctx.restore();
+    }
+
     ctx.restore();
 
-    // Luxury ADA Rimless Ultra-Clear Low-Iron Glass Border + Top Matte-Black LED Fixture
-    ctx.strokeStyle = 'rgba(155, 226, 212, 0.58)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(frameRect.x, frameRect.y, frameRect.w, frameRect.h);
-    ctx.strokeStyle = 'rgba(18, 32, 28, 0.88)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(frameRect.x - 1, frameRect.y - 1, frameRect.w + 2, frameRect.h + 2);
-
-    const barW = Math.min(frameRect.w * 0.48, 176 * (canvasW / this.cssW));
-    const barH = 10 * (canvasW / this.cssW);
-    const barX = frameRect.x + (frameRect.w - barW) * 0.5;
-    const barY = frameRect.y - barH * 0.45;
-    const enc = this.world.recipe.enclosure;
-
-    if (enc === 'open') {
-      // Rimless ADA Gallery Vessel + Twin Suspended Pendant Spot-LED Lamps
-      const podW = 42 * (canvasW / this.cssW);
-      const podH = 9 * (canvasW / this.cssW);
-      const podY = frameRect.y - podH * 0.6;
-      const pods = [frameRect.x + frameRect.w * 0.28 - podW * 0.5, frameRect.x + frameRect.w * 0.72 - podW * 0.5];
-      for (const px of pods) {
-        ctx.fillStyle = '#1b2220';
-        ctx.fillRect(px, podY, podW, podH);
-        ctx.strokeStyle = '#475752';
-        ctx.strokeRect(px, podY, podW, podH);
-        if (beamAlpha > 0.04) {
-          ctx.fillStyle = `rgba(255, 244, 200, ${(0.88 * beamAlpha).toFixed(2)})`;
-          ctx.fillRect(px + podW * 0.16, podY + podH - 2, podW * 0.68, 2.5);
-        }
-      }
-    } else {
-      ctx.fillStyle = '#181e1d';
-      ctx.fillRect(barX, barY, barW, barH);
-      ctx.strokeStyle = '#364440';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(barX, barY, barW, barH);
-
-      if (this.genesisOverlay?.showLid || enc === 'semi_closed') {
-        const lidOpen = this.genesisOverlay ? this.genesisOverlay.lidOpenPct : this.world.recipe.lidOpenPct;
-        const gapPx = (lidOpen / 100) * 18 * (canvasW / this.cssW);
-        ctx.fillStyle = 'rgba(175, 232, 220, 0.36)';
-        ctx.fillRect(frameRect.x + gapPx * 0.5, frameRect.y - 3, Math.max(24, frameRect.w - gapPx), 3);
-      }
-
-      if (beamAlpha > 0.04) {
-        ctx.fillStyle = `rgba(255, 244, 200, ${(0.85 * beamAlpha).toFixed(2)})`;
-        ctx.fillRect(barX + barW * 0.14, barY + barH - 2, barW * 0.72, 2.5);
-      }
-      ctx.fillStyle = '#9c8248';
-      ctx.fillRect(barX + barW * 0.12, barY + barH, 3 * (canvasW / this.cssW), 4 * (canvasW / this.cssW));
-      ctx.fillRect(barX + barW * 0.86, barY + barH, 3 * (canvasW / this.cssW), 4 * (canvasW / this.cssW));
-    }
-
-    if (enc === 'deep_stream') {
-      ctx.fillStyle = '#101818';
-      ctx.fillRect(frameRect.x - 2, frameRect.y + frameRect.h, frameRect.w + 4, 8 * (canvasW / this.cssW));
-      ctx.strokeStyle = 'rgba(120, 170, 165, 0.25)';
-      ctx.strokeRect(frameRect.x - 2, frameRect.y + frameRect.h, frameRect.w + 4, 8 * (canvasW / this.cssW));
-    }
+    this.drawAdaGlassBorderAndFixtures(ctx, frameRect, canvasW, beamAlpha);
 
     if (this.genesisOverlay && this.genesisOverlay.veilAlpha > 0.01) {
       ctx.fillStyle = `rgba(11, 23, 21, ${this.genesisOverlay.veilAlpha.toFixed(3)})`;
       ctx.fillRect(0, 0, canvasW, canvasH);
+    }
+  }
+
+  /**
+   * Renders layered canopy light shafts plus refracted underwater caustic cones below the waterline.
+   */
+  private drawLayeredVolumetricBeams(
+    ctx: CanvasRenderingContext2D,
+    drawX: number,
+    drawY: number,
+    waterScreenY: number,
+    pixelScale: number,
+    beamAlpha: number,
+    isDusk: boolean,
+    showWaterContact: boolean
+  ): void {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const rCol = this.getMoodBeamRgb(isDusk);
+    const t = this.eco.elapsed;
+    const shafts = [
+      { x0: 136, w0: 74, x1: 266, w1: 142, s: 0.105, coreW: 26, phase: 0.0 },
+      { x0: 274, w0: 56, x1: 420, w1: 118, s: 0.095, coreW: 20, phase: 1.7 },
+      { x0: 426, w0: 52, x1: 558, w1: 112, s: 0.085, coreW: 18, phase: 3.1 },
+    ];
+
+    const syMax = drawY + Math.min(WORLD_H - 10, this.world.waterY * 1.32) * pixelScale;
+    const hitWaterY = showWaterContact ? Math.max(drawY + 20 * pixelScale, Math.min(syMax, waterScreenY)) : syMax;
+
+    for (const sh of shafts) {
+      const sway = 0.88 + Math.sin(t * 0.42 + sh.phase) * 0.12;
+      const sx0 = drawX + sh.x0 * pixelScale;
+      const sx1 = drawX + sh.x1 * pixelScale;
+      const w0 = sh.w0 * pixelScale;
+      const w1 = sh.w1 * pixelScale;
+      const aTop = sh.s * 0.62 * beamAlpha * sway;
+
+      const grad = ctx.createLinearGradient(sx0, drawY, sx1, syMax);
+      grad.addColorStop(0, `rgba(${rCol}, ${aTop.toFixed(3)})`);
+      grad.addColorStop(0.55, `rgba(${rCol}, ${(aTop * 0.42).toFixed(3)})`);
+      grad.addColorStop(1, `rgba(${rCol}, 0)`);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(sx0, drawY);
+      ctx.lineTo(sx0 + w0, drawY);
+      ctx.lineTo(sx1 + w1, syMax);
+      ctx.lineTo(sx1, syMax);
+      ctx.closePath();
+      ctx.fill();
+
+      const coreOffset0 = (w0 - sh.coreW * pixelScale) * 0.45;
+      const coreOffset1 = (w1 - sh.coreW * 1.65 * pixelScale) * 0.45;
+      const coreGrad = ctx.createLinearGradient(sx0 + coreOffset0, drawY, sx1 + coreOffset1, hitWaterY);
+      coreGrad.addColorStop(0, `rgba(${rCol}, ${(aTop * 0.65).toFixed(3)})`);
+      coreGrad.addColorStop(0.75, `rgba(${rCol}, ${(aTop * 0.22).toFixed(3)})`);
+      coreGrad.addColorStop(1, `rgba(${rCol}, 0)`);
+      ctx.fillStyle = coreGrad;
+      ctx.beginPath();
+      ctx.moveTo(sx0 + coreOffset0, drawY);
+      ctx.lineTo(sx0 + coreOffset0 + sh.coreW * pixelScale, drawY);
+      ctx.lineTo(sx1 + coreOffset1 + sh.coreW * 1.65 * pixelScale, hitWaterY);
+      ctx.lineTo(sx1 + coreOffset1, hitWaterY);
+      ctx.closePath();
+      ctx.fill();
+
+      if (showWaterContact && hitWaterY < syMax - 6) {
+        const frac = (hitWaterY - drawY) / Math.max(1, syMax - drawY);
+        const wxLeft = sx0 + (sx1 - sx0) * frac;
+        const wxW = w0 + (w1 - w0) * frac;
+        const uwShift = 10 * pixelScale;
+        const uwDepth = Math.min(drawY + (TANK_BOTTOM_Y - 6) * pixelScale, hitWaterY + 56 * pixelScale);
+        const uwGrad = ctx.createLinearGradient(wxLeft, hitWaterY, wxLeft + uwShift, uwDepth);
+        uwGrad.addColorStop(0, `rgba(${rCol}, ${(aTop * 0.48).toFixed(3)})`);
+        uwGrad.addColorStop(0.5, `rgba(175, 246, 236, ${(aTop * 0.24).toFixed(3)})`);
+        uwGrad.addColorStop(1, `rgba(${rCol}, 0)`);
+        ctx.fillStyle = uwGrad;
+        ctx.beginPath();
+        ctx.moveTo(wxLeft + wxW * 0.12, hitWaterY);
+        ctx.lineTo(wxLeft + wxW * 0.86, hitWaterY);
+        ctx.lineTo(wxLeft + wxW * 0.94 + uwShift, uwDepth);
+        ctx.lineTo(wxLeft + wxW * 0.04 + uwShift, uwDepth);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Renders clipped inner ultra-clear glass refraction, diagonal specular ribbons,
+   * bevel depth rims, and waterline glass-contact capillary highlights.
+   */
+  private drawInnerGlassRefraction(
+    ctx: CanvasRenderingContext2D,
+    frameRect: TankViewportRect,
+    waterScreenY: number,
+    pixelScale: number,
+    beamAlpha: number,
+    showWaterContact: boolean
+  ): void {
+    const { x, y, w, h } = frameRect;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(x + w * 0.04, y);
+    ctx.lineTo(x + w * 0.19, y);
+    ctx.lineTo(x, y + h * 0.34);
+    ctx.lineTo(x, y + h * 0.11);
+    ctx.closePath();
+    const sheenMain = ctx.createLinearGradient(x, y, x + w * 0.22, y + h * 0.36);
+    sheenMain.addColorStop(0, 'rgba(225, 252, 245, 0.09)');
+    sheenMain.addColorStop(0.65, 'rgba(218, 250, 242, 0.03)');
+    sheenMain.addColorStop(1, 'rgba(218, 250, 242, 0)');
+    ctx.fillStyle = sheenMain;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(x + w * 0.23, y);
+    ctx.lineTo(x + w * 0.28, y);
+    ctx.lineTo(x, y + h * 0.48);
+    ctx.lineTo(x, y + h * 0.41);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(232, 255, 248, 0.045)';
+    ctx.fill();
+    ctx.restore();
+
+    const edgeThick = Math.max(2, Math.round(pixelScale * 1.4));
+    ctx.fillStyle = 'rgba(130, 232, 210, 0.16)';
+    ctx.fillRect(x, y, edgeThick, h);
+    ctx.fillRect(x + w - edgeThick, y, edgeThick, h);
+    ctx.fillStyle = 'rgba(105, 205, 186, 0.14)';
+    ctx.fillRect(x, y + h - edgeThick, w, edgeThick);
+
+    if (showWaterContact && waterScreenY > y + 8 && waterScreenY < y + h - 8) {
+      const mY = Math.round(waterScreenY);
+      const glowA = 0.24 + beamAlpha * 0.22;
+      ctx.fillStyle = `rgba(182, 248, 238, ${glowA.toFixed(2)})`;
+      ctx.fillRect(x + edgeThick, mY, w - edgeThick * 2, Math.max(1, Math.round(pixelScale * 0.5)));
+      ctx.fillStyle = `rgba(220, 255, 248, ${(glowA + 0.22).toFixed(2)})`;
+      ctx.fillRect(x, mY - 1, edgeThick + 2, 3);
+      ctx.fillRect(x + w - edgeThick - 2, mY - 1, edgeThick + 2, 3);
+    }
+
+    ctx.strokeStyle = 'rgba(145, 238, 216, 0.34)';
+    ctx.lineWidth = Math.max(1, pixelScale * 0.7);
+    ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+  }
+
+  /**
+   * Renders the ADA rimless beveled glass outer border, miter highlights, lid/pendant lighting, and deep pedestal.
+   */
+  private drawAdaGlassBorderAndFixtures(
+    ctx: CanvasRenderingContext2D,
+    frameRect: TankViewportRect,
+    canvasW: number,
+    beamAlpha: number
+  ): void {
+    const scaleRatio = canvasW / this.cssW;
+    const enc = this.world.recipe.enclosure;
+    const lidOpenPct = this.genesisOverlay ? this.genesisOverlay.lidOpenPct : this.world.recipe.lidOpenPct;
+    drawLaminatedTankVessel(ctx, {
+      frameRect,
+      scaleRatio,
+      enclosure: enc,
+      lidOpenPct,
+      beamAlpha,
+      showLidOverlay: Boolean(this.genesisOverlay?.showLid || enc === 'semi_closed'),
+    });
+  }
+
+  private getExtraSprite(
+    key: string,
+    asset: typeof GLASS_FROG,
+    variantId?: string
+  ): HTMLCanvasElement | null {
+    const cacheKey = variantId ? `${key}_${variantId}` : key;
+    if (this.extraSprites[cacheKey] !== undefined) {
+      return this.extraSprites[cacheKey];
+    }
+    const legend = variantId ? applyVariantLegend(asset.legend, variantId) : asset.legend;
+    const canvas = renderPixelGridToCanvas(asset, legend);
+    this.extraSprites[cacheKey] = canvas;
+    return canvas;
+  }
+
+  /**
+   * Renders Phase 4 rare visitors (glass frog, oto, amano), F2 variant aura,
+   * planaria crisis worms, leaf litter, and tropical shower streaks.
+   */
+  private drawPhase4LifeAndWeather(
+    ctx: CanvasRenderingContext2D,
+    activeWaterY: number,
+    t: number
+  ): void {
+    const p4 = this.phase4Overlay;
+    if (!p4) return;
+
+    if (p4.feedLeafLitter) {
+      const leaf = this.getExtraSprite('leafLitter', LEAF_LITTER);
+      if (leaf) ctx.drawImage(leaf, Math.round(this.eco.valleyTargetX - 8), Math.round(activeWaterY + 28));
+    }
+
+    if (this.eco.cyclingMaturity >= 0.85 && this.eco.tetras.length > 0) {
+      const oto = this.getExtraSprite('oto', OTOCINCLUS);
+      if (oto) {
+        const ox = Math.round(WORLD_W * 0.52 + Math.sin(t * 0.45) * 65);
+        const oy = Math.round(activeWaterY + 26 + Math.cos(t * 0.9) * 8);
+        ctx.drawImage(oto, ox, oy);
+      }
+      const amano = this.getExtraSprite(
+        'amano',
+        AMANO_SHRIMP,
+        p4.unlockedMutations.indexOf('shrimp_goldback') !== -1 ? 'shrimp_goldback' : undefined
+      );
+      if (amano) {
+        const ax = Math.round(this.eco.valleyTargetX + Math.sin(t * 0.35 + 1.2) * 34);
+        const ay = Math.round(Math.min(TANK_BOTTOM_Y - 12, (this.world.sandProfile[ax] ?? activeWaterY + 38) - 7));
+        ctx.drawImage(amano, ax, ay);
+      }
+    }
+
+    if (p4.glassFrog.visible) {
+      const starVariant = p4.unlockedMutations.indexOf('frog_starlight') !== -1 ? 'frog_starlight' : undefined;
+      const gf = this.getExtraSprite('glassFrog', GLASS_FROG, starVariant);
+      const gx = Math.round(p4.glassFrog.x);
+      const gy = Math.round(p4.glassFrog.y);
+      if (gf) {
+        ctx.save();
+        ctx.globalAlpha = 0.88;
+        ctx.drawImage(gf, gx, gy);
+        ctx.restore();
+      }
+      if (this.eco.hasSpeciesHalo('glass_frog')) {
+        this.drawBreathingHalo(ctx, gx + 7, gy + 5, t, '132, 245, 255');
+      }
+      // Subtle rhythmic pixel heart visible through translucent venter
+      if (Math.sin(p4.glassFrog.heartbeatPhase) > 0.2) {
+        ctx.fillStyle = '#ff6b8b';
+        ctx.fillRect(gx + 6, gy + 5, 2, 2);
+      }
+    }
+
+    if (p4.unlockedMutations.indexOf('frog_starlight') !== -1) {
+      for (const f of this.eco.frogs) {
+        if (Math.sin(t * 4.5 + f.x) > 0.25) {
+          ctx.fillStyle = '#9cf8ff';
+          ctx.fillRect(Math.round(f.x - 1), Math.round(f.y - 7), 1, 1);
+          ctx.fillRect(Math.round(f.x + 2), Math.round(f.y - 8), 1, 1);
+        }
+      }
+    }
+
+    if (p4.planariaLevel > 0.16) {
+      const worm = this.getExtraSprite('planaria', PLANARIA_WORM);
+      const wormCount = Math.min(8, Math.ceil(p4.planariaLevel * 8));
+      for (let i = 0; i < wormCount; i++) {
+        const wx = Math.round(70 + ((i * 68 + Math.sin(t * 0.9 + i) * 14) % (WORLD_W - 140)));
+        const floor = Math.round(this.world.sandProfile[Math.max(0, Math.min(WORLD_W - 1, wx))]);
+        const wy = Math.max(activeWaterY + 8, floor - 5);
+        if (worm) {
+          ctx.drawImage(worm, wx, wy);
+        } else {
+          ctx.fillStyle = '#f5f2eb';
+          ctx.fillRect(wx, wy, 4, 1);
+        }
+      }
+    }
+
+    if (p4.weather === 'tropical_shower' && (!this.genesisOverlay || this.genesisOverlay.waterFillLevel > 0.5)) {
+      ctx.fillStyle = 'rgba(182, 238, 246, 0.34)';
+      for (let i = 0; i < 26; i++) {
+        const rx = Math.round((i * 29 + t * 52) % (WORLD_W - 16)) + 8;
+        const ry = Math.round(((i * 41 + t * 185) % Math.max(40, activeWaterY - 12)));
+        ctx.fillRect(rx, ry, 1, 4);
+      }
+    }
+  }
+
+  public setInspectFocus(x: number, y: number): void {
+    this.inspectFocus = { x, y, until: this.eco.elapsed + 3.2 };
+  }
+
+  public clearInspectFocus(): void {
+    this.inspectFocus = null;
+  }
+
+  private drawBreathingHalo(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    t: number,
+    rgb: string
+  ): void {
+    if (this.viewportMode === 'showcase') return;
+    const pulse = 0.5 + 0.5 * Math.sin(t * 3.6);
+    const rx = Math.round(cx);
+    const ry = Math.round(cy);
+    const rad = 8.5 + pulse * 2.5;
+    ctx.save();
+    ctx.strokeStyle = `rgba(${rgb}, ${(0.28 + pulse * 0.44).toFixed(2)})`;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(rx, ry, rad, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(255, 232, 148, ${(0.18 + pulse * 0.25).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(rx, ry, rad + 2.4, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawAmphibiousCrittersAndFocus(ctx: CanvasRenderingContext2D, t: number): void {
+    const critters = this.eco.amphibiousCritters;
+    for (let i = 0; i < critters.length; i++) {
+      const c = critters[i];
+      const isNewtSwim = c.species === 'fire_newt' && (c.state === 'swim' || c.state === 'dive_in');
+      const asset =
+        c.species === 'vampire_crab'
+          ? VAMPIRE_CRAB
+          : c.species === 'fire_newt'
+            ? isNewtSwim
+              ? FIRE_NEWT_SWIM
+              : FIRE_NEWT_LAND
+            : STIPHODON_GOBY;
+      const key =
+        c.species === 'fire_newt' ? (isNewtSwim ? 'newt_swim' : 'newt_land') : c.species;
+      const sprite = this.getExtraSprite(key, asset);
+      const bobY =
+        c.species === 'vampire_crab' && c.state === 'claw_wave' && this.viewportMode !== 'showcase'
+          ? Math.round(Math.sin(t * 4.5 + c.phase) * 0.6)
+          : 0;
+      const dx = Math.round(c.x);
+      const dy = Math.round(c.y + bobY);
+
+      if (sprite) {
+        ctx.save();
+        ctx.translate(dx, dy - Math.floor(sprite.height * 0.5));
+        if (c.facing === -1) ctx.scale(-1, 1);
+        ctx.drawImage(sprite, -Math.floor(sprite.width * 0.5), 0);
+        ctx.restore();
+      }
+      if (c.hasBreathingHalo || this.eco.hasSpeciesHalo(c.species)) {
+        this.drawBreathingHalo(ctx, dx, dy - 1, t, '118, 252, 232');
+      }
+    }
+
+    if (this.eco.hasSpeciesHalo('cherry_shrimp') && this.eco.shrimps.length > 0) {
+      const s0 = this.eco.shrimps[0];
+      this.drawBreathingHalo(ctx, s0.x, s0.y - 2, t, '255, 224, 120');
+    }
+
+    if (this.inspectFocus && t <= this.inspectFocus.until) {
+      const fx = Math.round(this.inspectFocus.x);
+      const fy = Math.round(this.inspectFocus.y);
+      const pulse = 0.6 + 0.4 * Math.sin(t * 6);
+      const r = 10;
+      ctx.save();
+      ctx.strokeStyle = `rgba(130, 250, 228, ${pulse.toFixed(2)})`;
+      ctx.lineWidth = 1;
+      // 4 crisp corner brackets around inspected subject
+      const arm = 4;
+      ctx.beginPath();
+      ctx.moveTo(fx - r, fy - r + arm); ctx.lineTo(fx - r, fy - r); ctx.lineTo(fx - r + arm, fy - r);
+      ctx.moveTo(fx + r - arm, fy - r); ctx.lineTo(fx + r, fy - r); ctx.lineTo(fx + r, fy - r + arm);
+      ctx.moveTo(fx - r, fy + r - arm); ctx.lineTo(fx - r, fy + r); ctx.lineTo(fx - r + arm, fy + r);
+      ctx.moveTo(fx + r - arm, fy + r); ctx.lineTo(fx + r, fy + r); ctx.lineTo(fx + r, fy + r - arm);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  public setPhase4Overlay(overlay: Phase4VisualOverlay | null): void {
+    this.phase4Overlay = overlay;
+  }
+
+  public setEcoLens(mode: EcoLensMode, snapshot?: EcoLensSnapshot | null): void {
+    this.ecoLensMode = mode;
+    if (snapshot !== undefined) {
+      this.ecoLensSnapshot = snapshot;
     }
   }
 
@@ -1526,13 +1983,90 @@ export class HD2DRenderer {
     );
   }
 
-  public exportPostcard(mode: 'current' | 'panorama' = 'panorama'): string {
+  /**
+   * Exports styled tank imagery across Polaroid Panorama, Current Macro, 4:5 Field Card, and 9:16 Wallpaper.
+   */
+  public exportPostcard(mode: PostcardFormat = 'panorama', meta: PostcardMeta = {}): string {
+    this.isExportingPostcard = true;
+    try {
+      return this.renderPostcardImage(mode, meta);
+    } finally {
+      this.isExportingPostcard = false;
+    }
+  }
+
+  private renderPostcardImage(mode: PostcardFormat = 'panorama', meta: PostcardMeta = {}): string {
     this.renderPixelWorld();
     const out = document.createElement('canvas');
+    const title = meta.title || this.world.recipe.name || '微境雨林 · 幽林秘瀑';
+    const modeLabel = this.eco.lighting === 'night' ? '萤夜秘境' : this.eco.lighting === 'dusk' ? '暮色柔光' : '森光漫射';
+
+    if (mode === 'wallpaper') {
+      out.width = 720;
+      out.height = 1280;
+      const ctx = out.getContext('2d')!;
+      const wallTankH = 760;
+      const tankTop = Math.round((out.height - wallTankH) * 0.48);
+      const scale = (wallTankH / WORLD_H) * Math.max(1.0, this.zoom);
+      this.compositeLightingAndTank(
+        ctx,
+        out.width,
+        out.height,
+        { x: 24, y: tankTop, w: out.width - 48, h: wallTankH },
+        scale,
+        this.camX,
+        this.camY,
+        true
+      );
+      return out.toDataURL('image/png');
+    }
+
+    if (mode === 'fieldcard') {
+      out.width = 720;
+      out.height = 900; // 4:5 portrait field card
+      const ctx = out.getContext('2d')!;
+      const pad = 28;
+      const tankW = out.width - pad * 2;
+      const tankH = 560;
+      const scale = tankH / WORLD_H;
+      this.compositeLightingAndTank(
+        ctx,
+        out.width,
+        out.height,
+        { x: pad, y: pad, w: tankW, h: tankH },
+        scale,
+        WORLD_W * 0.5,
+        WORLD_H * 0.5,
+        true
+      );
+
+      ctx.fillStyle = 'rgba(11, 22, 19, 0.94)';
+      ctx.fillRect(pad, pad + tankH + 16, tankW, out.height - pad * 2 - tankH - 16);
+      ctx.strokeStyle = 'rgba(110, 245, 213, 0.34)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(pad, pad + tankH + 16, tankW, out.height - pad * 2 - tankH - 16);
+
+      ctx.fillStyle = '#e7f5ee';
+      ctx.font = '700 22px "PingFang SC", sans-serif';
+      ctx.fillText(`📖 ${title}`, pad + 20, pad + tankH + 54);
+      ctx.fillStyle = '#6ef5d5';
+      ctx.font = '600 14px sans-serif';
+      ctx.fillText(meta.badgeText || `4:5 生态图鉴卡 · ${modeLabel}`, pad + 20, pad + tankH + 80);
+
+      const lines = meta.subtitleLines && meta.subtitleLines.length > 0
+        ? meta.subtitleLines
+        : [`HD-2D Hi-Bit 生态微缩景观 · ${modeLabel}`];
+      ctx.fillStyle = '#b9ddd0';
+      ctx.font = '15px "PingFang SC", sans-serif';
+      for (let i = 0; i < Math.min(4, lines.length); i++) {
+        ctx.fillText(lines[i], pad + 20, pad + tankH + 118 + i * 32);
+      }
+      return out.toDataURL('image/png');
+    }
+
     const padX = 36;
     const padTop = 36;
     const padBottom = 68;
-
     let tankW = WORLD_W * 2;
     let tankH = WORLD_H * 2;
     let cx = WORLD_W * 0.5;
@@ -1563,11 +2097,10 @@ export class HD2DRenderer {
 
     ctx.fillStyle = '#dce8e0';
     ctx.font = '600 18px "PingFang SC", sans-serif';
-    ctx.fillText('微境雨林 · 幽林秘瀑', padX, out.height - 28);
+    ctx.fillText(title, padX, out.height - 28);
     ctx.fillStyle = '#7ea394';
     ctx.font = '13px sans-serif';
-    const modeLabel = this.eco.lighting === 'night' ? '萤夜秘境' : this.eco.lighting === 'dusk' ? '暮色柔光' : '森光漫射';
-    ctx.fillText(`HD-2D Hi-Bit 生态缸 · ${modeLabel}`, padX + 188, out.height - 28);
+    ctx.fillText(`HD-2D Hi-Bit 生态缸 · ${modeLabel}`, padX + 200, out.height - 28);
     return out.toDataURL('image/png');
   }
 }

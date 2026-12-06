@@ -1,6 +1,7 @@
 import { TANK_BOTTOM_Y, WATER_Y, WORLD_W } from './palette';
 
 export type EnclosureType = 'open' | 'semi_closed' | 'deep_stream';
+export type TankDeskStyle = 'oak_desk' | 'stone_plinth' | 'obsidian_tray';
 export type BackdropMood = 'emerald_mist' | 'azure_cavern' | 'amber_amazon' | 'starlight_grotto';
 export type FocalFeature = 'tiered_falls' | 'wood_arch' | 'grotto_pool';
 export type DrainageType = 'volcanic_pumice' | 'ceramsite' | 'coral_gravel';
@@ -25,6 +26,7 @@ export type GenesisBuildStage = 'empty' | 'drainage' | 'substrate' | 'hardscape'
 export interface WorldRecipe {
   name: string;
   enclosure: EnclosureType;
+  deskStyle?: TankDeskStyle;
   backdropMood: BackdropMood;
   focalFeature: FocalFeature;
   lidOpenPct: number;
@@ -81,7 +83,8 @@ export function computeDrainageThinZones(profile?: number[]): number {
 export function createShowcaseRecipe(): WorldRecipe {
   return {
     name: '幽林秘瀑 · 第 42 日',
-    enclosure: 'semi_closed',
+    enclosure: 'open',
+    deskStyle: 'oak_desk',
     backdropMood: 'emerald_mist',
     focalFeature: 'tiered_falls',
     lidOpenPct: 45,
@@ -114,7 +117,8 @@ export function createShowcaseRecipe(): WorldRecipe {
 export function createDefaultEmptyRecipe(name = '青苔秘境 #01'): WorldRecipe {
   return {
     name,
-    enclosure: 'semi_closed',
+    enclosure: 'open',
+    deskStyle: 'oak_desk',
     backdropMood: 'emerald_mist',
     focalFeature: 'tiered_falls',
     lidOpenPct: 50,

@@ -104,4 +104,64 @@ describe('EcosystemEngine v4.0 behaviors', () => {
     expect(after.fogPct).toBeLessThan(before.fogPct);
     expect(GRID_COLS * GRID_ROWS).toBe(2432);
   });
+
+  it('transitions foraging shrimp into wood biofilm grazing mode under steady flow', () => {
+    const eco = makeTestEngine();
+    eco.flowIntensity = 0.65;
+    eco.woodBiofilm = 0.45;
+    const sh = eco.shrimps[0];
+    sh.mode = 'forage';
+    sh.timer = 0.01;
+    const startPhase = sh.phase;
+    const startBiofilm = eco.woodBiofilm;
+
+    for (let i = 0; i < 30; i++) {
+      eco.step(0.04);
+    }
+
+    expect(sh.mode).toBe('graze');
+    expect(sh.phase).toBeGreaterThan(startPhase);
+    expect(eco.woodBiofilm).toBeLessThan(startBiofilm);
+  });
+
+  it('triggers tetra surface gasping and frog shelter retreat when ammonia/nitrite exceed safe thresholds', () => {
+    const eco = makeTestEngine();
+    eco.setWaterChemistry(1.2, 0.9, 5.2);
+    expect(eco.getEffectiveToxicStress()).toBeGreaterThan(0.5);
+
+    const tetra = eco.tetras[0];
+    tetra.y = WATER_Y + 42;
+    tetra.vy = 0;
+
+    const frog = eco.frogs[0];
+    frog.perchIdx = 0;
+    frog.state = 'idle';
+    frog.stateTimer = 4.0;
+
+    for (let i = 0; i < 45; i++) {
+      eco.step(0.04);
+    }
+
+    expect(tetra.y).toBeLessThan(WATER_Y + 18);
+    expect(tetra.gasping).toBe(true);
+    expect(frog.perchIdx).toBe(frog.shelterPerchIdx);
+    expect(frog.isHiding).toBe(true);
+  });
+
+  it('spawns 3 amphibious critters with breathing halos, supports shore bathing for both frogs, and dismisses halo on inspectAt', () => {
+    const eco = makeTestEngine();
+    expect(eco.amphibiousCritters).toHaveLength(3);
+    expect(eco.frogs.every((f) => f.canBathe)).toBe(true);
+
+    const crab = eco.amphibiousCritters[0];
+    expect(crab.hasBreathingHalo).toBe(true);
+
+    const firstHit = eco.inspectAt(crab.x, crab.y - 2);
+    expect(firstHit?.targetId).toBe(crab.species);
+    expect(firstHit?.hadHalo).toBe(true);
+    expect(crab.hasBreathingHalo).toBe(false);
+
+    const secondHit = eco.inspectAt(crab.x, crab.y - 2);
+    expect(secondHit?.hadHalo).toBe(false);
+  });
 });
