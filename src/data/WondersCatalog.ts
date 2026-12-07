@@ -22,11 +22,15 @@ export interface WonderEvalSnapshot {
   snailCount: number;
   morphoPerched: boolean;
   oxygenBubbleCount: number;
+  plantBubbleCount: number;
   waterClarity: number;
   tanninLevel: number;
   mossCoverage: number;
+  playMossTended: boolean;
   flowIntensity: number;
   dissolvedO2: number;
+  humidityPct: number;
+  simDay: number;
   whiteMold: number;
   algaePct: number;
   fogPct: number;
@@ -61,21 +65,21 @@ export const WONDERS_CATALOG: readonly WonderDefinition[] = [
     id: 'W03',
     title: '星夜群游',
     category: 'rare',
-    hint: '夜间关灯后 8 条以上红绿灯鱼结阵巡游',
+    hint: '夜间溶氧 ≥ 7.0 时 8 条以上红绿灯鱼结阵巡游',
     rarity: 2,
   },
   {
     id: 'W04',
     title: '生物膜清道夫',
     category: 'predation',
-    hint: '樱花虾攀附沉木或石面啄食生物膜',
+    hint: '樱花虾累计攀附沉木或石面啄食生物膜 6 次',
     rarity: 1,
   },
   {
     id: 'W05',
     title: '壁面巡礼',
     category: 'micro_climate',
-    hint: '神秘螺在缸壁巡检且玻璃藻斑低于 15%',
+    hint: '运转至第 2 日以上仍有神秘螺巡检且玻璃藻斑 ≤ 10%',
     rarity: 1,
   },
   {
@@ -96,14 +100,14 @@ export const WONDERS_CATALOG: readonly WonderDefinition[] = [
     id: 'W08',
     title: '蓝闪蝶舞',
     category: 'rare',
-    hint: '晴朗白天蓝闪蝶停落于石斛兰花簇采蜜',
+    hint: '晴朗高湿白天，蓝闪蝶停落于石斛兰花簇采蜜',
     rarity: 3,
   },
   {
     id: 'W09',
     title: '翠绿氧泡',
     category: 'micro_climate',
-    hint: '水草光合旺盛，同屏升起 12 颗以上氧泡',
+    hint: '白天水草光合旺盛，同屏升起 12 颗以上水草氧泡',
     rarity: 1,
   },
   {
@@ -117,14 +121,14 @@ export const WONDERS_CATALOG: readonly WonderDefinition[] = [
     id: 'W11',
     title: '琥珀黑水',
     category: 'genesis',
-    hint: '沉木单宁充分溶出且水体保持高透亮',
+    hint: '沉木单宁或黑水液充分溶出且水体保持高透亮',
     rarity: 2,
   },
   {
     id: 'W12',
     title: '苔藓全覆',
     category: 'micro_climate',
-    hint: '木石向阳面苔藓覆盖率达到 65% 以上',
+    hint: '亲手养护苔藓使木石向阳面覆盖率达到 78% 以上',
     rarity: 2,
   },
   {
@@ -138,14 +142,14 @@ export const WONDERS_CATALOG: readonly WonderDefinition[] = [
     id: 'W14',
     title: '急流勇进',
     category: 'micro_climate',
-    hint: '高流速瀑布带动水体溶氧达到 8.0 mg/L 以上',
+    hint: '高流速瀑布带动水体溶氧稳定达到 8.5 mg/L 以上',
     rarity: 2,
   },
   {
     id: 'W15',
     title: '一尘不染',
     category: 'micro_climate',
-    hint: '玻璃藻斑与水雾均低于 2% 且生态健康度 ≥ 90',
+    hint: '长线养护满 7 日且玻璃藻斑与水雾均 ≤ 2%、健康度 ≥ 92',
     rarity: 3,
   },
   {
@@ -186,11 +190,15 @@ export function createEmptyWonderEvalSnapshot(): WonderEvalSnapshot {
     snailCount: 0,
     morphoPerched: false,
     oxygenBubbleCount: 0,
+    plantBubbleCount: 0,
     waterClarity: 0.85,
     tanninLevel: 0,
     mossCoverage: 0,
+    playMossTended: false,
     flowIntensity: 1.0,
     dissolvedO2: 7.5,
+    humidityPct: 80,
+    simDay: 1,
     whiteMold: 0,
     algaePct: 0,
     fogPct: 0,
@@ -208,31 +216,31 @@ function matchesWonder(id: string, s: WonderEvalSnapshot): boolean {
     case 'W02':
       return s.trapSnapCount >= 1;
     case 'W03':
-      return s.isNight && s.tetraCount >= 8;
+      return s.isNight && s.tetraCount >= 8 && s.dissolvedO2 >= 7.0 && s.simDay >= 1;
     case 'W04':
-      return s.shrimpGrazingCount >= 1;
+      return s.shrimpGrazingCount >= 6;
     case 'W05':
-      return s.snailCount >= 1 && s.algaePct <= 15;
+      return s.snailCount >= 1 && s.algaePct <= 10 && s.simDay >= 2;
     case 'W06':
       return s.frogBathingCount >= 1;
     case 'W07':
       return s.isNight && s.biolumSporeActive && s.fireflyCount >= 10;
     case 'W08':
-      return !s.isNight && s.morphoPerched;
+      return !s.isNight && s.morphoPerched && s.humidityPct >= 75 && s.simDay >= 1;
     case 'W09':
-      return s.oxygenBubbleCount >= 12;
+      return !s.isNight && s.plantBubbleCount >= 12;
     case 'W10':
       return s.isopodRollCount >= 1;
     case 'W11':
       return s.tanninLevel >= 0.4 && s.waterClarity >= 0.7;
     case 'W12':
-      return s.mossCoverage >= 0.65;
+      return s.mossCoverage >= 0.78 && s.playMossTended;
     case 'W13':
       return s.prunedCount >= 3;
     case 'W14':
-      return s.flowIntensity >= 1.3 && s.dissolvedO2 >= 8.0;
+      return s.flowIntensity >= 1.3 && s.dissolvedO2 >= 8.5 && s.simDay >= 1;
     case 'W15':
-      return s.algaePct <= 2 && s.fogPct <= 2 && s.healthScore >= 90;
+      return s.simDay >= 7 && s.algaePct <= 2 && s.fogPct <= 2 && s.healthScore >= 92;
     case 'W16':
       return s.genesisCompleted && s.waterClarity >= 0.9 && s.whiteMold <= 0.05 && s.algaePct <= 5;
     case 'W17':

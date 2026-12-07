@@ -480,6 +480,10 @@ export class EcosystemEngine {
   public dustMotes: DustMote[] = [];
   public fireflies: Firefly[] = [];
   public spores: BioSpore[] = [];
+  public waterTempC = 24.0;
+  public rotalaRedness = 0.85;
+  public mossDryness = 0.0;
+  public organicFlocs: Array<{ x: number; y: number; age: number; life: number }> = [];
 
   private nextId = 1;
   private wildFlyTimer = 4.5;
@@ -766,20 +770,20 @@ export class EcosystemEngine {
     const initialStems: Array<{ species: StemSpecies; x: number; segs: number; max: number; depth: 'back' | 'front' }> = [
       { species: 'vallisneria', x: 52, segs: 12, max: 14, depth: 'front' },
       { species: 'anubias', x: 84, segs: 3, max: 3, depth: 'front' },
-      { species: 'rotala', x: 128, segs: 11, max: 13, depth: 'front' },
+      { species: 'rotala', x: 128, segs: 11, max: 13, depth: 'back' },
       { species: 'rotala', x: 144, segs: 12, max: 13, depth: 'front' },
       { species: 'marimo', x: 168, segs: 2, max: 2, depth: 'front' },
       { species: 'anubias', x: 214, segs: 3, max: 3, depth: 'front' },
-      { species: 'vallisneria', x: 256, segs: 11, max: 14, depth: 'front' },
+      { species: 'vallisneria', x: 256, segs: 11, max: 14, depth: 'back' },
       { species: 'rotala', x: 274, segs: 12, max: 14, depth: 'front' },
-      { species: 'rotala', x: 332, segs: 10, max: 13, depth: 'front' },
+      { species: 'rotala', x: 332, segs: 10, max: 13, depth: 'back' },
       { species: 'marimo', x: 364, segs: 2, max: 2, depth: 'front' },
       { species: 'anubias', x: 398, segs: 3, max: 3, depth: 'front' },
       { species: 'vallisneria', x: 432, segs: 12, max: 14, depth: 'front' },
-      { species: 'rotala', x: 462, segs: 11, max: 13, depth: 'front' },
+      { species: 'rotala', x: 462, segs: 11, max: 13, depth: 'back' },
       { species: 'marimo', x: 486, segs: 2, max: 2, depth: 'front' },
       { species: 'rotala', x: 518, segs: 12, max: 14, depth: 'front' },
-      { species: 'rotala', x: 534, segs: 11, max: 13, depth: 'front' },
+      { species: 'rotala', x: 534, segs: 11, max: 13, depth: 'back' },
       { species: 'vallisneria', x: 562, segs: 12, max: 14, depth: 'front' },
       { species: 'anubias', x: 584, segs: 3, max: 3, depth: 'front' },
     ];
@@ -1582,6 +1586,17 @@ export class EcosystemEngine {
       this.jewelOrchids.push({ x: pt.x, y: pt.y });
       this.hasDendrobium = true;
       this.dendrobiumPos = { x: pt.x, y: pt.y };
+      if (!this.morpho) {
+        this.morpho = {
+          x: pt.x - 16,
+          y: Math.max(42, pt.y - 18),
+          facing: 1,
+          wingPhase: 0,
+          state: 'fly',
+          timer: 3.5,
+          flightTime: 0,
+        };
+      }
     } else if (species === 'flytrap') {
       this.flytraps.push({
         id: this.nextId++,
@@ -1858,7 +1873,7 @@ export class EcosystemEngine {
           st.regrowTimer = 9.0;
         }
       }
-      if (this.lightBlend < 1.3 && st.segments >= 3) {
+      if (this.lightBlend < 1.3 && this.greenWater < 0.35 && this.ammoniaLevel < 0.45 && st.segments >= 3) {
         st.oxygenTimer -= sec;
         if (st.oxygenTimer <= 0) {
           st.oxygenTimer = 1.5 + Math.random() * 2.6;
@@ -1877,6 +1892,22 @@ export class EcosystemEngine {
       }
     }
 
+    const targetRed = Math.max(
+      0.15,
+      Math.min(1, (1 - this.lightBlend * 0.42) * (1 - this.greenWater * 0.85) * (1 - Math.min(0.55, this.ammoniaLevel * 0.5)))
+    );
+    this.rotalaRedness += (targetRed - this.rotalaRedness) * Math.min(1, sec * 0.5);
+    const targetDry = this.humidityPct < 58 ? Math.min(1, (58 - this.humidityPct) / 22) : 0;
+    this.mossDryness += (targetDry - this.mossDryness) * Math.min(1, sec * 0.6);
+
+    const flocCleanRate = 1 + this.shrimps.length * 0.14 + this.isopods.length * 0.12;
+    for (let i = this.organicFlocs.length - 1; i >= 0; i--) {
+      this.organicFlocs[i].age += sec * flocCleanRate;
+      if (this.organicFlocs[i].age >= this.organicFlocs[i].life) {
+        this.organicFlocs.splice(i, 1);
+      }
+    }
+
     for (const v of this.vines) {
       if (v.segments < v.maxSegments) {
         v.regrowTimer -= sec;
@@ -1887,12 +1918,13 @@ export class EcosystemEngine {
       }
     }
 
+    const tempFactor = this.waterTempC < 19 ? 0.55 : 1.0;
     this.updateFloaters(sec);
     this.updateFragments(sec);
     this.updatePellets(sec);
     this.updateFliesAndFlytraps(sec);
-    this.updateFrogs(sec);
-    this.updateTetras(sec);
+    this.updateFrogs(sec * tempFactor);
+    this.updateTetras(sec * tempFactor);
     this.updateShrimps(sec);
     this.updateSnails(sec);
     this.updateIsopods(sec);
@@ -1914,7 +1946,8 @@ export class EcosystemEngine {
     if (!this.morpho) return;
     const m = this.morpho;
     const isNight = this.lighting === 'night' || this.lightBlend > 1.35;
-    if (isNight) {
+    const isDry = this.humidityPct < 55;
+    if (isNight || isDry) {
       m.state = 'perched';
       m.x += (this.dendrobiumPos.x - 4 - m.x) * Math.min(1, sec * 2.5);
       m.y += (this.dendrobiumPos.y - 10 - m.y) * Math.min(1, sec * 2.5);
@@ -2362,9 +2395,15 @@ export class EcosystemEngine {
         if (t.vx > 7 && t.facing !== 1) {
           t.facing = 1;
           t.flipCooldown = 0.55;
+          if (Math.random() < 0.45) {
+            t.depth = t.depth === 'back' ? 'front' : 'back';
+          }
         } else if (t.vx < -7 && t.facing !== -1) {
           t.facing = -1;
           t.flipCooldown = 0.55;
+          if (Math.random() < 0.45) {
+            t.depth = t.depth === 'back' ? 'front' : 'back';
+          }
         }
       }
     }
@@ -2450,11 +2489,17 @@ export class EcosystemEngine {
                 sh.vx = sh.facing * 38;
                 sh.vy = -14;
                 sh.timer = 0.85;
+                if (Math.random() < 0.4) {
+                  sh.depth = sh.depth === 'back' ? 'front' : 'back';
+                }
               } else {
                 if (Math.abs(sh.x - this.valleyTargetX) > 48 && Math.random() < 0.65) {
                   sh.facing = this.valleyTargetX >= sh.x ? 1 : -1;
                 } else if (Math.random() < 0.4) {
                   sh.facing = sh.facing === 1 ? -1 : 1;
+                  if (Math.random() < 0.4) {
+                    sh.depth = sh.depth === 'back' ? 'front' : 'back';
+                  }
                 }
                 sh.timer = 3.5 + Math.random() * 3.5;
               }
@@ -2616,6 +2661,245 @@ export class EcosystemEngine {
       s.y -= s.vy * sec;
       s.x += Math.sin(this.elapsed * 2 + s.phase) * 4 * sec;
     }
+  }
+
+  public countPlantOxygenBubbles(): number {
+    let count = 0;
+    for (let i = 0; i < this.bubbles.length; i++) {
+      if (this.bubbles[i].bright) count++;
+    }
+    return count;
+  }
+
+  public getActiveFaunaSpeciesIds(): StarterFaunaId[] {
+    const ids: StarterFaunaId[] = [];
+    if (this.shrimps.length > 0) ids.push('shrimp');
+    if (this.snails.length > 0) ids.push('snail');
+    if (this.tetras.length > 0) ids.push('tetra');
+    if (this.frogs.some((f) => f.species === 'cobalt')) ids.push('cobalt_frog');
+    if (this.frogs.some((f) => f.species === 'golden')) ids.push('golden_frog');
+    for (let i = 0; i < this.amphibiousCritters.length; i++) {
+      const sp = this.amphibiousCritters[i].species as StarterFaunaId;
+      if (ids.indexOf(sp) === -1) ids.push(sp);
+    }
+    return ids;
+  }
+
+  public introduceFaunaSpecies(species: StarterFaunaId): boolean {
+    const active = this.getActiveFaunaSpeciesIds();
+    if (active.indexOf(species) !== -1) return false;
+    if (species === 'tetra') {
+      for (let i = 0; i < 10; i++) {
+        const tx = 112 + ((i * 31) % 420);
+        const ty = this.waterY + 14 + (i % 4) * 9;
+        const facing: 1 | -1 = i % 2 === 0 ? 1 : -1;
+        this.tetras.push({
+          x: tx,
+          y: ty,
+          vx: facing * (16 + (i % 3) * 4),
+          vy: ((i % 3) - 1) * 3,
+          facing,
+          flipCooldown: i * 0.08,
+          phase: i * 0.9,
+          depth: i % 3 === 0 ? 'back' : 'front',
+        });
+      }
+      this.grantBreathingHalo('tetra');
+      return true;
+    }
+    if (species === 'shrimp') {
+      const xs = [120, 186, 252, 336, 418, 496];
+      for (let i = 0; i < xs.length; i++) {
+        this.shrimps.push({
+          x: xs[i],
+          y: this.sandAt(xs[i]) - 2,
+          vx: 0,
+          vy: 0,
+          facing: i % 2 === 0 ? 1 : -1,
+          mode: 'forage',
+          timer: 1.5 + i * 0.6,
+          phase: i * 1.1,
+          depth: i % 3 === 1 ? 'back' : 'front',
+        });
+      }
+      this.grantBreathingHalo('cherry_shrimp');
+      return true;
+    }
+    if (species === 'snail') {
+      this.snails.push(
+        { x: 242, y: this.sandAt(242) - 4, dir: 1, pendingDir: 1, turnTimer: 0, tuckTimer: 0, minX: 156, maxX: 370 },
+        { x: 492, y: this.sandAt(492) - 4, dir: -1, pendingDir: -1, turnTimer: 0, tuckTimer: 0, minX: 416, maxX: 576 }
+      );
+      this.grantBreathingHalo('mystery_snail');
+      return true;
+    }
+    if (species === 'cobalt_frog' && this.frogPerches.length > 0) {
+      this.frogs.push({
+        species: 'cobalt',
+        x: this.frogPerches[0].x,
+        y: this.frogPerches[0].y,
+        depth: this.frogPerches[0].depth,
+        facing: 1,
+        state: 'idle',
+        stateTimer: 2.8,
+        blinkTimer: 2.2,
+        perchIdx: 0,
+        allowedPerches: [0, 1, 2, 3, 4, 8],
+        shelterPerchIdx: 3,
+        canBathe: true,
+        hopFrom: { x: this.frogPerches[0].x, y: this.frogPerches[0].y },
+        hopTo: { x: this.frogPerches[0].x, y: this.frogPerches[0].y },
+        hopProgress: 0,
+        hopIntoBath: false,
+        tongueTarget: null,
+        tongueProgress: 0,
+      });
+      this.grantBreathingHalo('cobalt_dart');
+      return true;
+    }
+    if (species === 'golden_frog' && this.frogPerches.length > 5) {
+      this.frogs.push({
+        species: 'golden',
+        x: this.frogPerches[5].x,
+        y: this.frogPerches[5].y,
+        depth: this.frogPerches[5].depth,
+        facing: -1,
+        state: 'idle',
+        stateTimer: 3.4,
+        blinkTimer: 3.1,
+        perchIdx: 5,
+        allowedPerches: [1, 4, 5, 6, 7, 9],
+        shelterPerchIdx: 7,
+        canBathe: true,
+        hopFrom: { x: this.frogPerches[5].x, y: this.frogPerches[5].y },
+        hopTo: { x: this.frogPerches[5].x, y: this.frogPerches[5].y },
+        hopProgress: 0,
+        hopIntoBath: false,
+        tongueTarget: null,
+        tongueProgress: 0,
+      });
+      this.grantBreathingHalo('golden_dart');
+      return true;
+    }
+    if (species === 'vampire_crab' || species === 'fire_newt' || species === 'stiphodon_goby') {
+      const wfX = this.hooks.getWaterfallX ? this.hooks.getWaterfallX() : 108;
+      const fresh = createInitialAmphibiousCritters(this.waterY, wfX).filter((c) => c.species === species);
+      for (let i = 0; i < fresh.length; i++) {
+        fresh[i].hasBreathingHalo = true;
+        this.amphibiousCritters.push(fresh[i]);
+      }
+      this.grantBreathingHalo(species);
+      return fresh.length > 0;
+    }
+    return false;
+  }
+
+  public releaseFaunaSpecies(species: StarterFaunaId): boolean {
+    if (species === 'tetra' && this.tetras.length > 0) {
+      this.tetras = [];
+      return true;
+    }
+    if (species === 'shrimp' && this.shrimps.length > 0) {
+      this.shrimps = [];
+      return true;
+    }
+    if (species === 'snail' && this.snails.length > 0) {
+      this.snails = [];
+      return true;
+    }
+    if (species === 'cobalt_frog') {
+      const before = this.frogs.length;
+      this.frogs = this.frogs.filter((f) => f.species !== 'cobalt');
+      return this.frogs.length < before;
+    }
+    if (species === 'golden_frog') {
+      const before = this.frogs.length;
+      this.frogs = this.frogs.filter((f) => f.species !== 'golden');
+      return this.frogs.length < before;
+    }
+    if (species === 'vampire_crab' || species === 'fire_newt' || species === 'stiphodon_goby') {
+      const before = this.amphibiousCritters.length;
+      this.amphibiousCritters = this.amphibiousCritters.filter((c) => c.species !== species);
+      return this.amphibiousCritters.length < before;
+    }
+    return false;
+  }
+
+  public applyPlayMicrobeOrReagent(kind: 'nitrifier' | 'springtail' | 'biolum_spore' | 'tannin'): string {
+    if (kind === 'nitrifier') {
+      this.cyclingMaturity = Math.min(1, this.cyclingMaturity + 0.14);
+      this.ammoniaLevel = Math.max(0, this.ammoniaLevel - 0.15);
+      this.nitriteLevel = Math.max(0, this.nitriteLevel - 0.12);
+      this.hooks.onWaterDrop?.();
+      return '🧪 已补滴硝化菌液：滤床菌群活性提升，氨氮降解加快';
+    }
+    if (kind === 'springtail') {
+      this.hasSpringtail = true;
+      this.whiteMold = Math.max(0, this.whiteMold - 0.25);
+      this.hooks.onMossTap?.();
+      return '🪲 已补撒白跳虫群落：陆地分解者就位，白霉将被持续压制';
+    }
+    if (kind === 'biolum_spore') {
+      if (this.mushroomClusters.length === 0) {
+        for (const m of MUSHROOM_CLUSTERS) {
+          const pt = this.surfacePointAt(m.x, m.y, 92);
+          if (pt) this.mushroomClusters.push({ x: pt.x, y: pt.y, type: m.type });
+        }
+      }
+      while (this.fireflies.length < 16) {
+        const idx = this.fireflies.length;
+        const bx = 34 + ((idx * 39) % (WORLD_W - 68));
+        const by = 48 + ((idx * 37) % Math.max(80, this.waterY - 68));
+        this.fireflies.push({ bx, by, x: bx, y: by, phase: idx * 0.9, warm: idx % 2 === 0 });
+      }
+      this.hooks.onMossTap?.();
+      return '🍄 已播撒夜光菌菇孢子：夜晚关灯后将亮起荧光菌菇与萤火虫';
+    }
+    this.waterTannin = Math.min(0.65, this.waterTannin + 0.22);
+    this.hooks.onWaterDrop?.();
+    return '🍂 已滴入原生单宁黑水液：水色更显琥珀温润，助红草发色';
+  }
+
+  public applyGracefulCasualty(): { species: string; kind: 'floc' | 'depart'; message: string } | null {
+    if (this.tetras.length > 2) {
+      const removed = this.tetras.pop()!;
+      const fx = Math.max(36, Math.min(WORLD_W - 36, Math.round(removed.x)));
+      const fy = this.sandAt(fx) - 2;
+      this.organicFlocs.push({ x: fx, y: fy, age: 0, life: 90 });
+      return {
+        species: 'tetra',
+        kind: 'floc',
+        message: '🍃 因环境持续承压，1 条红绿灯鱼回归了自然，虾群正默默分解残迹',
+      };
+    }
+    if (this.shrimps.length > 2) {
+      const removed = this.shrimps.pop()!;
+      const fx = Math.max(36, Math.min(WORLD_W - 36, Math.round(removed.x)));
+      const fy = this.sandAt(fx) - 2;
+      this.organicFlocs.push({ x: fx, y: fy, age: 0, life: 90 });
+      return {
+        species: 'shrimp',
+        kind: 'floc',
+        message: '🍃 因环境持续承压，1 只樱花虾回归了自然，底床微生物正在分解回氮',
+      };
+    }
+    if (this.amphibiousCritters.length > 0) {
+      const removed = this.amphibiousCritters.pop()!;
+      return {
+        species: removed.species,
+        kind: 'depart',
+        message: `🍃 因环境持续承压，${removed.name}暂隐林深寻觅新栖所`,
+      };
+    }
+    if (this.frogs.length > 1) {
+      const removed = this.frogs.pop()!;
+      return {
+        species: removed.species === 'cobalt' ? 'cobalt_frog' : 'golden_frog',
+        kind: 'depart',
+        message: '🍃 因环境持续承压，1 只箭毒蛙暂离此境寻觅湿润新栖所',
+      };
+    }
+    return null;
   }
 
   public applyForestReaction(cue: ForestReactionCue): void {

@@ -63,6 +63,13 @@ import { drawDramaEmoteBubble, type ActiveMicroDrama } from '../engine/MicroDram
 import type { ActiveCutscene } from '../engine/CutsceneDirector';
 import { drawCutsceneWorldFx, drawCutsceneScreenOverlay } from './CutsceneFxRenderer';
 import {
+  computeSignaturePose,
+  drawSignatureActionFx,
+  getActiveSignatureAction,
+  type ActiveSignatureAction,
+  type SignatureActionState,
+} from '../engine/SignatureActionEngine';
+import {
   HID_AMANO_WALK,
   HID_CRAB_IDLE,
   HID_CRAB_WAVE,
@@ -174,6 +181,7 @@ export class HD2DRenderer {
   private overviewDockShiftY = 0;
   private activeCutscene: ActiveCutscene | null = null;
   private macroTrack: { speciesId: string; until: number } | null = null;
+  private signatureActionState: SignatureActionState | null = null;
 
   constructor(mountEl: HTMLElement, world: BakedWorld, eco: EcosystemEngine) {
     this.world = world;
@@ -216,6 +224,7 @@ export class HD2DRenderer {
       this.overviewDockShiftY = 0;
       this.activeCutscene = null;
       this.macroTrack = null;
+      this.signatureActionState = null;
     }
     this.recomputeTankRect();
     if (this.camPreset === 'overview') {
@@ -226,6 +235,38 @@ export class HD2DRenderer {
 
   public setActiveCutscene(cutscene: ActiveCutscene | null): void {
     this.activeCutscene = cutscene;
+  }
+
+  public setSignatureActionState(state: SignatureActionState | null): void {
+    this.signatureActionState = state;
+  }
+
+  private getSignaturePose(speciesId: string): {
+    action: ActiveSignatureAction | null;
+    ox: number;
+    oy: number;
+    forceBallRoll: boolean;
+    forceWaveFrame: boolean;
+    forceHopFrame: boolean;
+    heartPulseRate: number;
+  } {
+    if (this.viewportMode !== 'play' || !this.signatureActionState) {
+      return { action: null, ox: 0, oy: 0, forceBallRoll: false, forceWaveFrame: false, forceHopFrame: false, heartPulseRate: 1 };
+    }
+    const action = getActiveSignatureAction(this.signatureActionState, speciesId);
+    if (!action) {
+      return { action: null, ox: 0, oy: 0, forceBallRoll: false, forceWaveFrame: false, forceHopFrame: false, heartPulseRate: 1 };
+    }
+    const pose = computeSignaturePose(action, this.eco.elapsed);
+    return {
+      action,
+      ox: Math.round(pose.offsetX),
+      oy: Math.round(pose.offsetY),
+      forceBallRoll: Boolean(pose.forceBallRoll),
+      forceWaveFrame: Boolean(pose.forceWaveFrame),
+      forceHopFrame: Boolean(pose.forceHopFrame),
+      heartPulseRate: pose.heartPulseRate ?? 1,
+    };
   }
 
   public setOverviewDockBottom(dockBottom: boolean): void {
@@ -679,9 +720,21 @@ export class HD2DRenderer {
       ctx.fillStyle = prog > 0.48 ? PALETTE.ruby.deep : PALETTE.foliage.shadow;
       ctx.fillRect(stemX, Math.round(b.y), 1, Math.ceil(p.segLen));
 
-      const leafCol =
-        prog < 0.28 ? PALETTE.foliage.mid : prog < 0.54 ? PALETTE.ruby.dark : prog < 0.8 ? PALETTE.ruby.mid : PALETTE.ruby.bright;
-      const tipCol = prog < 0.34 ? PALETTE.foliage.lit : PALETTE.ruby.glow;
+      const faded = this.eco.rotalaRedness < 0.45;
+      const leafCol = faded
+        ? prog < 0.35
+          ? PALETTE.foliage.dark
+          : prog < 0.72
+            ? PALETTE.foliage.mid
+            : PALETTE.foliage.bright
+        : prog < 0.28
+          ? PALETTE.foliage.mid
+          : prog < 0.54
+            ? PALETTE.ruby.dark
+            : prog < 0.8
+              ? PALETTE.ruby.mid
+              : PALETTE.ruby.bright;
+      const tipCol = faded || prog < 0.34 ? PALETTE.foliage.lit : PALETTE.ruby.glow;
       const span = prog > 0.82 ? 2 : i % 2 === 0 ? 4 : 3;
       const altY = i % 2 === 0 ? 0 : 1;
 
@@ -706,9 +759,11 @@ export class HD2DRenderer {
     }
   }
 
-  private drawHangingVines(ctx: CanvasRenderingContext2D): void {
+  private drawHangingVines(ctx: CanvasRenderingContext2D, layer?: 'back' | 'front'): void {
     const t = this.eco.elapsed;
     for (const v of this.eco.vines) {
+      if (layer === 'back' && v.id % 2 !== 0) continue;
+      if (layer === 'front' && v.id % 2 === 0) continue;
       const pts = getVineJoints(v, t, this.eco.windWaveX, this.eco.windEnergy);
       for (let i = 0; i < pts.length - 1; i++) {
         const a = pts[i];
@@ -736,14 +791,19 @@ export class HD2DRenderer {
           ctx.fillRect(mx - dir, my, 1, 1);
         }
         if (i === pts.length - 2) {
-          const tipSprite = renderFloraAsset(FERN_VINE_TIP_DEW);
-          if (tipSprite) {
-            ctx.drawImage(tipSprite, Math.round(b.x - 4), Math.round(b.y - 2));
-          } else {
-            ctx.fillStyle = PALETTE.moss.dark;
+          if (this.eco.mossDryness > 0.45) {
+            ctx.fillStyle = '#9aa052';
             ctx.fillRect(Math.round(b.x), Math.round(b.y), 1, 2);
-            ctx.fillStyle = PALETTE.moss.dew;
-            ctx.fillRect(Math.round(b.x), Math.round(b.y) + 2, 1, 1);
+          } else {
+            const tipSprite = renderFloraAsset(FERN_VINE_TIP_DEW);
+            if (tipSprite) {
+              ctx.drawImage(tipSprite, Math.round(b.x - 4), Math.round(b.y - 2));
+            } else {
+              ctx.fillStyle = PALETTE.moss.dark;
+              ctx.fillRect(Math.round(b.x), Math.round(b.y), 1, 2);
+              ctx.fillStyle = PALETTE.moss.dew;
+              ctx.fillRect(Math.round(b.x), Math.round(b.y) + 2, 1, 1);
+            }
           }
         }
       }
@@ -752,17 +812,29 @@ export class HD2DRenderer {
 
   private drawAerialFerns(ctx: CanvasRenderingContext2D): void {
     const t = this.eco.elapsed;
+    const dry = this.eco.mossDryness;
     for (const f of this.eco.ferns) {
       const gust = Math.max(0, 1 - Math.abs(f.x - this.eco.windWaveX) / 110) * this.eco.windEnergy;
       for (let i = 0; i < f.fronds; i++) {
         const spread = (i - (f.fronds - 1) * 0.5) * 0.46;
         const frondLen = Math.round((10 + (i % 2) * 4) * f.scale);
-        const sway = Math.sin(t * 2.0 + f.phase + i) * (0.7 + this.eco.windEnergy * 1.6) + gust * 3.0;
+        const sway = Math.sin(t * 2.0 + f.phase + i) * (0.7 + this.eco.windEnergy * 1.6) * (1 - dry * 0.5) + gust * 3.0;
         for (let s = 1; s <= frondLen; s++) {
           const p = s / frondLen;
           const fx = Math.round(f.x + Math.sin(spread) * s * 1.48 + sway * p * p);
-          const fy = Math.round(f.y - Math.cos(spread) * s * 0.94 + p * p * 3.2);
-          ctx.fillStyle = p < 0.35 ? PALETTE.moss.dark : p < 0.72 ? PALETTE.moss.bright : PALETTE.moss.tip;
+          const fy = Math.round(f.y - Math.cos(spread) * s * 0.94 + p * p * (3.2 + dry * 3.8));
+          ctx.fillStyle =
+            dry > 0.45
+              ? p < 0.35
+                ? '#556134'
+                : p < 0.72
+                  ? '#8d964b'
+                  : '#b8b15e'
+              : p < 0.35
+                ? PALETTE.moss.dark
+                : p < 0.72
+                  ? PALETTE.moss.bright
+                  : PALETTE.moss.tip;
           ctx.fillRect(fx, fy, 1, 1);
           if (s % 2 === 1 && s > 2 && p < 0.85) {
             const wing = spread >= 0 ? 1 : -1;
@@ -814,6 +886,8 @@ export class HD2DRenderer {
     }
 
     const frame = f.facing === 1 ? pair.right : pair.left;
+    const haloKey = isBlue ? 'cobalt_dart' : 'golden_dart';
+    const sig = this.getSignaturePose(haloKey);
     if (f.state !== 'leap') {
       this.drawContactShadow(ctx, f.x, f.y + 1, 6);
     }
@@ -826,11 +900,13 @@ export class HD2DRenderer {
         ? renderRareCritterAsset(FROG_STARLIGHT_IDLE)
         : null;
     if (starFrog) {
-      this.drawRareSpriteCanvas(ctx, starFrog, f.x, f.y + 1, f.facing === 1);
+      this.drawRareSpriteCanvas(ctx, starFrog, f.x + sig.ox, f.y + 1 + sig.oy, f.facing === 1);
     } else {
-      this.drawSprite(ctx, frame, f.x, f.y + 1);
+      this.drawSprite(ctx, frame, f.x + sig.ox, f.y + 1 + sig.oy);
     }
-    const haloKey = isBlue ? 'cobalt_dart' : 'golden_dart';
+    if (sig.action) {
+      drawSignatureActionFx(ctx, f.x + sig.ox, f.y + sig.oy, sig.action, this.eco.elapsed);
+    }
     if (this.eco.hasSpeciesHalo(haloKey) || this.eco.hasSpeciesHalo(`${f.species}_frog`)) {
       this.drawBreathingHalo(ctx, f.x, f.y - 6, this.eco.elapsed, '116, 250, 224');
     }
@@ -1306,7 +1382,7 @@ export class HD2DRenderer {
         this.drawSprite(ctx, mn.side === 'left' ? this.atlas.monstera.right : this.atlas.monstera.left, mn.x, mn.y);
       }
     }
-    this.drawHangingVines(ctx);
+    this.drawHangingVines(ctx, 'back');
     this.drawAerialFerns(ctx);
 
     for (const pp of this.eco.pitcherPlants) {
@@ -1405,15 +1481,11 @@ export class HD2DRenderer {
       if (st.depth === 'back') this.drawStemPlant(ctx, st);
     }
 
-    // 8. Mid-Stage Sandwiched Light Shafts + Plane 3 Foreground Proscenium Boulders & Wrapping Claw Roots
+    // 8. Mid-Stage Sandwiched Light Shafts + Behind-Rock Amphibious Critters + Plane 3 Foreground Proscenium Boulders
     this.drawSandwichedPixelShafts(ctx, activeWaterY, 'mid', Math.round(-effPan * 4));
+    this.drawAmphibiousCrittersLayer(ctx, t, 'back');
     ctx.drawImage(this.world.frontRockCanvas, frontOffsetX, 0);
     ctx.drawImage(this.world.mossCanvasFront, frontOffsetX, 0);
-
-    // 5. Front Underwater Stems (aquatic fauna drawn right after the main water depth veil for high clarity)
-    for (const st of this.eco.stems) {
-      if (st.depth === 'front') this.drawStemPlant(ctx, st);
-    }
 
     // 6. REAL 68PX MIRRORED WATER REFLECTION + DYNAMIC WATER OPTICAL VEILS + CAUSTICS + MENISCUS
     if (fillLevel > 0.01) {
@@ -1477,8 +1549,14 @@ export class HD2DRenderer {
       const hasSnow = unlockedMut.indexOf('shrimp_snow') !== -1;
       const hasIvorySnail = unlockedMut.indexOf('snail_ivory') !== -1;
 
+      const shrimpSig = this.getSignaturePose('cherry_shrimp');
+      const tetraSig = this.getSignaturePose('neon_tetra');
+      const snailSig = this.getSignaturePose('mystery_snail');
+
       const drawAquaticShrimp = (sh: (typeof this.eco.shrimps)[number], idx: number) => {
         this.drawContactShadow(ctx, sh.x, sh.y + 2, 6);
+        const sx = sh.x + (idx === 0 ? shrimpSig.ox : 0);
+        const sy = sh.y + 2 + (idx === 0 ? shrimpSig.oy : 0);
         const hiAsset =
           hasGoldback && idx % 2 === 0
             ? HID_SHRIMP_GOLDBACK_A
@@ -1489,45 +1567,90 @@ export class HD2DRenderer {
                 : HID_SHRIMP_WALK_B;
         const hiCanvas = renderHiDefFaunaCanvas(hiAsset);
         if (hiCanvas) {
-          this.drawRareSpriteCanvas(ctx, hiCanvas, sh.x, sh.y + 2, sh.facing === 1);
-          return;
-        }
-        const rareAsset =
-          sh.mode !== 'flee' && hasGoldback && idx % 2 === 0
-            ? Math.sin(t * 9 + sh.phase) > 0
-              ? SHRIMP_GOLDBACK_A
-              : SHRIMP_GOLDBACK_B
-            : sh.mode !== 'flee' && hasSnow && (idx % 2 === 1 || !hasGoldback)
-              ? SHRIMP_SNOW_CRYSTAL
-              : null;
-        const rareCanvas = rareAsset ? renderRareCritterAsset(rareAsset) : null;
-        if (rareCanvas) {
-          this.drawRareSpriteCanvas(ctx, rareCanvas, sh.x, sh.y + 2, sh.facing === 1);
+          this.drawRareSpriteCanvas(ctx, hiCanvas, sx, sy, sh.facing === 1);
         } else {
-          const pair = sh.mode === 'flee' ? this.atlas.shrimp.flee : Math.sin(t * 9 + sh.phase) > 0 ? this.atlas.shrimp.walkA : this.atlas.shrimp.walkB;
-          this.drawSprite(ctx, sh.facing === 1 ? pair.right : pair.left, sh.x, sh.y + 2);
+          const rareAsset =
+            sh.mode !== 'flee' && hasGoldback && idx % 2 === 0
+              ? Math.sin(t * 9 + sh.phase) > 0
+                ? SHRIMP_GOLDBACK_A
+                : SHRIMP_GOLDBACK_B
+              : sh.mode !== 'flee' && hasSnow && (idx % 2 === 1 || !hasGoldback)
+                ? SHRIMP_SNOW_CRYSTAL
+                : null;
+          const rareCanvas = rareAsset ? renderRareCritterAsset(rareAsset) : null;
+          if (rareCanvas) {
+            this.drawRareSpriteCanvas(ctx, rareCanvas, sx, sy, sh.facing === 1);
+          } else {
+            const pair = sh.mode === 'flee' ? this.atlas.shrimp.flee : Math.sin(t * 9 + sh.phase) > 0 ? this.atlas.shrimp.walkA : this.atlas.shrimp.walkB;
+            this.drawSprite(ctx, sh.facing === 1 ? pair.right : pair.left, sx, sy);
+          }
+        }
+        if (idx === 0 && shrimpSig.action) {
+          drawSignatureActionFx(ctx, sx, sy - 2, shrimpSig.action, t);
         }
       };
 
-      const drawAquaticTetra = (te: (typeof this.eco.tetras)[number]) => {
+      const drawAquaticTetra = (te: (typeof this.eco.tetras)[number], idx: number) => {
+        const tx = te.x + tetraSig.ox;
+        const ty = te.y + 2 + tetraSig.oy;
         const hiAsset = Math.sin(t * 10 + te.phase) > 0 ? HID_TETRA_SWIM_A : HID_TETRA_SWIM_B;
         const hiCanvas = renderHiDefFaunaCanvas(hiAsset);
         if (hiCanvas) {
-          this.drawRareSpriteCanvas(ctx, hiCanvas, te.x, te.y + 2, te.facing === 1);
+          this.drawRareSpriteCanvas(ctx, hiCanvas, tx, ty, te.facing === 1);
         } else {
           const pair = Math.sin(t * 10 + te.phase) > 0 ? this.atlas.tetra.swimA : this.atlas.tetra.swimB;
-          this.drawSprite(ctx, te.facing === 1 ? pair.right : pair.left, te.x, te.y + 2);
+          this.drawSprite(ctx, te.facing === 1 ? pair.right : pair.left, tx, ty);
+        }
+        if (idx === 0 && tetraSig.action) {
+          drawSignatureActionFx(ctx, tx, ty - 2, tetraSig.action, t);
         }
       };
 
-      for (const te of this.eco.tetras) {
-        if (te.depth === 'back') drawAquaticTetra(te);
+      const p4Aquatic = this.phase4Overlay;
+      const rarePos = p4Aquatic ? this.getRareAquaticPositions() : { oto: null, amano: null };
+      const otoInBack = Boolean(rarePos.oto && Math.cos(t * 0.45) < 0);
+      const drawRareOto = () => {
+        if (!rarePos.oto) return;
+        const otoSig = this.getSignaturePose('otocinclus');
+        const ox = rarePos.oto.x + otoSig.ox;
+        const oy = rarePos.oto.y + otoSig.oy;
+        const otoHi = renderHiDefFaunaCanvas(HID_OTO_SWIM);
+        if (otoHi) {
+          this.drawRareSpriteCanvas(ctx, otoHi, ox, oy, Math.cos(t * 0.45) > 0);
+        } else {
+          const oto = this.getExtraSprite('oto', OTOCINCLUS);
+          if (oto) ctx.drawImage(oto, ox - 6, oy - 5);
+        }
+        if (otoSig.action) {
+          drawSignatureActionFx(ctx, ox, oy - 2, otoSig.action, t);
+        }
+      };
+
+      // Back-layer aquatic fauna weaving behind foreground aquatic stems
+      ctx.save();
+      ctx.globalAlpha = 0.84;
+      for (let tIdx = 0; tIdx < this.eco.tetras.length; tIdx++) {
+        if (this.eco.tetras[tIdx].depth === 'back') drawAquaticTetra(this.eco.tetras[tIdx], tIdx);
       }
+      ctx.globalAlpha = 0.86;
       for (let sIdx = 0; sIdx < this.eco.shrimps.length; sIdx++) {
         if (this.eco.shrimps[sIdx].depth === 'back') drawAquaticShrimp(this.eco.shrimps[sIdx], sIdx);
       }
-      for (const sn of this.eco.snails) {
+      if (otoInBack) drawRareOto();
+      ctx.restore();
+
+      // Foreground underwater stems sandwiched between back and front aquatic fauna
+      for (const st of this.eco.stems) {
+        if (st.depth === 'front') this.drawStemPlant(ctx, st);
+      }
+
+      // Front-layer aquatic fauna swimming in front of foreground stems
+      for (let snIdx = 0; snIdx < this.eco.snails.length; snIdx++) {
+        const sn = this.eco.snails[snIdx];
         this.drawContactShadow(ctx, sn.x, sn.y + 3, 6);
+        const snx = sn.x + (snIdx === 0 ? snailSig.ox : 0);
+        const sny = sn.y + 3 + (snIdx === 0 ? snailSig.oy : 0);
+        let drewSnail = false;
         if (sn.tuckTimer <= 0 && sn.turnTimer <= 0) {
           const snailAsset = hasIvorySnail
             ? HID_SNAIL_IVORY_A
@@ -1536,28 +1659,61 @@ export class HD2DRenderer {
               : HID_SNAIL_GLIDE_B;
           const snailCanvas = renderHiDefFaunaCanvas(snailAsset);
           if (snailCanvas) {
-            this.drawRareSpriteCanvas(ctx, snailCanvas, sn.x, sn.y + 3, sn.dir === 1);
-            continue;
+            this.drawRareSpriteCanvas(ctx, snailCanvas, snx, sny, sn.dir === 1);
+            drewSnail = true;
           }
         }
-        const ivoryCanvas =
-          sn.tuckTimer <= 0 && sn.turnTimer <= 0 && hasIvorySnail
-            ? renderRareCritterAsset(SNAIL_IVORY_GLIDE)
-            : null;
-        if (ivoryCanvas) {
-          this.drawRareSpriteCanvas(ctx, ivoryCanvas, sn.x, sn.y + 3, sn.dir === 1);
-        } else {
-          const pair =
-            sn.tuckTimer > 0 ? this.atlas.snail.tuck : sn.turnTimer > 0 ? this.atlas.snail.front : this.atlas.snail.glide;
-          const sp = sn.turnTimer > 0 ? pair.right : sn.dir === 1 ? pair.right : pair.left;
-          this.drawSprite(ctx, sp, sn.x, sn.y + 3);
+        if (!drewSnail) {
+          const ivoryCanvas =
+            sn.tuckTimer <= 0 && sn.turnTimer <= 0 && hasIvorySnail
+              ? renderRareCritterAsset(SNAIL_IVORY_GLIDE)
+              : null;
+          if (ivoryCanvas) {
+            this.drawRareSpriteCanvas(ctx, ivoryCanvas, snx, sny, sn.dir === 1);
+          } else {
+            const pair =
+              sn.tuckTimer > 0 ? this.atlas.snail.tuck : sn.turnTimer > 0 ? this.atlas.snail.front : this.atlas.snail.glide;
+            const sp = sn.turnTimer > 0 ? pair.right : sn.dir === 1 ? pair.right : pair.left;
+            this.drawSprite(ctx, sp, snx, sny);
+          }
+        }
+        if (snIdx === 0 && snailSig.action) {
+          drawSignatureActionFx(ctx, snx, sny - 3, snailSig.action, t);
         }
       }
       for (let sIdx = 0; sIdx < this.eco.shrimps.length; sIdx++) {
         if (this.eco.shrimps[sIdx].depth === 'front') drawAquaticShrimp(this.eco.shrimps[sIdx], sIdx);
       }
-      for (const te of this.eco.tetras) {
-        if (te.depth === 'front') drawAquaticTetra(te);
+      for (let tIdx = 0; tIdx < this.eco.tetras.length; tIdx++) {
+        if (this.eco.tetras[tIdx].depth === 'front') drawAquaticTetra(this.eco.tetras[tIdx], tIdx);
+      }
+      if (rarePos.oto && !otoInBack) drawRareOto();
+      if (rarePos.amano && p4Aquatic) {
+        const amanoSig = this.getSignaturePose('amano_shrimp');
+        const ax = rarePos.amano.x + amanoSig.ox;
+        const ay = rarePos.amano.y + amanoSig.oy;
+        const hasGoldbackRare = p4Aquatic.unlockedMutations.indexOf('shrimp_goldback') !== -1;
+        const amanoHi = renderHiDefFaunaCanvas(hasGoldbackRare ? HID_SHRIMP_GOLDBACK_A : HID_AMANO_WALK);
+        this.drawContactShadow(ctx, rarePos.amano.x, rarePos.amano.y, 6);
+        if (amanoHi) {
+          this.drawRareSpriteCanvas(ctx, amanoHi, ax, ay, Math.cos(t * 0.35 + 1.2) > 0);
+        } else {
+          const amano = this.getExtraSprite(
+            'amano',
+            AMANO_SHRIMP,
+            hasGoldbackRare ? 'shrimp_goldback' : undefined
+          );
+          if (amano) ctx.drawImage(amano, ax - 6, ay - 5);
+        }
+        if (amanoSig.action) {
+          drawSignatureActionFx(ctx, ax, ay - 2, amanoSig.action, t);
+        }
+      }
+      for (const fl of this.eco.organicFlocs) {
+        const alpha = Math.max(0.12, 0.55 * (1 - fl.age / Math.max(1, fl.life)));
+        ctx.fillStyle = `rgba(210, 218, 212, ${alpha.toFixed(2)})`;
+        ctx.fillRect(Math.round(fl.x) - 1, Math.round(fl.y), 3, 1);
+        ctx.fillRect(Math.round(fl.x), Math.round(fl.y) - 1, 1, 1);
       }
       for (const pel of this.eco.pellets) {
         ctx.fillStyle = '#e8b954';
@@ -1638,6 +1794,10 @@ export class HD2DRenderer {
           ctx.fillRect(rx + Math.round(rad * 0.6), activeWaterY + 1, 2, 1);
         }
       }
+    } else {
+      for (const st of this.eco.stems) {
+        if (st.depth === 'front') this.drawStemPlant(ctx, st);
+      }
     }
 
     // 7. Front Eco
@@ -1650,26 +1810,38 @@ export class HD2DRenderer {
       ctx.fillRect(fx, fy - 1, 2, 1);
     }
 
-    for (const iso of this.eco.isopods) {
+    const isoSig = this.getSignaturePose('rubber_isopod');
+    for (let isoIdx = 0; isoIdx < this.eco.isopods.length; isoIdx++) {
+      const iso = this.eco.isopods[isoIdx];
+      const isTargetIso = isoIdx === 0;
+      const ix = iso.x + (isTargetIso ? isoSig.ox : 0);
+      const iy = iso.y + 1 + (isTargetIso ? isoSig.oy : 0);
+      const forceBall = isTargetIso && isoSig.forceBallRoll;
       this.drawContactShadow(ctx, iso.x, iso.y + 1, 5);
-      if (iso.rollTimer <= 0 && iso.turnTimer <= 0) {
+      let drewIso = false;
+      if (!forceBall && iso.rollTimer <= 0 && iso.turnTimer <= 0) {
         const isoAsset = Math.sin(t * 10 + iso.phase) > 0 ? HID_ISOPOD_WALK_A : HID_ISOPOD_WALK_B;
         const isoCanvas = renderHiDefFaunaCanvas(isoAsset);
         if (isoCanvas) {
-          this.drawRareSpriteCanvas(ctx, isoCanvas, iso.x, iso.y + 1, iso.dir === 1);
-          continue;
+          this.drawRareSpriteCanvas(ctx, isoCanvas, ix, iy, iso.dir === 1);
+          drewIso = true;
         }
       }
-      const pair =
-        iso.rollTimer > 0
-          ? this.atlas.isopod.ball
-          : iso.turnTimer > 0
-            ? this.atlas.isopod.front
-            : Math.sin(t * 10 + iso.phase) > 0
-              ? this.atlas.isopod.walkA
-              : this.atlas.isopod.walkB;
-      const sp = iso.turnTimer > 0 ? pair.right : iso.dir === 1 ? pair.right : pair.left;
-      this.drawSprite(ctx, sp, iso.x, iso.y + 1);
+      if (!drewIso) {
+        const pair =
+          forceBall || iso.rollTimer > 0
+            ? this.atlas.isopod.ball
+            : iso.turnTimer > 0
+              ? this.atlas.isopod.front
+              : Math.sin(t * 10 + iso.phase) > 0
+                ? this.atlas.isopod.walkA
+                : this.atlas.isopod.walkB;
+        const sp = iso.turnTimer > 0 ? pair.right : iso.dir === 1 ? pair.right : pair.left;
+        this.drawSprite(ctx, sp, ix, iy);
+      }
+      if (isTargetIso && isoSig.action) {
+        drawSignatureActionFx(ctx, ix, iy - 1, isoSig.action, t);
+      }
     }
 
     for (const f of this.eco.frogs) {
@@ -1680,10 +1852,14 @@ export class HD2DRenderer {
 
     if (this.eco.morpho) {
       const m = this.eco.morpho;
+      const mSig = this.getSignaturePose('morpho');
       const wingsOpen = Math.sin(m.wingPhase) > -0.15;
       const mPair = wingsOpen ? this.atlas.morpho.open : this.atlas.morpho.mid;
       const mSprite = m.facing === 1 ? mPair.right : mPair.left;
-      this.drawSprite(ctx, mSprite, m.x, m.y + 5);
+      this.drawSprite(ctx, mSprite, m.x + mSig.ox, m.y + 5 + mSig.oy);
+      if (mSig.action) {
+        drawSignatureActionFx(ctx, m.x + mSig.ox, m.y + mSig.oy, mSig.action, t);
+      }
     }
 
     for (const fly of this.eco.fruitFlies) {
@@ -1745,7 +1921,8 @@ export class HD2DRenderer {
     }
 
     this.drawPhase4LifeAndWeather(ctx, activeWaterY, t);
-    this.drawAmphibiousCrittersAndFocus(ctx, t);
+    this.drawAmphibiousCrittersLayer(ctx, t, 'front');
+    this.drawHangingVines(ctx, 'front');
     if (this.viewportMode === 'play' && this.activeCutscene) {
       drawCutsceneWorldFx(
         ctx,
@@ -2244,37 +2421,12 @@ export class HD2DRenderer {
       if (leaf) ctx.drawImage(leaf, Math.round(this.eco.valleyTargetX - 8), Math.round(activeWaterY + 28));
     }
 
-    const rarePos = this.getRareAquaticPositions();
-    if (rarePos.oto) {
-      const otoHi = renderHiDefFaunaCanvas(HID_OTO_SWIM);
-      if (otoHi) {
-        this.drawRareSpriteCanvas(ctx, otoHi, rarePos.oto.x, rarePos.oto.y, Math.cos(t * 0.45) > 0);
-      } else {
-        const oto = this.getExtraSprite('oto', OTOCINCLUS);
-        if (oto) ctx.drawImage(oto, rarePos.oto.x - 6, rarePos.oto.y - 5);
-      }
-    }
-    if (rarePos.amano) {
-      const hasGoldbackRare = p4.unlockedMutations.indexOf('shrimp_goldback') !== -1;
-      const amanoHi = renderHiDefFaunaCanvas(hasGoldbackRare ? HID_SHRIMP_GOLDBACK_A : HID_AMANO_WALK);
-      this.drawContactShadow(ctx, rarePos.amano.x, rarePos.amano.y, 6);
-      if (amanoHi) {
-        this.drawRareSpriteCanvas(ctx, amanoHi, rarePos.amano.x, rarePos.amano.y, Math.cos(t * 0.35 + 1.2) > 0);
-      } else {
-        const amano = this.getExtraSprite(
-          'amano',
-          AMANO_SHRIMP,
-          hasGoldbackRare ? 'shrimp_goldback' : undefined
-        );
-        if (amano) ctx.drawImage(amano, rarePos.amano.x - 6, rarePos.amano.y - 5);
-      }
-    }
-
     if (p4.glassFrog.visible) {
+      const gfSig = this.getSignaturePose('glass_frog');
       const starVariant = p4.unlockedMutations.indexOf('frog_starlight') !== -1 ? 'frog_starlight' : undefined;
       const gf = this.getExtraSprite('glassFrog', GLASS_FROG, starVariant);
-      const gx = Math.round(p4.glassFrog.x);
-      const gy = Math.round(p4.glassFrog.y);
+      const gx = Math.round(p4.glassFrog.x + gfSig.ox);
+      const gy = Math.round(p4.glassFrog.y + gfSig.oy);
       if (gf) {
         ctx.save();
         ctx.globalAlpha = 0.88;
@@ -2285,9 +2437,12 @@ export class HD2DRenderer {
         this.drawBreathingHalo(ctx, gx + 7, gy + 5, t, '132, 245, 255');
       }
       // Subtle rhythmic pixel heart visible through translucent venter
-      if (Math.sin(p4.glassFrog.heartbeatPhase) > 0.2) {
+      if (Math.sin(p4.glassFrog.heartbeatPhase * gfSig.heartPulseRate) > 0.2) {
         ctx.fillStyle = '#ff6b8b';
         ctx.fillRect(gx + 6, gy + 5, 2, 2);
+      }
+      if (gfSig.action) {
+        drawSignatureActionFx(ctx, gx + 7, gy + 9, gfSig.action, t);
       }
     }
 
@@ -2372,15 +2527,30 @@ export class HD2DRenderer {
     ctx.restore();
   }
 
-  private drawAmphibiousCrittersAndFocus(ctx: CanvasRenderingContext2D, t: number): void {
+  private drawAmphibiousCrittersLayer(
+    ctx: CanvasRenderingContext2D,
+    t: number,
+    layer: 'back' | 'front'
+  ): void {
     const critters = this.eco.amphibiousCritters;
     for (let i = 0; i < critters.length; i++) {
       const c = critters[i];
+      const sig = this.getSignaturePose(c.species);
+      const stressHideBehindRock = c.species === 'vampire_crab' && this.eco.ammoniaLevel > 0.3;
+      const isBehindRock =
+        !sig.action &&
+        c.state !== 'claw_wave' &&
+        c.state !== 'bask' &&
+        (stressHideBehindRock || Math.sin(t * 0.28 + c.phase) < -0.25);
+      if (layer === 'back' && !isBehindRock) continue;
+      if (layer === 'front' && isBehindRock) continue;
       const isNewtSwim = c.species === 'fire_newt' && (c.state === 'swim' || c.state === 'dive_in');
       const altFrame = Math.sin(t * 5.2 + c.phase) > 0;
+      const crabWaving = c.species === 'vampire_crab' && ((c.state === 'claw_wave' && altFrame) || sig.forceWaveFrame);
+      const gobyHopping = c.species === 'stiphodon_goby' && (c.state === 'hop' || sig.forceHopFrame);
       const asset =
         c.species === 'vampire_crab'
-          ? c.state === 'claw_wave' && altFrame
+          ? crabWaving
             ? VAMPIRE_CRAB_WAVE
             : c.state === 'shore_patrol' && altFrame
               ? VAMPIRE_CRAB_STEP
@@ -2393,12 +2563,12 @@ export class HD2DRenderer {
               : c.state === 'bask'
                 ? FIRE_NEWT_BASK
                 : FIRE_NEWT_LAND
-            : c.state === 'hop'
+            : gobyHopping
               ? STIPHODON_GOBY_HOP
               : STIPHODON_GOBY;
       const key =
         c.species === 'vampire_crab'
-          ? c.state === 'claw_wave' && altFrame
+          ? crabWaving
             ? 'crab_wave'
             : c.state === 'shore_patrol' && altFrame
               ? 'crab_step'
@@ -2411,19 +2581,19 @@ export class HD2DRenderer {
               : c.state === 'bask'
                 ? 'newt_bask'
                 : 'newt_land'
-            : c.state === 'hop'
+            : gobyHopping
               ? 'goby_hop'
               : 'stiphodon_goby';
       const hiAsset =
         c.species === 'vampire_crab'
-          ? c.state === 'claw_wave' && altFrame
+          ? crabWaving
             ? HID_CRAB_WAVE
             : HID_CRAB_IDLE
           : c.species === 'fire_newt'
             ? isNewtSwim
               ? HID_NEWT_SWIM
               : HID_NEWT_LAND
-            : c.state === 'hop'
+            : gobyHopping
               ? HID_GOBY_HOP
               : HID_GOBY_REST;
       const hiSprite = renderHiDefFaunaCanvas(hiAsset);
@@ -2431,10 +2601,14 @@ export class HD2DRenderer {
         c.species === 'vampire_crab' && c.state === 'claw_wave' && this.viewportMode !== 'showcase'
           ? Math.round(Math.sin(t * 4.5 + c.phase) * 0.6)
           : 0;
-      const dx = Math.round(c.x);
-      const dy = Math.round(c.y + bobY);
+      const baseX = Math.round(c.x);
+      const baseY = Math.round(c.y + bobY);
+      const dx = baseX + sig.ox;
+      const dy = baseY + sig.oy;
 
-      this.drawContactShadow(ctx, dx, dy + 1, c.species === 'fire_newt' ? 8 : 6);
+      ctx.save();
+      if (layer === 'back') ctx.globalAlpha = 0.88;
+      this.drawContactShadow(ctx, baseX, baseY + 1, c.species === 'fire_newt' ? 8 : 6);
       if (hiSprite) {
         this.drawRareSpriteCanvas(ctx, hiSprite, dx, dy + 2, c.facing === 1);
       } else {
@@ -2447,10 +2621,16 @@ export class HD2DRenderer {
           ctx.restore();
         }
       }
+      ctx.restore();
+      if (sig.action) {
+        drawSignatureActionFx(ctx, dx, dy, sig.action, t);
+      }
       if (c.hasBreathingHalo || this.eco.hasSpeciesHalo(c.species)) {
         this.drawBreathingHalo(ctx, dx, dy - 1, t, '118, 252, 232');
       }
     }
+
+    if (layer === 'back') return;
 
     if (this.eco.hasSpeciesHalo('cherry_shrimp') && this.eco.shrimps.length > 0) {
       const s0 = this.eco.shrimps[0];

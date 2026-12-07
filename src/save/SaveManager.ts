@@ -321,6 +321,27 @@ export class SaveManager {
     }
   }
 
+  /**
+   * Returns the deduplicated union of wondersCaptured across all 3 save slots
+   * so the Museum album shares progress globally across worlds.
+   */
+  public getGlobalWondersCaptured(): string[] {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (let i = 0; i < MAX_SAVE_SLOTS; i++) {
+      const slot = this.loadSlot(i as SaveSlotIndex);
+      if (!slot || !Array.isArray(slot.wondersCaptured)) continue;
+      for (let j = 0; j < slot.wondersCaptured.length; j++) {
+        const id = slot.wondersCaptured[j];
+        if (!seen.has(id)) {
+          seen.add(id);
+          out.push(id);
+        }
+      }
+    }
+    return out;
+  }
+
   private normalizePayload(input: SaveSlotPayload): SaveSlotPayload {
     const name =
       typeof input.name === 'string' && input.name.trim().length > 0

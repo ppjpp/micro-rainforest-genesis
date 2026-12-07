@@ -47,11 +47,18 @@ export class AudioEngine {
     nocturne: 0,
   };
 
+  private showcaseMusicActive = false;
+  private showcaseNoteStep = 0;
   private nocturneTimerId: ReturnType<typeof setInterval> | null = null;
   private rainDropTimerId: ReturnType<typeof setInterval> | null = null;
+  private showcaseMusicTimerId: ReturnType<typeof setInterval> | null = null;
   private sleepFadeTimerId: ReturnType<typeof setTimeout> | null = null;
   private sleepEndTimerId: ReturnType<typeof setTimeout> | null = null;
   private sleepEndsAt = 0;
+
+  public isRunning(): boolean {
+    return Boolean(this.started && this.ctx && this.ctx.state === 'running' && !this.muted);
+  }
 
   public initOnGesture(): void {
     if (this.started) {
@@ -73,6 +80,18 @@ export class AudioEngine {
 
     const ctx = new AudioCtx();
     this.ctx = ctx;
+    if (ctx.state === 'suspended') {
+      void ctx.resume();
+    }
+    try {
+      const unlockBuf = ctx.createBuffer(1, 1, 22050);
+      const unlockSrc = ctx.createBufferSource();
+      unlockSrc.buffer = unlockBuf;
+      unlockSrc.connect(ctx.destination);
+      unlockSrc.start(0);
+    } catch {
+      // ignore Safari silent-buffer unlock fallback
+    }
 
     const master = ctx.createGain();
     master.gain.value = this.muted ? 0 : 0.7;
@@ -186,6 +205,15 @@ export class AudioEngine {
     this.syncAmbientSchedulers();
   }
 
+  public setShowcaseMusic(active: boolean): void {
+    const prev = this.showcaseMusicActive;
+    this.showcaseMusicActive = active;
+    this.syncAmbientSchedulers();
+    if (active && !prev && this.started && !this.muted && !this.sleepingSuspended) {
+      this.triggerShowcaseMelodyNote();
+    }
+  }
+
   private syncAmbientSchedulers(): void {
     const canRun = this.started && !this.sleepingSuspended && !this.muted;
     if (canRun && this.trackGains.nocturne > 0.02) {
@@ -205,6 +233,61 @@ export class AudioEngine {
       clearInterval(this.rainDropTimerId);
       this.rainDropTimerId = null;
     }
+
+    if (canRun && this.showcaseMusicActive) {
+      if (this.showcaseMusicTimerId === null) {
+        this.showcaseMusicTimerId = setInterval(() => this.triggerShowcaseMelodyNote(), 1850);
+      }
+    } else if (this.showcaseMusicTimerId !== null) {
+      clearInterval(this.showcaseMusicTimerId);
+      this.showcaseMusicTimerId = null;
+    }
+  }
+
+  private triggerShowcaseMelodyNote(): void {
+    if (!this.ctx || !this.masterGain || this.muted || this.sleepingSuspended || !this.showcaseMusicActive) return;
+    if (this.ctx.state === 'suspended') return;
+    const scale = [392.0, 440.0, 493.88, 587.33, 659.25, 783.99, 880.0];
+    const pattern = [0, 3, 4, 2, 5, 4, 1, 3];
+    const freq = scale[pattern[this.showcaseNoteStep % pattern.length]];
+    this.showcaseNoteStep += 1;
+
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const overtone = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    const overGain = this.ctx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, now);
+    overtone.type = 'triangle';
+    overtone.frequency.setValueAtTime(freq * 2, now);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.052, now + 0.035);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.55);
+
+    overGain.gain.setValueAtTime(0.0001, now);
+    overGain.gain.linearRampToValueAtTime(0.014, now + 0.02);
+    overGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.55);
+
+    osc.connect(gain);
+    overtone.connect(overGain);
+    gain.connect(this.masterGain);
+    overGain.connect(this.masterGain);
+
+    osc.onended = () => {
+      osc.disconnect();
+      gain.disconnect();
+    };
+    overtone.onended = () => {
+      overtone.disconnect();
+      overGain.disconnect();
+    };
+    osc.start(now);
+    overtone.start(now);
+    osc.stop(now + 1.6);
+    overtone.stop(now + 0.6);
   }
 
   private triggerNocturnePulse(): void {
@@ -729,6 +812,10 @@ export class AudioEngine {
     if (this.rainDropTimerId !== null) {
       clearInterval(this.rainDropTimerId);
       this.rainDropTimerId = null;
+    }
+    if (this.showcaseMusicTimerId !== null) {
+      clearInterval(this.showcaseMusicTimerId);
+      this.showcaseMusicTimerId = null;
     }
     try {
       this.streamSource?.stop();
