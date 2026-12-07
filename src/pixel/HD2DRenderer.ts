@@ -48,6 +48,42 @@ import {
   drawTyndallSunbeams,
   drawWaterfallSprayMist,
 } from './AtmosphereFx';
+import { drawWeatherSkyBackdrop, drawActiveWeatherParticles, type SkyWeatherKind } from './WeatherSkyFx';
+import {
+  BABY_FROGLET,
+  FROG_STARLIGHT_IDLE,
+  MARIMO_PEARLING,
+  SHRIMP_GOLDBACK_A,
+  SHRIMP_GOLDBACK_B,
+  SHRIMP_SNOW_CRYSTAL,
+  SNAIL_IVORY_GLIDE,
+  renderRareCritterAsset,
+} from './RareCritterSprites';
+import { drawDramaEmoteBubble, type ActiveMicroDrama } from '../engine/MicroDramaEngine';
+import type { ActiveCutscene } from '../engine/CutsceneDirector';
+import { drawCutsceneWorldFx, drawCutsceneScreenOverlay } from './CutsceneFxRenderer';
+import {
+  HID_AMANO_WALK,
+  HID_CRAB_IDLE,
+  HID_CRAB_WAVE,
+  HID_GOBY_HOP,
+  HID_GOBY_REST,
+  HID_ISOPOD_WALK_A,
+  HID_ISOPOD_WALK_B,
+  HID_NEWT_LAND,
+  HID_NEWT_SWIM,
+  HID_OTO_SWIM,
+  HID_SHRIMP_GOLDBACK_A,
+  HID_SHRIMP_SNOW_A,
+  HID_SHRIMP_WALK_A,
+  HID_SHRIMP_WALK_B,
+  HID_SNAIL_GLIDE_A,
+  HID_SNAIL_GLIDE_B,
+  HID_SNAIL_IVORY_A,
+  HID_TETRA_SWIM_A,
+  HID_TETRA_SWIM_B,
+  renderHiDefFaunaCanvas,
+} from './HiDefFaunaSprites';
 import { FAR_PARALLAX_PAD, MIDBACK_PARALLAX_PAD, type BakedWorld } from './WorldBaker';
 import type { GenesisParticle } from '../genesis/GenesisController';
 import {
@@ -66,6 +102,8 @@ export interface Phase4VisualOverlay {
   planariaLevel: number;
   weather: RainforestWeather;
   feedLeafLitter?: boolean;
+  activeDrama?: ActiveMicroDrama | null;
+  babyFrogletCount?: number;
 }
 
 export type CameraPreset = 'standard' | 'overview' | 'macro';
@@ -132,6 +170,10 @@ export class HD2DRenderer {
   private targetZoom = 1.0;
   private pointerParallax = 0;
   private targetPointerParallax = 0;
+  private overviewDockBottom = false;
+  private overviewDockShiftY = 0;
+  private activeCutscene: ActiveCutscene | null = null;
+  private macroTrack: { speciesId: string; until: number } | null = null;
 
   constructor(mountEl: HTMLElement, world: BakedWorld, eco: EcosystemEngine) {
     this.world = world;
@@ -169,11 +211,36 @@ export class HD2DRenderer {
 
   public setViewportMode(mode: ViewportMode): void {
     this.viewportMode = mode;
+    if (mode !== 'play') {
+      this.overviewDockBottom = false;
+      this.overviewDockShiftY = 0;
+      this.activeCutscene = null;
+      this.macroTrack = null;
+    }
     this.recomputeTankRect();
     if (this.camPreset === 'overview') {
       this.targetZoom = this.getOverviewZoom();
     }
     this.clampCameraTargets();
+  }
+
+  public setActiveCutscene(cutscene: ActiveCutscene | null): void {
+    this.activeCutscene = cutscene;
+  }
+
+  public setOverviewDockBottom(dockBottom: boolean): void {
+    this.overviewDockBottom = dockBottom;
+  }
+
+  private getTargetOverviewDockShiftCss(): number {
+    if (!this.overviewDockBottom || this.viewportMode !== 'play') {
+      return 0;
+    }
+    const overviewTankH = WORLD_H * this.getHeightFitScale() * this.getOverviewZoom();
+    const normalTankCy = this.tankRect.y + this.tankRect.h * 0.5;
+    const desiredBottom = Math.min(this.tankRect.y + this.tankRect.h - 10, this.cssH - 96);
+    const dockedTankCy = Math.max(normalTankCy, desiredBottom - overviewTankH * 0.5);
+    return dockedTankCy - normalTankCy;
   }
 
   private recomputeTankRect(): void {
@@ -246,6 +313,7 @@ export class HD2DRenderer {
   }
 
   public setCameraPreset(preset: CameraPreset): void {
+    this.macroTrack = null;
     this.camPreset = preset;
     if (preset === 'overview') {
       this.targetZoom = this.getOverviewZoom();
@@ -260,7 +328,93 @@ export class HD2DRenderer {
     this.clampCameraTargets();
   }
 
+  public getRareAquaticPositions(): {
+    oto: { x: number; y: number } | null;
+    amano: { x: number; y: number } | null;
+  } {
+    if (this.eco.cyclingMaturity < 0.85 || this.eco.tetras.length === 0) {
+      return { oto: null, amano: null };
+    }
+    const t = this.eco.elapsed;
+    const activeWaterY = this.getActiveWaterY();
+    const ox = Math.round(WORLD_W * 0.52 + Math.sin(t * 0.45) * 65);
+    const oy = Math.round(activeWaterY + 26 + Math.cos(t * 0.9) * 8);
+    const ax = Math.round(this.eco.valleyTargetX + Math.sin(t * 0.35 + 1.2) * 34);
+    const floorA = this.world.sandProfile[Math.max(0, Math.min(WORLD_W - 1, ax))] ?? activeWaterY + 38;
+    const ay = Math.round(Math.min(TANK_BOTTOM_Y - 12, floorA - 2));
+    return {
+      oto: { x: ox, y: oy },
+      amano: { x: ax, y: ay },
+    };
+  }
+
+  private resolveTrackTarget(speciesId: string): { x: number; y: number } | null {
+    const key = (speciesId || '').toLowerCase();
+    if (key === 'cobalt_dart' || key === 'cobalt' || key === 'cobalt_frog') {
+      for (const f of this.eco.frogs) {
+        if (f.species === 'cobalt') return { x: f.x, y: f.y - 6 };
+      }
+    }
+    if (key === 'golden_dart' || key === 'golden' || key === 'golden_frog') {
+      for (const f of this.eco.frogs) {
+        if (f.species === 'golden') return { x: f.x, y: f.y - 6 };
+      }
+    }
+    if (key === 'glass_frog' && this.phase4Overlay && this.phase4Overlay.glassFrog.visible) {
+      return { x: this.phase4Overlay.glassFrog.x + 7, y: this.phase4Overlay.glassFrog.y + 4 };
+    }
+    if ((key === 'morpho' || key === 'blue_morpho') && this.eco.morpho) {
+      return { x: this.eco.morpho.x, y: this.eco.morpho.y };
+    }
+    if ((key === 'mystery_snail' || key === 'snail') && this.eco.snails.length > 0) {
+      return { x: this.eco.snails[0].x, y: this.eco.snails[0].y - 3 };
+    }
+    if ((key === 'cherry_shrimp' || key === 'shrimp') && this.eco.shrimps.length > 0) {
+      return { x: this.eco.shrimps[0].x, y: this.eco.shrimps[0].y - 2 };
+    }
+    if ((key === 'neon_tetra' || key === 'ember_tetra' || key === 'tetra') && this.eco.tetras.length > 0) {
+      return { x: this.eco.tetras[0].x, y: this.eco.tetras[0].y };
+    }
+    if ((key === 'rubber_isopod' || key === 'isopod') && this.eco.isopods.length > 0) {
+      return { x: this.eco.isopods[0].x, y: this.eco.isopods[0].y - 3 };
+    }
+    if (key === 'otocinclus' || key === 'oto') {
+      return this.getRareAquaticPositions().oto;
+    }
+    if (key === 'amano_shrimp' || key === 'amano') {
+      return this.getRareAquaticPositions().amano;
+    }
+    for (const c of this.eco.amphibiousCritters) {
+      if (
+        c.species === key ||
+        (key === 'crab' && c.species === 'vampire_crab') ||
+        (key === 'newt' && c.species === 'fire_newt') ||
+        (key === 'goby' && c.species === 'stiphodon_goby')
+      ) {
+        return { x: c.x, y: c.y - 3 };
+      }
+    }
+    return this.resolveDramaAnchor(speciesId);
+  }
+
+  public setMacroTrackTarget(speciesId: string, durationSec = 3.2): boolean {
+    const pos = this.resolveTrackTarget(speciesId);
+    if (!pos) return false;
+    this.macroTrack = { speciesId, until: this.eco.elapsed + durationSec };
+    this.camPreset = 'macro';
+    this.targetZoom = 1.85;
+    this.targetCamX = pos.x;
+    this.targetCamY = pos.y;
+    this.clampCameraTargets();
+    return true;
+  }
+
+  public cancelMacroTrack(): void {
+    this.macroTrack = null;
+  }
+
   public panByScreenDelta(dxCss: number, dyCss: number): void {
+    this.macroTrack = null;
     const scale = this.getHeightFitScale() * this.zoom;
     if (scale <= 0) return;
     this.targetCamX -= dxCss / scale;
@@ -269,6 +423,7 @@ export class HD2DRenderer {
   }
 
   public zoomByFactor(factor: number, focusCssX?: number, focusCssY?: number): void {
+    this.macroTrack = null;
     const oldScale = this.getHeightFitScale() * this.zoom;
     const minZ = Math.min(0.4, this.getOverviewZoom() * 0.95);
     const nextZ = Math.max(minZ, Math.min(2.6, this.zoom * factor));
@@ -315,7 +470,7 @@ export class HD2DRenderer {
     if (cssX < r.x || cssX > r.x + r.w || cssY < r.y || cssY > r.y + r.h) return null;
     const scale = this.getHeightFitScale() * this.zoom;
     const cx = r.x + r.w * 0.5;
-    const cy = r.y + r.h * 0.5;
+    const cy = r.y + r.h * 0.5 + this.overviewDockShiftY;
     const wx = this.camX + (cssX - cx) / scale;
     const wy = this.camY + (cssY - cy) / scale;
     if (wx < 0 || wx >= WORLD_W || wy < 0 || wy >= WORLD_H) return null;
@@ -332,12 +487,42 @@ export class HD2DRenderer {
   }
 
   public updateCamera(sec: number): void {
+    if (this.macroTrack) {
+      if (this.eco.elapsed > this.macroTrack.until) {
+        this.macroTrack = null;
+      } else {
+        const pos = this.resolveTrackTarget(this.macroTrack.speciesId);
+        if (pos) {
+          this.targetCamX = pos.x;
+          this.targetCamY = pos.y;
+          this.targetZoom = 1.85;
+          this.clampCameraTargets();
+        }
+      }
+    }
     const k = Math.min(1, sec * 10);
     this.zoom += (this.targetZoom - this.zoom) * k;
     this.camX += (this.targetCamX - this.camX) * k;
     this.camY += (this.targetCamY - this.camY) * k;
+    this.overviewDockShiftY += (this.getTargetOverviewDockShiftCss() - this.overviewDockShiftY) * k;
     const pk = Math.min(1, sec * 4.5);
     this.pointerParallax += (this.targetPointerParallax - this.pointerParallax) * pk;
+  }
+
+  private drawContactShadow(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    bottomY: number,
+    halfW: number
+  ): void {
+    const rx = Math.round(cx);
+    const ry = Math.round(bottomY);
+    const hw = Math.max(2, Math.round(halfW));
+    ctx.fillStyle = 'rgba(6, 14, 16, 0.36)';
+    ctx.fillRect(rx - hw + 1, ry, Math.max(2, hw * 2 - 2), 1);
+    ctx.fillStyle = 'rgba(6, 14, 16, 0.18)';
+    ctx.fillRect(rx - hw, ry, 1, 1);
+    ctx.fillRect(rx + hw - 1, ry, 1, 1);
   }
 
   private drawSprite(ctx: CanvasRenderingContext2D, frame: SpriteFrame, cx: number, bottomY: number): void {
@@ -346,11 +531,93 @@ export class HD2DRenderer {
     ctx.drawImage(frame.canvas, dx, dy);
   }
 
+  private drawRareSpriteCanvas(
+    ctx: CanvasRenderingContext2D,
+    canvas: HTMLCanvasElement,
+    centerX: number,
+    bottomY: number,
+    flipX = false
+  ): void {
+    const cx = Math.round(centerX);
+    const dx = Math.round(centerX - canvas.width * 0.5);
+    const dy = Math.round(bottomY - canvas.height);
+    if (!flipX) {
+      ctx.drawImage(canvas, dx, dy);
+      return;
+    }
+    ctx.save();
+    ctx.translate(cx, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(canvas, Math.round(-canvas.width * 0.5), dy);
+    ctx.restore();
+  }
+
+  private resolveDramaAnchor(species: string): { x: number; y: number } | null {
+    for (let i = 0; i < this.eco.amphibiousCritters.length; i++) {
+      const c = this.eco.amphibiousCritters[i];
+      if (c.species === species) return { x: c.x, y: c.y };
+    }
+    if (species === 'cobalt_dart' || species === 'golden_dart') {
+      const targetKey = species === 'cobalt_dart' ? 'cobalt' : 'golden';
+      for (let i = 0; i < this.eco.frogs.length; i++) {
+        if (this.eco.frogs[i].species === targetKey) {
+          return { x: this.eco.frogs[i].x, y: this.eco.frogs[i].y };
+        }
+      }
+      if (this.eco.frogs.length > 0) {
+        return { x: this.eco.frogs[0].x, y: this.eco.frogs[0].y };
+      }
+    }
+    if (species === 'morpho' && this.eco.morpho) {
+      return { x: this.eco.morpho.x, y: this.eco.morpho.y };
+    }
+    if (species === 'cherry_shrimp' && this.eco.shrimps.length > 0) {
+      return { x: this.eco.shrimps[0].x, y: this.eco.shrimps[0].y };
+    }
+    if (species === 'mystery_snail' && this.eco.snails.length > 0) {
+      return { x: this.eco.snails[0].x, y: this.eco.snails[0].y };
+    }
+    return null;
+  }
+
+  private resolveCutsceneFocus(cutscene: ActiveCutscene): { x: number; y: number } {
+    const sp = cutscene.request.focusSpecies;
+    if (sp) {
+      if (sp === 'glass_frog' && this.phase4Overlay && this.phase4Overlay.glassFrog.visible) {
+        return { x: this.phase4Overlay.glassFrog.x + 7, y: this.phase4Overlay.glassFrog.y + 5 };
+      }
+      if (sp === 'bromeliad') {
+        return { x: this.eco.bromeliadPos.x, y: this.eco.bromeliadPos.y };
+      }
+      const anchor = this.resolveDramaAnchor(sp);
+      if (anchor) return anchor;
+      if ((sp === 'rotala' || sp === 'flora') && this.eco.stems.length > 0) {
+        return { x: this.eco.stems[0].x, y: this.eco.stems[0].baseY - 14 };
+      }
+    }
+    if (
+      cutscene.request.focusX !== undefined &&
+      cutscene.request.focusY !== undefined &&
+      Number.isFinite(cutscene.request.focusX) &&
+      Number.isFinite(cutscene.request.focusY)
+    ) {
+      return { x: cutscene.request.focusX, y: cutscene.request.focusY };
+    }
+    return { x: WORLD_W * 0.5, y: this.getActiveWaterY() * 0.72 };
+  }
+
   private drawStemPlant(ctx: CanvasRenderingContext2D, p: StemPlant): void {
     const t = this.eco.elapsed;
     const pts = getStemJoints(p, t, this.eco.windWaveX, this.eco.windEnergy);
 
     if (p.species === 'marimo') {
+      if (this.eco.lightBlend < 0.85 && this.eco.dissolvedO2 >= 6.8) {
+        const pearl = renderRareCritterAsset(MARIMO_PEARLING);
+        if (pearl) {
+          this.drawRareSpriteCanvas(ctx, pearl, p.x, p.baseY, false);
+          return;
+        }
+      }
       const bx = Math.round(p.x);
       const by = Math.round(p.baseY);
       ctx.fillStyle = PALETTE.moss.shadow;
@@ -547,7 +814,22 @@ export class HD2DRenderer {
     }
 
     const frame = f.facing === 1 ? pair.right : pair.left;
-    this.drawSprite(ctx, frame, f.x, f.y + 1);
+    if (f.state !== 'leap') {
+      this.drawContactShadow(ctx, f.x, f.y + 1, 6);
+    }
+    const starFrog =
+      isBlue &&
+      f.state === 'idle' &&
+      f.blinkTimer >= 0 &&
+      this.phase4Overlay &&
+      this.phase4Overlay.unlockedMutations.indexOf('frog_starlight') !== -1
+        ? renderRareCritterAsset(FROG_STARLIGHT_IDLE)
+        : null;
+    if (starFrog) {
+      this.drawRareSpriteCanvas(ctx, starFrog, f.x, f.y + 1, f.facing === 1);
+    } else {
+      this.drawSprite(ctx, frame, f.x, f.y + 1);
+    }
     const haloKey = isBlue ? 'cobalt_dart' : 'golden_dart';
     if (this.eco.hasSpeciesHalo(haloKey) || this.eco.hasSpeciesHalo(`${f.species}_frog`)) {
       this.drawBreathingHalo(ctx, f.x, f.y - 6, this.eco.elapsed, '116, 250, 224');
@@ -919,6 +1201,26 @@ export class HD2DRenderer {
 
     // 1. Deep Atmospheric Rainforest Canopy (0.30x parallax)
     ctx.drawImage(this.world.bgCanopyCanvas, bgOffsetX, 0);
+    const rawWeather = this.phase4Overlay ? this.phase4Overlay.weather : 'morning_mist';
+    const activeWeather: SkyWeatherKind =
+      this.eco.lightBlend > 1.35
+        ? 'starry_night'
+        : this.eco.lightBlend > 0.65 && rawWeather !== 'tropical_shower'
+          ? 'amber_dusk'
+          : rawWeather === 'sunbeams'
+            ? 'sunny_dappled'
+            : rawWeather === 'humid_calm'
+              ? 'morning_mist'
+              : rawWeather;
+    ctx.save();
+    ctx.globalAlpha =
+      activeWeather === 'starry_night'
+        ? 0.34
+        : activeWeather === 'amber_dusk' || activeWeather === 'tropical_shower'
+          ? 0.24
+          : 0.16;
+    drawWeatherSkyBackdrop(ctx, WORLD_W, activeWaterY, activeWeather, this.eco.lightBlend, t);
+    ctx.restore();
 
     // 2. Plane 0 Far Misty Canyon Cliffs + Distant Branches + Receding Riverbed (0.68x parallax)
     ctx.drawImage(this.world.farHardscapeCanvas, farOffsetX, 0);
@@ -951,6 +1253,9 @@ export class HD2DRenderer {
     }
     drawCanopyMistRibbons(ctx, WORLD_W, activeWaterY, this.eco.humidityPct, t, this.eco.lightBlend < 1.2);
     drawTyndallSunbeams(ctx, WORLD_W, activeWaterY, t, Math.max(0, 1 - this.eco.lightBlend * 0.7));
+    if (!this.genesisOverlay || this.genesisOverlay.waterFillLevel > 0.5) {
+      drawActiveWeatherParticles(ctx, WORLD_W, activeWaterY, activeWeather, t);
+    }
     this.drawWaterfall(ctx, activeWaterY, isFlowing, Boolean(this.genesisOverlay?.waterfallPreview));
 
     if (this.eco.woodBiofilm > 0.06 && this.world.recipe.hardscape === 'azalea_wood') {
@@ -1099,53 +1404,15 @@ export class HD2DRenderer {
     for (const st of this.eco.stems) {
       if (st.depth === 'back') this.drawStemPlant(ctx, st);
     }
-    for (const te of this.eco.tetras) {
-      if (te.depth !== 'back') continue;
-      const pair = Math.sin(t * 10 + te.phase) > 0 ? this.atlas.tetra.swimA : this.atlas.tetra.swimB;
-      this.drawSprite(ctx, te.facing === 1 ? pair.right : pair.left, te.x, te.y + 2);
-    }
-    for (const sh of this.eco.shrimps) {
-      if (sh.depth !== 'back') continue;
-      const pair = sh.mode === 'flee' ? this.atlas.shrimp.flee : Math.sin(t * 9 + sh.phase) > 0 ? this.atlas.shrimp.walkA : this.atlas.shrimp.walkB;
-      this.drawSprite(ctx, sh.facing === 1 ? pair.right : pair.left, sh.x, sh.y + 2);
-    }
 
     // 8. Mid-Stage Sandwiched Light Shafts + Plane 3 Foreground Proscenium Boulders & Wrapping Claw Roots
     this.drawSandwichedPixelShafts(ctx, activeWaterY, 'mid', Math.round(-effPan * 4));
     ctx.drawImage(this.world.frontRockCanvas, frontOffsetX, 0);
     ctx.drawImage(this.world.mossCanvasFront, frontOffsetX, 0);
 
-    // 5. Front Underwater Stems, Tetras, Shrimp, Snails, Pellets, Bubbles
+    // 5. Front Underwater Stems (aquatic fauna drawn right after the main water depth veil for high clarity)
     for (const st of this.eco.stems) {
       if (st.depth === 'front') this.drawStemPlant(ctx, st);
-    }
-    for (const sn of this.eco.snails) {
-      const pair =
-        sn.tuckTimer > 0 ? this.atlas.snail.tuck : sn.turnTimer > 0 ? this.atlas.snail.front : this.atlas.snail.glide;
-      const sp = sn.turnTimer > 0 ? pair.right : sn.dir === 1 ? pair.right : pair.left;
-      this.drawSprite(ctx, sp, sn.x, sn.y + 3);
-    }
-    for (const sh of this.eco.shrimps) {
-      if (sh.depth !== 'front') continue;
-      const pair = sh.mode === 'flee' ? this.atlas.shrimp.flee : Math.sin(t * 9 + sh.phase) > 0 ? this.atlas.shrimp.walkA : this.atlas.shrimp.walkB;
-      this.drawSprite(ctx, sh.facing === 1 ? pair.right : pair.left, sh.x, sh.y + 2);
-      if (this.phase4Overlay && this.phase4Overlay.unlockedMutations.indexOf('shrimp_goldback') !== -1) {
-        ctx.fillStyle = Math.sin(t * 6 + sh.phase) > 0.2 ? '#ffe57f' : '#e6b83a';
-        ctx.fillRect(Math.round(sh.x - 2), Math.round(sh.y - 2), 3, 1);
-      }
-    }
-    for (const te of this.eco.tetras) {
-      if (te.depth !== 'front') continue;
-      const pair = Math.sin(t * 10 + te.phase) > 0 ? this.atlas.tetra.swimA : this.atlas.tetra.swimB;
-      this.drawSprite(ctx, te.facing === 1 ? pair.right : pair.left, te.x, te.y + 2);
-    }
-    for (const pel of this.eco.pellets) {
-      ctx.fillStyle = '#e8b954';
-      ctx.fillRect(Math.round(pel.x), Math.round(pel.y), 2, 1);
-    }
-    for (const b of this.eco.bubbles) {
-      ctx.fillStyle = b.bright ? '#ebffff' : '#96e4de';
-      ctx.fillRect(Math.round(b.x), Math.round(b.y), 1, 1);
     }
 
     // 6. REAL 68PX MIRRORED WATER REFLECTION + DYNAMIC WATER OPTICAL VEILS + CAUSTICS + MENISCUS
@@ -1203,6 +1470,115 @@ export class HD2DRenderer {
       // Sub-surface luminous horizon highlight (crisp icy crystal sheen for spring_mineral, warm jade for rainwater)
       ctx.fillStyle = isMineral ? 'rgba(176, 244, 255, 0.16)' : 'rgba(138, 226, 198, 0.12)';
       ctx.fillRect(2, activeWaterY + 1, WORLD_W - 4, 2);
+
+      // Hi-Bit Aquatic Fauna drawn AFTER main depth veil + light 16% water tint glaze for crisp clarity
+      const unlockedMut = this.phase4Overlay ? this.phase4Overlay.unlockedMutations : [];
+      const hasGoldback = unlockedMut.indexOf('shrimp_goldback') !== -1;
+      const hasSnow = unlockedMut.indexOf('shrimp_snow') !== -1;
+      const hasIvorySnail = unlockedMut.indexOf('snail_ivory') !== -1;
+
+      const drawAquaticShrimp = (sh: (typeof this.eco.shrimps)[number], idx: number) => {
+        this.drawContactShadow(ctx, sh.x, sh.y + 2, 6);
+        const hiAsset =
+          hasGoldback && idx % 2 === 0
+            ? HID_SHRIMP_GOLDBACK_A
+            : hasSnow && (idx % 2 === 1 || !hasGoldback)
+              ? HID_SHRIMP_SNOW_A
+              : Math.sin(t * 9 + sh.phase) > 0
+                ? HID_SHRIMP_WALK_A
+                : HID_SHRIMP_WALK_B;
+        const hiCanvas = renderHiDefFaunaCanvas(hiAsset);
+        if (hiCanvas) {
+          this.drawRareSpriteCanvas(ctx, hiCanvas, sh.x, sh.y + 2, sh.facing === 1);
+          return;
+        }
+        const rareAsset =
+          sh.mode !== 'flee' && hasGoldback && idx % 2 === 0
+            ? Math.sin(t * 9 + sh.phase) > 0
+              ? SHRIMP_GOLDBACK_A
+              : SHRIMP_GOLDBACK_B
+            : sh.mode !== 'flee' && hasSnow && (idx % 2 === 1 || !hasGoldback)
+              ? SHRIMP_SNOW_CRYSTAL
+              : null;
+        const rareCanvas = rareAsset ? renderRareCritterAsset(rareAsset) : null;
+        if (rareCanvas) {
+          this.drawRareSpriteCanvas(ctx, rareCanvas, sh.x, sh.y + 2, sh.facing === 1);
+        } else {
+          const pair = sh.mode === 'flee' ? this.atlas.shrimp.flee : Math.sin(t * 9 + sh.phase) > 0 ? this.atlas.shrimp.walkA : this.atlas.shrimp.walkB;
+          this.drawSprite(ctx, sh.facing === 1 ? pair.right : pair.left, sh.x, sh.y + 2);
+        }
+      };
+
+      const drawAquaticTetra = (te: (typeof this.eco.tetras)[number]) => {
+        const hiAsset = Math.sin(t * 10 + te.phase) > 0 ? HID_TETRA_SWIM_A : HID_TETRA_SWIM_B;
+        const hiCanvas = renderHiDefFaunaCanvas(hiAsset);
+        if (hiCanvas) {
+          this.drawRareSpriteCanvas(ctx, hiCanvas, te.x, te.y + 2, te.facing === 1);
+        } else {
+          const pair = Math.sin(t * 10 + te.phase) > 0 ? this.atlas.tetra.swimA : this.atlas.tetra.swimB;
+          this.drawSprite(ctx, te.facing === 1 ? pair.right : pair.left, te.x, te.y + 2);
+        }
+      };
+
+      for (const te of this.eco.tetras) {
+        if (te.depth === 'back') drawAquaticTetra(te);
+      }
+      for (let sIdx = 0; sIdx < this.eco.shrimps.length; sIdx++) {
+        if (this.eco.shrimps[sIdx].depth === 'back') drawAquaticShrimp(this.eco.shrimps[sIdx], sIdx);
+      }
+      for (const sn of this.eco.snails) {
+        this.drawContactShadow(ctx, sn.x, sn.y + 3, 6);
+        if (sn.tuckTimer <= 0 && sn.turnTimer <= 0) {
+          const snailAsset = hasIvorySnail
+            ? HID_SNAIL_IVORY_A
+            : Math.sin(t * 4.2 + sn.x * 0.1) > 0
+              ? HID_SNAIL_GLIDE_A
+              : HID_SNAIL_GLIDE_B;
+          const snailCanvas = renderHiDefFaunaCanvas(snailAsset);
+          if (snailCanvas) {
+            this.drawRareSpriteCanvas(ctx, snailCanvas, sn.x, sn.y + 3, sn.dir === 1);
+            continue;
+          }
+        }
+        const ivoryCanvas =
+          sn.tuckTimer <= 0 && sn.turnTimer <= 0 && hasIvorySnail
+            ? renderRareCritterAsset(SNAIL_IVORY_GLIDE)
+            : null;
+        if (ivoryCanvas) {
+          this.drawRareSpriteCanvas(ctx, ivoryCanvas, sn.x, sn.y + 3, sn.dir === 1);
+        } else {
+          const pair =
+            sn.tuckTimer > 0 ? this.atlas.snail.tuck : sn.turnTimer > 0 ? this.atlas.snail.front : this.atlas.snail.glide;
+          const sp = sn.turnTimer > 0 ? pair.right : sn.dir === 1 ? pair.right : pair.left;
+          this.drawSprite(ctx, sp, sn.x, sn.y + 3);
+        }
+      }
+      for (let sIdx = 0; sIdx < this.eco.shrimps.length; sIdx++) {
+        if (this.eco.shrimps[sIdx].depth === 'front') drawAquaticShrimp(this.eco.shrimps[sIdx], sIdx);
+      }
+      for (const te of this.eco.tetras) {
+        if (te.depth === 'front') drawAquaticTetra(te);
+      }
+      for (const pel of this.eco.pellets) {
+        ctx.fillStyle = '#e8b954';
+        ctx.fillRect(Math.round(pel.x), Math.round(pel.y), 2, 1);
+      }
+      for (const b of this.eco.bubbles) {
+        ctx.fillStyle = b.bright ? '#ebffff' : '#96e4de';
+        ctx.fillRect(Math.round(b.x), Math.round(b.y), 1, 1);
+      }
+
+      // Light 16% water tint glaze over aquatic fauna so they feel immersed without losing readability
+      ctx.fillStyle = `rgba(${topR}, ${topG}, ${topB}, 0.16)`;
+      ctx.beginPath();
+      ctx.moveTo(0, activeWaterY);
+      ctx.lineTo(WORLD_W - 1, activeWaterY);
+      for (let x = WORLD_W - 1; x >= 0; x--) {
+        const floor = Math.max(activeWaterY, Math.round(this.world.sandProfile[x]));
+        ctx.lineTo(x, floor);
+      }
+      ctx.closePath();
+      ctx.fill();
 
       const dayStrength = Math.max(0.12, 1 - this.eco.lightBlend * 0.45) * Math.max(0.25, 1 - this.eco.waterBloom * 0.8);
       const causticAlpha = (isMineral ? 0.44 : 0.32) * dayStrength;
@@ -1275,6 +1651,15 @@ export class HD2DRenderer {
     }
 
     for (const iso of this.eco.isopods) {
+      this.drawContactShadow(ctx, iso.x, iso.y + 1, 5);
+      if (iso.rollTimer <= 0 && iso.turnTimer <= 0) {
+        const isoAsset = Math.sin(t * 10 + iso.phase) > 0 ? HID_ISOPOD_WALK_A : HID_ISOPOD_WALK_B;
+        const isoCanvas = renderHiDefFaunaCanvas(isoAsset);
+        if (isoCanvas) {
+          this.drawRareSpriteCanvas(ctx, isoCanvas, iso.x, iso.y + 1, iso.dir === 1);
+          continue;
+        }
+      }
       const pair =
         iso.rollTimer > 0
           ? this.atlas.isopod.ball
@@ -1361,6 +1746,15 @@ export class HD2DRenderer {
 
     this.drawPhase4LifeAndWeather(ctx, activeWaterY, t);
     this.drawAmphibiousCrittersAndFocus(ctx, t);
+    if (this.viewportMode === 'play' && this.activeCutscene) {
+      drawCutsceneWorldFx(
+        ctx,
+        WORLD_W,
+        activeWaterY,
+        this.activeCutscene,
+        this.resolveCutsceneFocus(this.activeCutscene)
+      );
+    }
 
     // 8. Glass Algae & Fog + Visible Brush
     // 8. Front Glass Micro-Algae Filaments, Condensation Droplets & Magnetic Brush
@@ -1491,12 +1885,13 @@ export class HD2DRenderer {
     pixelScale: number,
     worldCenterX: number,
     worldCenterY: number,
-    withGalleryBg: boolean
+    withGalleryBg: boolean,
+    verticalShiftPx = 0
   ): void {
     ctx.clearRect(0, 0, canvasW, canvasH);
 
     const tankCx = rect.x + rect.w * 0.5;
-    const tankCy = rect.y + rect.h * 0.5;
+    const tankCy = rect.y + rect.h * 0.5 + verticalShiftPx;
     const drawX = Math.round(tankCx - worldCenterX * pixelScale);
     const drawY = Math.round(tankCy - worldCenterY * pixelScale);
     const drawW = Math.round(WORLD_W * pixelScale);
@@ -1640,6 +2035,9 @@ export class HD2DRenderer {
     ctx.restore();
 
     this.drawAdaGlassBorderAndFixtures(ctx, frameRect, canvasW, beamAlpha);
+    if (!this.isExportingPostcard && this.viewportMode === 'play' && this.activeCutscene) {
+      drawCutsceneScreenOverlay(ctx, canvasW, canvasH, this.activeCutscene);
+    }
 
     if (this.genesisOverlay && this.genesisOverlay.veilAlpha > 0.01) {
       ctx.fillStyle = `rgba(11, 23, 21, ${this.genesisOverlay.veilAlpha.toFixed(3)})`;
@@ -1846,22 +2244,29 @@ export class HD2DRenderer {
       if (leaf) ctx.drawImage(leaf, Math.round(this.eco.valleyTargetX - 8), Math.round(activeWaterY + 28));
     }
 
-    if (this.eco.cyclingMaturity >= 0.85 && this.eco.tetras.length > 0) {
-      const oto = this.getExtraSprite('oto', OTOCINCLUS);
-      if (oto) {
-        const ox = Math.round(WORLD_W * 0.52 + Math.sin(t * 0.45) * 65);
-        const oy = Math.round(activeWaterY + 26 + Math.cos(t * 0.9) * 8);
-        ctx.drawImage(oto, ox, oy);
+    const rarePos = this.getRareAquaticPositions();
+    if (rarePos.oto) {
+      const otoHi = renderHiDefFaunaCanvas(HID_OTO_SWIM);
+      if (otoHi) {
+        this.drawRareSpriteCanvas(ctx, otoHi, rarePos.oto.x, rarePos.oto.y, Math.cos(t * 0.45) > 0);
+      } else {
+        const oto = this.getExtraSprite('oto', OTOCINCLUS);
+        if (oto) ctx.drawImage(oto, rarePos.oto.x - 6, rarePos.oto.y - 5);
       }
-      const amano = this.getExtraSprite(
-        'amano',
-        AMANO_SHRIMP,
-        p4.unlockedMutations.indexOf('shrimp_goldback') !== -1 ? 'shrimp_goldback' : undefined
-      );
-      if (amano) {
-        const ax = Math.round(this.eco.valleyTargetX + Math.sin(t * 0.35 + 1.2) * 34);
-        const ay = Math.round(Math.min(TANK_BOTTOM_Y - 12, (this.world.sandProfile[ax] ?? activeWaterY + 38) - 7));
-        ctx.drawImage(amano, ax, ay);
+    }
+    if (rarePos.amano) {
+      const hasGoldbackRare = p4.unlockedMutations.indexOf('shrimp_goldback') !== -1;
+      const amanoHi = renderHiDefFaunaCanvas(hasGoldbackRare ? HID_SHRIMP_GOLDBACK_A : HID_AMANO_WALK);
+      this.drawContactShadow(ctx, rarePos.amano.x, rarePos.amano.y, 6);
+      if (amanoHi) {
+        this.drawRareSpriteCanvas(ctx, amanoHi, rarePos.amano.x, rarePos.amano.y, Math.cos(t * 0.35 + 1.2) > 0);
+      } else {
+        const amano = this.getExtraSprite(
+          'amano',
+          AMANO_SHRIMP,
+          hasGoldbackRare ? 'shrimp_goldback' : undefined
+        );
+        if (amano) ctx.drawImage(amano, rarePos.amano.x - 6, rarePos.amano.y - 5);
       }
     }
 
@@ -1912,12 +2317,24 @@ export class HD2DRenderer {
       }
     }
 
-    if (p4.weather === 'tropical_shower' && (!this.genesisOverlay || this.genesisOverlay.waterFillLevel > 0.5)) {
-      ctx.fillStyle = 'rgba(182, 238, 246, 0.34)';
-      for (let i = 0; i < 26; i++) {
-        const rx = Math.round((i * 29 + t * 52) % (WORLD_W - 16)) + 8;
-        const ry = Math.round(((i * 41 + t * 185) % Math.max(40, activeWaterY - 12)));
-        ctx.fillRect(rx, ry, 1, 4);
+    if ((p4.babyFrogletCount ?? 0) > 0 || p4.tadpoleCount > 0) {
+      const frogletCanvas = renderRareCritterAsset(BABY_FROGLET);
+      if (frogletCanvas) {
+        const hopY = Math.sin(t * 3.2) > 0.6 ? -1 : 0;
+        this.drawRareSpriteCanvas(
+          ctx,
+          frogletCanvas,
+          this.eco.bromeliadPos.x + 12,
+          this.eco.bromeliadPos.y + 1 + hopY,
+          false
+        );
+      }
+    }
+
+    if (this.viewportMode === 'play' && p4.activeDrama) {
+      const anchor = this.resolveDramaAnchor(p4.activeDrama.primarySpecies);
+      if (anchor) {
+        drawDramaEmoteBubble(ctx, anchor.x, anchor.y - 4, p4.activeDrama.emote, p4.activeDrama.elapsedSec);
       }
     }
   }
@@ -1997,7 +2414,19 @@ export class HD2DRenderer {
             : c.state === 'hop'
               ? 'goby_hop'
               : 'stiphodon_goby';
-      const sprite = this.getExtraSprite(key, asset);
+      const hiAsset =
+        c.species === 'vampire_crab'
+          ? c.state === 'claw_wave' && altFrame
+            ? HID_CRAB_WAVE
+            : HID_CRAB_IDLE
+          : c.species === 'fire_newt'
+            ? isNewtSwim
+              ? HID_NEWT_SWIM
+              : HID_NEWT_LAND
+            : c.state === 'hop'
+              ? HID_GOBY_HOP
+              : HID_GOBY_REST;
+      const hiSprite = renderHiDefFaunaCanvas(hiAsset);
       const bobY =
         c.species === 'vampire_crab' && c.state === 'claw_wave' && this.viewportMode !== 'showcase'
           ? Math.round(Math.sin(t * 4.5 + c.phase) * 0.6)
@@ -2005,12 +2434,18 @@ export class HD2DRenderer {
       const dx = Math.round(c.x);
       const dy = Math.round(c.y + bobY);
 
-      if (sprite) {
-        ctx.save();
-        ctx.translate(dx, dy - Math.floor(sprite.height * 0.5));
-        if (c.facing === -1) ctx.scale(-1, 1);
-        ctx.drawImage(sprite, -Math.floor(sprite.width * 0.5), 0);
-        ctx.restore();
+      this.drawContactShadow(ctx, dx, dy + 1, c.species === 'fire_newt' ? 8 : 6);
+      if (hiSprite) {
+        this.drawRareSpriteCanvas(ctx, hiSprite, dx, dy + 2, c.facing === 1);
+      } else {
+        const sprite = this.getExtraSprite(key, asset);
+        if (sprite) {
+          ctx.save();
+          ctx.translate(dx, dy - Math.floor(sprite.height * 0.5));
+          if (c.facing === -1) ctx.scale(-1, 1);
+          ctx.drawImage(sprite, -Math.floor(sprite.width * 0.5), 0);
+          ctx.restore();
+        }
       }
       if (c.hasBreathingHalo || this.eco.hasSpeciesHalo(c.species)) {
         this.drawBreathingHalo(ctx, dx, dy - 1, t, '118, 252, 232');
@@ -2022,15 +2457,21 @@ export class HD2DRenderer {
       this.drawBreathingHalo(ctx, s0.x, s0.y - 2, t, '255, 224, 120');
     }
 
-    if (this.inspectFocus && t <= this.inspectFocus.until) {
-      const fx = Math.round(this.inspectFocus.x);
-      const fy = Math.round(this.inspectFocus.y);
+    const liveFocus =
+      this.macroTrack && t <= this.macroTrack.until
+        ? this.resolveTrackTarget(this.macroTrack.speciesId)
+        : this.inspectFocus && t <= this.inspectFocus.until
+          ? this.inspectFocus
+          : null;
+    if (liveFocus) {
+      const fx = Math.round(liveFocus.x);
+      const fy = Math.round(liveFocus.y);
       const pulse = 0.6 + 0.4 * Math.sin(t * 6);
-      const r = 10;
+      const r = this.macroTrack && t <= this.macroTrack.until ? 11 : 10;
       ctx.save();
       ctx.strokeStyle = `rgba(130, 250, 228, ${pulse.toFixed(2)})`;
       ctx.lineWidth = 1;
-      // 4 crisp corner brackets around inspected subject
+      // 4 crisp corner brackets around inspected/tracked subject
       const arm = 4;
       ctx.beginPath();
       ctx.moveTo(fx - r, fy - r + arm); ctx.lineTo(fx - r, fy - r); ctx.lineTo(fx - r + arm, fy - r);
@@ -2055,7 +2496,36 @@ export class HD2DRenderer {
 
   public render(): void {
     this.renderPixelWorld();
-    const scale = this.getHeightFitScale() * this.zoom * this.dpr;
+    let effZoom = this.zoom;
+    let effCamX = this.camX;
+    let effCamY = this.camY;
+    if (
+      this.viewportMode === 'play' &&
+      this.activeCutscene &&
+      this.activeCutscene.cameraWeight > 0.005
+    ) {
+      const cw = this.activeCutscene.cameraWeight;
+      effZoom = Math.min(2.4, this.zoom + this.activeCutscene.zoomBoost * cw);
+      if (this.activeCutscene.zoomBoost > 0) {
+        const focus = this.resolveCutsceneFocus(this.activeCutscene);
+        effCamX = this.camX + (focus.x - this.camX) * cw * 0.65;
+        effCamY = this.camY + (focus.y - this.camY) * cw * 0.5;
+        const effBaseScale = this.getHeightFitScale() * effZoom;
+        const halfVisW = (this.tankRect.w * 0.5) / Math.max(0.01, effBaseScale);
+        const halfVisH = (this.tankRect.h * 0.5) / Math.max(0.01, effBaseScale);
+        if (halfVisW * 2 >= WORLD_W) {
+          effCamX = WORLD_W * 0.5;
+        } else {
+          effCamX = Math.max(halfVisW, Math.min(WORLD_W - halfVisW, effCamX));
+        }
+        if (halfVisH * 2 >= WORLD_H) {
+          effCamY = WORLD_H * 0.5;
+        } else {
+          effCamY = Math.max(halfVisH, Math.min(WORLD_H - halfVisH, effCamY));
+        }
+      }
+    }
+    const scale = this.getHeightFitScale() * effZoom * this.dpr;
     const scaledRect: TankViewportRect = {
       x: Math.round(this.tankRect.x * this.dpr),
       y: Math.round(this.tankRect.y * this.dpr),
@@ -2068,9 +2538,10 @@ export class HD2DRenderer {
       this.screenCanvas.height,
       scaledRect,
       scale,
-      this.camX,
-      this.camY,
-      true
+      effCamX,
+      effCamY,
+      true,
+      Math.round(this.overviewDockShiftY * this.dpr)
     );
   }
 

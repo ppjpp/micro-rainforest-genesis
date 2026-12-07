@@ -84,17 +84,25 @@ function drawStaggeredTag(
   placed: PlacedLabelRect[],
   viewW: number,
   viewH: number,
-  uiScale: number
+  uiScale: number,
+  fontSize: number
 ): void {
   if (anchorX < -6 || anchorX > viewW + 6 || anchorY < -6 || anchorY > viewH + 6) {
     return;
   }
-  const padX = Math.round(6 * uiScale);
-  const charW = Math.round(10.5 * uiScale);
-  const boxW = Math.max(Math.round(44 * uiScale), Math.min(Math.round(132 * uiScale), label.length * charW + padX * 2));
+  const padX = Math.round(7 * uiScale);
+  const measuredW =
+    typeof ctx.measureText === 'function'
+      ? ctx.measureText(label).width
+      : label.length * fontSize * 0.92;
+  const safeTextW = Number.isFinite(measuredW) && measuredW > 0 ? measuredW : label.length * fontSize * 0.92;
+  const boxW = Math.max(
+    Math.round(44 * uiScale),
+    Math.min(Math.round(156 * uiScale), Math.ceil(safeTextW) + padX * 2)
+  );
   const boxH = Math.round(17 * uiScale);
   const margin = Math.round(6 * uiScale);
-  let lx = Math.max(margin, Math.min(viewW - boxW - margin, anchorX - boxW * 0.5));
+  const lx = Math.max(margin, Math.min(viewW - boxW - margin, anchorX - boxW * 0.5));
   let ly = Math.max(margin + 2, Math.min(viewH - boxH - margin, anchorY - boxH - Math.round(8 * uiScale)));
 
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -156,27 +164,28 @@ export function drawEcoLensOverlay(
 
   const safeScale = scale > 0.05 ? scale : 1;
   const uiScale = Math.max(1, Math.min(2.6, viewW / 350));
+  const fontSize = Math.round(10.5 * uiScale);
   const toX = (wx: number) => (wx - viewX) * safeScale;
   const toY = (wy: number) => (wy - viewY) * safeScale;
   const pulse = 0.55 + 0.45 * Math.sin(elapsedSec * 3.2);
+  const topBannerY = viewH >= 320 * uiScale ? Math.round(56 * uiScale) : Math.round(10 * uiScale);
 
   ctx.save();
   ctx.fillStyle = 'rgba(6, 14, 18, 0.28)';
   ctx.fillRect(0, 0, viewW, viewH);
-  ctx.font = `${Math.round(10.5 * uiScale)}px sans-serif`;
+  ctx.font = `${fontSize}px sans-serif`;
 
   if (mode === 'nitrogen') {
     const floraPts = snapshot.floraPoints ?? [];
     const critters = snapshot.critterPoints ?? [];
     const baseSubY = toY(Math.min(snapshot.worldH - 20, snapshot.waterY + 58));
 
-    // Top plain-Chinese summary banner (positioned clear of upper tank glass edge)
     const highNutrients = snapshot.ammonia > 0.25 || snapshot.nitrite > 0.25 || snapshot.nitrate > 25;
     const summaryText = highNutrients
       ? '养分偏高 · 建议多插水草或轻换一点水'
       : '水质净吸顺畅 · 水草正吃掉多余肥料';
     const bannerX = Math.round(12 * uiScale);
-    const bannerY = Math.round(12 * uiScale);
+    const bannerY = topBannerY;
     const bannerW = Math.min(viewW - bannerX * 2, Math.round(238 * uiScale));
     const bannerH = Math.round(24 * uiScale);
     ctx.fillStyle = 'rgba(10, 22, 26, 0.86)';
@@ -186,6 +195,20 @@ export function drawEcoLensOverlay(
     ctx.strokeRect(bannerX, bannerY, bannerW, bannerH);
     ctx.fillStyle = highNutrients ? '#ffe28a' : '#b8ffea';
     ctx.fillText(summaryText, bannerX + Math.round(8 * uiScale), bannerY + Math.round(16 * uiScale));
+
+    // Prefer in-viewport flora targets; never clamp off-screen targets to screen edges
+    const visibleFlora: Array<{ px: number; py: number }> = [];
+    const allProjectedFlora: Array<{ px: number; py: number }> = [];
+    for (let i = 0; i < floraPts.length; i++) {
+      const px = toX(floraPts[i].x);
+      const py = toY(floraPts[i].y);
+      const proj = { px, py };
+      allProjectedFlora.push(proj);
+      if (px >= 8 && px <= viewW - 8 && py >= 8 && py <= viewH - 8) {
+        visibleFlora.push(proj);
+      }
+    }
+    const targetFloraPool = visibleFlora.length > 0 ? visibleFlora : allProjectedFlora;
 
     const sourceXs: number[] = [];
     for (let i = 0; i < critters.length; i++) {
@@ -210,10 +233,10 @@ export function drawEcoLensOverlay(
         ctx.fill();
       }
 
-      if (floraPts.length > 0) {
-        const target = floraPts[s % floraPts.length];
-        const tx = Math.max(16, Math.min(viewW - 16, toX(target.x)));
-        const ty = toY(target.y);
+      if (targetFloraPool.length > 0) {
+        const target = targetFloraPool[s % targetFloraPool.length];
+        const tx = target.px;
+        const ty = target.py;
         ctx.strokeStyle = `rgba(110, 245, 213, ${(0.55 + pulse * 0.35).toFixed(2)})`;
         ctx.lineWidth = Math.max(1.5, 1.4 * uiScale);
         ctx.beginPath();
@@ -244,18 +267,22 @@ export function drawEcoLensOverlay(
     }
   } else if (mode === 'microclimate') {
     const waterLineY = toY(snapshot.waterY);
-    const canopyLimitY = Math.max(48 * uiScale, waterLineY - 12 * uiScale);
 
-    ctx.lineWidth = Math.max(1.6, 1.5 * uiScale);
-    for (let b = 0; b < 3; b++) {
-      const ribbonY = 42 * uiScale + (b / 3) * (canopyLimitY - 42 * uiScale);
-      const drift = ((elapsedSec * 42 + b * 95) % Math.max(180, viewW)) - 60;
-      ctx.strokeStyle = `rgba(128, 248, 224, ${(0.34 + pulse * 0.25).toFixed(2)})`;
-      ctx.beginPath();
-      ctx.moveTo(drift, ribbonY);
-      ctx.lineTo(drift + 58 * uiScale, ribbonY - 6 * uiScale);
-      ctx.lineTo(drift + 112 * uiScale, ribbonY + 2 * uiScale);
-      ctx.stroke();
+    // Draw aerial humidity ribbons only when aerial canopy zone is actually visible
+    if (waterLineY > 36 * uiScale) {
+      const canopyStartY = Math.min(waterLineY - 16 * uiScale, topBannerY + Math.round(30 * uiScale));
+      const canopySpan = Math.max(12 * uiScale, waterLineY - 12 * uiScale - canopyStartY);
+      ctx.lineWidth = Math.max(1.6, 1.5 * uiScale);
+      for (let b = 0; b < 3; b++) {
+        const ribbonY = canopyStartY + (b / 3) * canopySpan;
+        const drift = ((elapsedSec * 42 + b * 95) % Math.max(180, viewW)) - 60;
+        ctx.strokeStyle = `rgba(128, 248, 224, ${(0.34 + pulse * 0.25).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.moveTo(drift, ribbonY);
+        ctx.lineTo(drift + 58 * uiScale, ribbonY - 6 * uiScale);
+        ctx.lineTo(drift + 112 * uiScale, ribbonY + 2 * uiScale);
+        ctx.stroke();
+      }
     }
 
     const wfX = Math.max(36 * uiScale, Math.min(viewW - 36 * uiScale, toX(snapshot.waterfallX)));
@@ -269,7 +296,7 @@ export function drawEcoLensOverlay(
     }
 
     const bx = Math.round(12 * uiScale);
-    const by = Math.round(12 * uiScale);
+    const by = topBannerY;
     const bw = Math.round(142 * uiScale);
     const bh = Math.round(22 * uiScale);
     ctx.fillStyle = 'rgba(10, 24, 28, 0.86)';
@@ -304,7 +331,8 @@ export function drawEcoLensOverlay(
         placed,
         viewW,
         viewH,
-        uiScale
+        uiScale,
+        fontSize
       );
     }
 
@@ -320,7 +348,8 @@ export function drawEcoLensOverlay(
         placed,
         viewW,
         viewH,
-        uiScale
+        uiScale,
+        fontSize
       );
     }
 
@@ -336,7 +365,8 @@ export function drawEcoLensOverlay(
         placed,
         viewW,
         viewH,
-        uiScale
+        uiScale,
+        fontSize
       );
     }
   }

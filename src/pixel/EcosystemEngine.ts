@@ -5,6 +5,7 @@ import {
   stepAmphibiousCritters,
   type AmphibiousCritter,
 } from '../engine/AmphibiousCritters';
+import type { ForestReactionCue } from '../engine/CutsceneDirector';
 import {
   computeRecipeChemistrySummary,
   getRecipeWaterY,
@@ -1127,7 +1128,7 @@ export class EcosystemEngine {
   public inspectAt(wx: number, wy: number): TapInspectHit | null {
     for (let i = 0; i < this.amphibiousCritters.length; i++) {
       const ac = this.amphibiousCritters[i];
-      if (Math.hypot(ac.x - wx, ac.y - 4 - wy) < 18) {
+      if (Math.hypot(ac.x - wx, ac.y - 4 - wy) < 20) {
         const hadHalo = dismissCritterHalo(this.amphibiousCritters, ac.id);
         this.dismissSpeciesHalo(ac.species);
         return { targetId: ac.species, x: ac.x, y: ac.y - 4, hadHalo };
@@ -1135,7 +1136,7 @@ export class EcosystemEngine {
     }
 
     for (const f of this.frogs) {
-      if (Math.hypot(f.x - wx, f.y - 6 - wy) < 19) {
+      if (Math.hypot(f.x - wx, f.y - 6 - wy) < 21) {
         const sp = f.species === 'cobalt' ? 'cobalt_dart' : 'golden_dart';
         const hadHalo = this.dismissSpeciesHalo(sp) || this.dismissSpeciesHalo(`${f.species}_frog`);
         return { targetId: sp, x: f.x, y: f.y - 6, hadHalo };
@@ -1161,7 +1162,7 @@ export class EcosystemEngine {
     }
 
     for (const iso of this.isopods) {
-      if (Math.hypot(iso.x - wx, iso.y - 3 - wy) < 15) {
+      if (Math.hypot(iso.x - wx, iso.y - 3 - wy) < 20) {
         return {
           targetId: 'rubber_isopod',
           x: iso.x,
@@ -1172,7 +1173,7 @@ export class EcosystemEngine {
     }
 
     for (const sn of this.snails) {
-      if (Math.hypot(sn.x - wx, sn.y - 4 - wy) < 16) {
+      if (Math.hypot(sn.x - wx, sn.y - 4 - wy) < 20) {
         return {
           targetId: 'mystery_snail',
           x: sn.x,
@@ -1183,7 +1184,7 @@ export class EcosystemEngine {
     }
 
     for (const sh of this.shrimps) {
-      if (Math.hypot(sh.x - wx, sh.y - 2 - wy) < 15) {
+      if (Math.hypot(sh.x - wx, sh.y - 2 - wy) < 20) {
         return {
           targetId: 'cherry_shrimp',
           x: sh.x,
@@ -1194,7 +1195,7 @@ export class EcosystemEngine {
     }
 
     for (const te of this.tetras) {
-      if (Math.hypot(te.x - wx, te.y - wy) < 14) {
+      if (Math.hypot(te.x - wx, te.y - wy) < 20) {
         return {
           targetId: 'tetra',
           x: te.x,
@@ -2614,6 +2615,64 @@ export class EcosystemEngine {
       }
       s.y -= s.vy * sec;
       s.x += Math.sin(this.elapsed * 2 + s.phase) * 4 * sec;
+    }
+  }
+
+  public applyForestReaction(cue: ForestReactionCue): void {
+    if (cue.windPulse > 0) {
+      this.windEnergy = Math.max(this.windEnergy, Math.min(1.25, cue.windPulse));
+      this.windWaveX = 0;
+    }
+    const ripples = Math.max(0, Math.min(6, Math.round(cue.rippleCount)));
+    for (let i = 0; i < ripples; i++) {
+      const rx = 120 + (i * 380) / Math.max(1, ripples);
+      this.ripples.push({ x: rx, radius: 1.5, age: 0, life: 0.95 });
+    }
+    if (cue.oxygenWave) {
+      let pushed = 0;
+      for (let i = 0; i < this.stems.length && pushed < 14 && this.bubbles.length < 96; i++) {
+        const st = this.stems[i];
+        this.bubbles.push({
+          x: st.x + ((i % 3) - 1) * 3,
+          y: Math.max(this.waterY + 4, st.baseY - 12),
+          vy: 16 + (i % 4) * 3,
+          phase: i * 0.65,
+          bright: true,
+        });
+        pushed += 1;
+      }
+      for (let i = pushed; i < 14 && this.bubbles.length < 96; i++) {
+        const bx = 100 + ((i * 31) % 440);
+        const by = Math.max(this.waterY + 12, this.sandAt(bx) - 4);
+        this.bubbles.push({
+          x: bx,
+          y: by,
+          vy: 15 + (i % 4) * 2.5,
+          phase: i * 0.8,
+          bright: true,
+        });
+      }
+    }
+    if (cue.sporeRain) {
+      const spanY = Math.max(40, this.waterY - 42);
+      for (let i = 0; i < 12 && this.spores.length < 48; i++) {
+        this.spores.push({
+          x: 42 + ((i * 53) % (WORLD_W - 84)),
+          y: 26 + ((i * 19) % spanY),
+          vy: -(4 + (i % 3) * 1.5),
+          phase: i * 0.7,
+          cyan: i % 2 === 0,
+          age: 0,
+          life: 2.2,
+        });
+      }
+    }
+    if (cue.frogHopCue) {
+      for (let i = 0; i < this.frogs.length; i++) {
+        if (this.frogs[i].state === 'idle') {
+          this.frogs[i].stateTimer = Math.min(this.frogs[i].stateTimer, 0.2);
+        }
+      }
     }
   }
 }
