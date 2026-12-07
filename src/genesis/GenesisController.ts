@@ -351,10 +351,42 @@ export class GenesisController {
     return this.cycling.toggleLightDim();
   }
 
-  public toggleStep7Fauna(f: StarterFaunaId): { active: boolean; toxicRisk: boolean } {
+  public getStep7BioLoad(): number {
+    const weights: Record<StarterFaunaId, number> = {
+      shrimp: 0.5,
+      snail: 0.5,
+      tetra: 1.0,
+      vampire_crab: 1.0,
+      stiphodon_goby: 1.0,
+      cobalt_frog: 1.5,
+      golden_frog: 1.5,
+      fire_newt: 1.5,
+    };
+    let total = 0;
+    for (let i = 0; i < this.cycledFaunaUnlocked.length; i++) {
+      total += weights[this.cycledFaunaUnlocked[i]] ?? 1;
+    }
+    return Math.round(total * 10) / 10;
+  }
+
+  public toggleStep7Fauna(f: StarterFaunaId): { active: boolean; toxicRisk: boolean; overCapacity?: boolean } {
+    const weights: Record<StarterFaunaId, number> = {
+      shrimp: 0.5,
+      snail: 0.5,
+      tetra: 1.0,
+      vampire_crab: 1.0,
+      stiphodon_goby: 1.0,
+      cobalt_frog: 1.5,
+      golden_frog: 1.5,
+      fire_newt: 1.5,
+    };
     const idx = this.cycledFaunaUnlocked.indexOf(f);
     let active = false;
     if (idx === -1) {
+      const nextLoad = this.getStep7BioLoad() + (weights[f] ?? 1);
+      if (nextLoad > 4.5 + 0.01) {
+        return { active: false, toxicRisk: false, overCapacity: true };
+      }
       this.cycledFaunaUnlocked.push(f);
       if (this.recipe.starterFauna.indexOf(f) === -1) {
         this.recipe.starterFauna.push(f);
@@ -362,9 +394,11 @@ export class GenesisController {
       active = true;
     } else {
       this.cycledFaunaUnlocked.splice(idx, 1);
+      const rIdx = this.recipe.starterFauna.indexOf(f);
+      if (rIdx !== -1) this.recipe.starterFauna.splice(rIdx, 1);
       active = false;
     }
-    const isSensitive = f === 'tetra' || f === 'cobalt_frog' || f === 'golden_frog';
+    const isSensitive = f === 'tetra' || f === 'cobalt_frog' || f === 'golden_frog' || f === 'fire_newt';
     const snap = this.cycling.getSnapshot();
     const toxicRisk = active && isSensitive && (snap.ammonia > 0.35 || snap.nitrite > 0.45);
     return { active, toxicRisk };

@@ -12,18 +12,42 @@ import {
 import { getPixelAtlas, type PixelSpriteAtlas, type SpriteFrame } from './PixelSprites';
 import {
   AMANO_SHRIMP,
+  FIRE_NEWT_BASK,
   FIRE_NEWT_LAND,
   FIRE_NEWT_SWIM,
+  FIRE_NEWT_SWIM_B,
   GLASS_FROG,
   LEAF_LITTER,
   OTOCINCLUS,
   PLANARIA_WORM,
   STIPHODON_GOBY,
+  STIPHODON_GOBY_HOP,
   TADPOLE_PAIR,
   VAMPIRE_CRAB,
+  VAMPIRE_CRAB_STEP,
+  VAMPIRE_CRAB_WAVE,
   applyVariantLegend,
   renderPixelGridToCanvas,
 } from './ExtraSprites';
+import {
+  BROMELIAD_CUP_LUX,
+  FERN_VINE_TIP_DEW,
+  GLOW_SHROOM_CLUSTER,
+  GLOW_SHROOM_PULSE,
+  MONSTERA_LEAF_FENESTRATED,
+  ORCHID_BLOOM_DETAILED,
+  renderFloraAsset,
+} from './FloraSprites';
+import {
+  drawSubstratePebbleMicroDetail,
+  drawUnderwaterCaustics,
+  drawWetWaterlineBand,
+} from './HardscapeDetails';
+import {
+  drawCanopyMistRibbons,
+  drawTyndallSunbeams,
+  drawWaterfallSprayMist,
+} from './AtmosphereFx';
 import { FAR_PARALLAX_PAD, MIDBACK_PARALLAX_PAD, type BakedWorld } from './WorldBaker';
 import type { GenesisParticle } from '../genesis/GenesisController';
 import {
@@ -445,10 +469,15 @@ export class HD2DRenderer {
           ctx.fillRect(mx - dir, my, 1, 1);
         }
         if (i === pts.length - 2) {
-          ctx.fillStyle = PALETTE.moss.dark;
-          ctx.fillRect(Math.round(b.x), Math.round(b.y), 1, 2);
-          ctx.fillStyle = PALETTE.moss.dew;
-          ctx.fillRect(Math.round(b.x), Math.round(b.y) + 2, 1, 1);
+          const tipSprite = renderFloraAsset(FERN_VINE_TIP_DEW);
+          if (tipSprite) {
+            ctx.drawImage(tipSprite, Math.round(b.x - 4), Math.round(b.y - 2));
+          } else {
+            ctx.fillStyle = PALETTE.moss.dark;
+            ctx.fillRect(Math.round(b.x), Math.round(b.y), 1, 2);
+            ctx.fillStyle = PALETTE.moss.dew;
+            ctx.fillRect(Math.round(b.x), Math.round(b.y) + 2, 1, 1);
+          }
         }
       }
     }
@@ -917,6 +946,11 @@ export class HD2DRenderer {
       ctx.drawImage(this.world.midHardscapeCanvas, 0, dropY);
       ctx.drawImage(this.world.mossCanvasMid, 0, dropY);
     }
+    if (subAlpha >= 0.65) {
+      drawSubstratePebbleMicroDetail(ctx, this.world.sandProfile, WORLD_W, 42);
+    }
+    drawCanopyMistRibbons(ctx, WORLD_W, activeWaterY, this.eco.humidityPct, t, this.eco.lightBlend < 1.2);
+    drawTyndallSunbeams(ctx, WORLD_W, activeWaterY, t, Math.max(0, 1 - this.eco.lightBlend * 0.7));
     this.drawWaterfall(ctx, activeWaterY, isFlowing, Boolean(this.genesisOverlay?.waterfallPreview));
 
     if (this.eco.woodBiofilm > 0.06 && this.world.recipe.hardscape === 'azalea_wood') {
@@ -956,7 +990,16 @@ export class HD2DRenderer {
       }
     }
     for (const mn of this.eco.monsteraLeaves) {
-      this.drawSprite(ctx, mn.side === 'left' ? this.atlas.monstera.right : this.atlas.monstera.left, mn.x, mn.y);
+      const fLeaf = renderFloraAsset(MONSTERA_LEAF_FENESTRATED);
+      if (fLeaf) {
+        ctx.save();
+        ctx.translate(Math.round(mn.x), Math.round(mn.y - 10));
+        if (mn.side === 'right') ctx.scale(-1, 1);
+        ctx.drawImage(fLeaf, -8, 0);
+        ctx.restore();
+      } else {
+        this.drawSprite(ctx, mn.side === 'left' ? this.atlas.monstera.right : this.atlas.monstera.left, mn.x, mn.y);
+      }
     }
     this.drawHangingVines(ctx);
     this.drawAerialFerns(ctx);
@@ -970,7 +1013,12 @@ export class HD2DRenderer {
       this.drawSprite(ctx, this.atlas.fittonia, ft.x, ft.y + 1);
     }
     for (const bm of this.eco.bromeliadMinis) {
-      this.drawSprite(ctx, this.atlas.bromeliadMini, bm.x, bm.y + 2);
+      const lux = renderFloraAsset(BROMELIAD_CUP_LUX);
+      if (lux) {
+        ctx.drawImage(lux, Math.round(bm.x - 9), Math.round(bm.y - 9));
+      } else {
+        this.drawSprite(ctx, this.atlas.bromeliadMini, bm.x, bm.y + 2);
+      }
     }
 
     for (const jo of this.eco.jewelOrchids) {
@@ -982,12 +1030,23 @@ export class HD2DRenderer {
     }
 
     if (this.eco.hasDendrobium) {
-      this.drawSprite(ctx, this.atlas.dendrobium, this.eco.dendrobiumPos.x, this.eco.dendrobiumPos.y + 2);
+      const dSprite = renderFloraAsset(ORCHID_BLOOM_DETAILED);
+      if (dSprite) {
+        ctx.drawImage(dSprite, Math.round(this.eco.dendrobiumPos.x - 8), Math.round(this.eco.dendrobiumPos.y - 13));
+      } else {
+        this.drawSprite(ctx, this.atlas.dendrobium, this.eco.dendrobiumPos.x, this.eco.dendrobiumPos.y + 2);
+      }
     }
 
     for (const m of this.eco.mushroomClusters) {
-      const asset = m.type === 'cyan' ? this.atlas.mushCyan : this.atlas.mushAmber;
-      this.drawSprite(ctx, asset.body, m.x, m.y + 1);
+      const glowPulse = this.eco.lightBlend > 0.7 && Math.sin(t * 2.8 + m.x) > 0;
+      const mSprite = renderFloraAsset(glowPulse ? GLOW_SHROOM_PULSE : GLOW_SHROOM_CLUSTER);
+      if (mSprite && m.type === 'cyan') {
+        ctx.drawImage(mSprite, Math.round(m.x - 6), Math.round(m.y - 8));
+      } else {
+        const asset = m.type === 'cyan' ? this.atlas.mushCyan : this.atlas.mushAmber;
+        this.drawSprite(ctx, asset.body, m.x, m.y + 1);
+      }
     }
 
     for (const trap of this.eco.flytraps) {
@@ -1177,6 +1236,11 @@ export class HD2DRenderer {
             ? '#9fe7f5'
             : PALETTE.water.meniscus;
         ctx.fillRect(x, wy, 1, 1);
+      }
+      drawUnderwaterCaustics(ctx, 0, activeWaterY, WORLD_W, TANK_BOTTOM_Y - activeWaterY, t, dayStrength);
+      drawWetWaterlineBand(ctx, WORLD_W, activeWaterY, t);
+      if (isFlowing) {
+        drawWaterfallSprayMist(ctx, this.world.waterfallX, activeWaterY, this.eco.flowIntensity, t);
       }
       this.drawFloatingFrogbit(ctx, activeWaterY);
 
@@ -1896,16 +1960,43 @@ export class HD2DRenderer {
     for (let i = 0; i < critters.length; i++) {
       const c = critters[i];
       const isNewtSwim = c.species === 'fire_newt' && (c.state === 'swim' || c.state === 'dive_in');
+      const altFrame = Math.sin(t * 5.2 + c.phase) > 0;
       const asset =
         c.species === 'vampire_crab'
-          ? VAMPIRE_CRAB
+          ? c.state === 'claw_wave' && altFrame
+            ? VAMPIRE_CRAB_WAVE
+            : c.state === 'shore_patrol' && altFrame
+              ? VAMPIRE_CRAB_STEP
+              : VAMPIRE_CRAB
           : c.species === 'fire_newt'
             ? isNewtSwim
-              ? FIRE_NEWT_SWIM
-              : FIRE_NEWT_LAND
-            : STIPHODON_GOBY;
+              ? altFrame
+                ? FIRE_NEWT_SWIM_B
+                : FIRE_NEWT_SWIM
+              : c.state === 'bask'
+                ? FIRE_NEWT_BASK
+                : FIRE_NEWT_LAND
+            : c.state === 'hop'
+              ? STIPHODON_GOBY_HOP
+              : STIPHODON_GOBY;
       const key =
-        c.species === 'fire_newt' ? (isNewtSwim ? 'newt_swim' : 'newt_land') : c.species;
+        c.species === 'vampire_crab'
+          ? c.state === 'claw_wave' && altFrame
+            ? 'crab_wave'
+            : c.state === 'shore_patrol' && altFrame
+              ? 'crab_step'
+              : 'vampire_crab'
+          : c.species === 'fire_newt'
+            ? isNewtSwim
+              ? altFrame
+                ? 'newt_swim_b'
+                : 'newt_swim'
+              : c.state === 'bask'
+                ? 'newt_bask'
+                : 'newt_land'
+            : c.state === 'hop'
+              ? 'goby_hop'
+              : 'stiphodon_goby';
       const sprite = this.getExtraSprite(key, asset);
       const bobY =
         c.species === 'vampire_crab' && c.state === 'claw_wave' && this.viewportMode !== 'showcase'

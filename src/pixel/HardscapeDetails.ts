@@ -87,7 +87,7 @@ export function drawUnderwaterCaustics(
 
 export function drawSubstratePebbleMicroDetail(
   ctx: CanvasRenderingContext2D,
-  sandProfile: readonly number[],
+  sandProfile: readonly number[] | Float32Array,
   width: number,
   seed = 42
 ): void {

@@ -430,6 +430,7 @@ export class EcosystemEngine {
   public shrimpGrazingCount = 0;
   public isopodRollCount = 0;
   public frogBathingCount = 0;
+  public lastCutSpeciesCounts: Record<string, number> = {};
   public prunedCount = 0;
   public hasTadpole = false;
   public hasTreeFrog = true;
@@ -538,7 +539,16 @@ export class EcosystemEngine {
     }
     if (!options.emptyFauna) {
       this.applyStarterFauna(
-        options.recipe?.starterFauna ?? ['tetra', 'shrimp', 'snail', 'cobalt_frog', 'golden_frog'],
+        options.recipe?.starterFauna ?? [
+          'tetra',
+          'shrimp',
+          'snail',
+          'cobalt_frog',
+          'golden_frog',
+          'vampire_crab',
+          'fire_newt',
+          'stiphodon_goby',
+        ],
         Boolean(options.showcaseMaximal),
         options.recipe?.microbePioneers.indexOf('biolum_spore') !== -1
       );
@@ -999,8 +1009,10 @@ export class EcosystemEngine {
     }
 
     const wfX = this.hooks.getWaterfallX ? this.hooks.getWaterfallX() : 108;
-    this.amphibiousCritters =
-      fauna.length > 0 || maximal ? createInitialAmphibiousCritters(this.waterY, wfX) : [];
+    const allAmp = createInitialAmphibiousCritters(this.waterY, wfX);
+    this.amphibiousCritters = maximal
+      ? allAmp
+      : allAmp.filter((c) => has(c.species));
   }
 
   private seedAtmosphere(maximal: boolean, spawnInitialFly: boolean): void {
@@ -1403,6 +1415,7 @@ export class EcosystemEngine {
 
   public cutAlongSegment(x0: number, y0: number, x1: number, y1: number): number {
     let cuts = 0;
+    this.lastCutSpeciesCounts = {};
     const hitRadiusSq = 38;
 
     for (const p of this.stems) {
@@ -1427,6 +1440,7 @@ export class EcosystemEngine {
             life: 14,
             phase: Math.random() * 6.28,
           });
+          this.lastCutSpeciesCounts[p.species] = (this.lastCutSpeciesCounts[p.species] || 0) + 1;
           cuts++;
           break;
         }
@@ -1455,6 +1469,7 @@ export class EcosystemEngine {
             life: 12,
             phase: Math.random() * 6.28,
           });
+          this.lastCutSpeciesCounts.fern_vine = (this.lastCutSpeciesCounts.fern_vine || 0) + 1;
           cuts++;
           break;
         }
@@ -1498,6 +1513,24 @@ export class EcosystemEngine {
       });
     }
     this.hooks.onPlantSilt?.();
+    return true;
+  }
+
+  public plantVineAt(wx: number, wy: number): boolean {
+    if (wy >= this.waterY - 14 || wx < 24 || wx > WORLD_W - 24) return false;
+    const under = this.undersidePointAt(wx, wy, 48);
+    if (!under || under.y < 32 || under.y >= this.waterY - 18) return false;
+    this.vines.push({
+      id: this.nextId++,
+      x: under.x,
+      anchorY: under.y,
+      segments: 6,
+      maxSegments: 9,
+      segLen: 4.5,
+      phase: under.x * 0.07,
+      regrowTimer: 0,
+    });
+    this.hooks.onMossTap?.();
     return true;
   }
 

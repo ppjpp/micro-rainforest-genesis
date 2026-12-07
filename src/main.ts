@@ -1,5 +1,10 @@
 import { AudioEngine, type AudioTrackName } from './audio/AudioEngine';
 import { createIosIconElement, type IosIconName } from './ui/IosIcons';
+import {
+  createMuseumBadgeElement,
+  getSpeciesEmblemSvg,
+  getWonderBadgeSvg,
+} from './ui/MuseumBadges';
 import { platformBridge } from './bridge/PlatformBridge';
 import {
   FLORA_GUIDE_CATALOG,
@@ -96,7 +101,7 @@ import {
 
 type ToolMode = 'observe' | 'feed' | 'prune' | 'plant' | 'care';
 type FeedType = 'pellet' | 'fly';
-type PlantChoice = StemSpecies | 'moss';
+type PlantChoice = StemSpecies | 'fern_vine' | 'moss';
 
 function createBridgedSaveStorage(): { storage: StorageLike; syncFromBridge: () => Promise<boolean> } {
   const cache = new Map<string, string>();
@@ -365,6 +370,9 @@ function bootstrap(): void {
   let sweetSpotStreakDays = 0;
   let hadSevereCrisis = false;
   let playMossStrokes = 0;
+  let playElapsedSec = 0;
+  let lastWonderToastAt = 0;
+  let lastPlayWaterChangeAt = 0;
   let activeStep6Seedling: StarterFloraId | null = null;
   let starterChecklist: StarterChecklistState = createStarterChecklistState();
   let activeInspectCard: {
@@ -1022,17 +1030,13 @@ function bootstrap(): void {
     });
     currentWeather = rollWeatherForDay(Math.floor(simDay), finalRecipe.backdropMood);
     chronicleEntries = [];
-    heroBios = createStarterHeroBios(
-      (finalRecipe.starterFauna as readonly string[]).concat([
-        'vampire_crab',
-        'fire_newt',
-        'stiphodon_goby',
-      ]),
-      simDay
-    );
+    heroBios = createStarterHeroBios(finalRecipe.starterFauna, simDay);
     activeInspectCard = null;
     renderer.clearInspectFocus();
-    cuttingsBasket = {};
+    playElapsedSec = 0;
+    lastWonderToastAt = 0;
+    lastPlayWaterChangeAt = 0;
+    cuttingsBasket = { rotala: 2, vallisneria: 2, anubias: 2, fern_vine: 1 };
     ecoLensMode = 'off';
     renderer.setEcoLens('off', null);
     lifecycleState = {
@@ -1403,10 +1407,32 @@ function bootstrap(): void {
           audio.playGravelPour();
         });
       }
-      makeOpt(genesis.recipe.activatedCarbon ? '✓ 已加净水活性炭' : '➕ 加一层净水炭吸黄水', genesis.recipe.activatedCarbon, () => {
-        genesis.setActivatedCarbon(!genesis.recipe.activatedCarbon);
-        audio.playGravelPour();
-      });
+      appendGroupLabel(sheet, '② 选过滤夹层（晶澈净水 vs 原生黑水二选一）');
+      const carbonRow = document.createElement('div');
+      carbonRow.className = 'genesis-options';
+      makeOptInto(
+        carbonRow,
+        genesis.recipe.activatedCarbon ? '✓ 🖤 夹层活性炭（水体晶澈·吸走单宁）' : '🖤 夹层活性炭（水体晶澈·吸走单宁）',
+        genesis.recipe.activatedCarbon,
+        () => {
+          genesis.setActivatedCarbon(true);
+          audio.playGravelPour();
+          showToast('🖤 已铺入活性炭层：水体将高度晶澈，但无法养成琥珀黑水');
+        },
+        'btn-carbon-on'
+      );
+      makeOptInto(
+        carbonRow,
+        !genesis.recipe.activatedCarbon ? '✓ 🍂 原生腐殖护水（琥珀黑水·护红草）' : '🍂 原生腐殖护水（琥珀黑水·护红草）',
+        !genesis.recipe.activatedCarbon,
+        () => {
+          genesis.setActivatedCarbon(false);
+          audio.playGravelPour();
+          showToast('🍂 保留原生无炭底床：沉木单宁自然溶出，红草与鱼虾更显色');
+        },
+        'btn-carbon-off'
+      );
+      sheet.appendChild(carbonRow);
       makeOpt(genesis.drainageFill >= 0.99 ? '✓ 已铺满底部' : '🪨 一键帮我铺满', genesis.drainageFill >= 0.99, () => {
         genesis.fillDrainageAll();
         audio.playGravelPour();
@@ -1620,65 +1646,90 @@ function bootstrap(): void {
       }
       sheet.appendChild(micRow);
 
+      const upperIds: StarterFloraId[] = ['orchid', 'bromeliad', 'monstera', 'pitcher'];
+      const upperCount = genesis.recipe.starterFlora.filter((id) => upperIds.indexOf(id) !== -1).length;
+      const lowerCount = floraCount - upperCount;
       appendGroupLabel(
         sheet,
-        `② 精选花草做搭配 (${floraCount}/${genesis.maxCuratedFlora}) · 选中后也可直接点缸内种`
+        `② 精选花草 (${floraCount}/${genesis.maxCuratedFlora}) · 上层冠层 ${upperCount} · 水下/岸边 ${lowerCount}`
       );
-      const floraRow = document.createElement('div');
-      floraRow.className = 'genesis-options';
-      const fls: Array<{ id: StarterFloraId; label: string }> = [
-        { id: 'rotala', label: '🌿 红宫廷 (吸氮水草)' },
-        { id: 'vallisneria', label: '🌾 苦草 (飘逸净水)' },
-        { id: 'carpet', label: '🍀 矮珍珠草坪' },
-        { id: 'monstera', label: '🌿 龟背竹阔叶' },
-        { id: 'pitcher', label: '🪴 悬挂猪笼草' },
-        { id: 'bromeliad', label: '🌺 积水凤梨 (蛙澡堂)' },
-        { id: 'flytrap', label: '🪲 捕蝇草 (会抓虫)' },
-        { id: 'orchid', label: '🦋 附生兰花 (引闪蝶)' },
-      ];
-      for (const f of fls) {
-        const active = genesis.recipe.starterFlora.indexOf(f.id) !== -1;
-        const holding = activeStep6Seedling === f.id;
-        const fb = document.createElement('button');
-        fb.className = `pill-btn${holding || active ? ' active' : ''}`;
-        fb.textContent = holding ? `🌱 准备种:${f.label.split(' ')[1]}` : active ? `✓ ${f.label}` : f.label;
-        fb.addEventListener('click', () => {
-          audio.initOnGesture();
-          if (active && activeStep6Seedling === f.id) {
-            genesis.toggleStarterFlora(f.id, true);
-            activeStep6Seedling = null;
-            eco.applyStarterFlora(
-              genesis.recipe.starterFlora,
-              false,
-              genesis.recipe.microbePioneers.indexOf('biolum_spore') !== -1
-            );
-            showToast(`已从首发阵容移出「${f.label.split(' ')[1]}」`);
-          } else {
-            const res = active
-              ? 'added'
-              : genesis.addStarterFloraIfRoom(f.id, true);
-            if (res === 'full') {
-              showToast(`首发苗床限选 ${genesis.maxCuratedFlora} 丛以保美感！再点已选种类可取消腾出位置`);
-              return;
-            }
-            activeStep6Seedling = f.id;
-            if (f.id === 'carpet') genesis.needsRebake = true;
-            eco.applyStarterFlora(
-              genesis.recipe.starterFlora,
-              false,
-              genesis.recipe.microbePioneers.indexOf('biolum_spore') !== -1
-            );
-            audio.playPlantSilt();
-            showToast(`已选中「${f.label.split(' ')[1]}」· 轻点缸内对应位置可多点种一株`);
-          }
-          renderHud();
-        });
-        floraRow.appendChild(fb);
+      if (floraCount > 0 && upperCount === 0) {
+        const nudge = document.createElement('div');
+        nudge.className = 'genesis-desc';
+        nudge.textContent = '💡 缸顶暂时空旷，建议至少点选 1 株「顶层冠层」花草让上下层次更饱满';
+        sheet.appendChild(nudge);
       }
+      const flGroups: Array<{ groupLabel: string; items: Array<{ id: StarterFloraId; label: string }> }> = [
+        {
+          groupLabel: '②-A 顶层与树冠绿意（防缸顶空旷）',
+          items: [
+            { id: 'orchid', label: '🦋 附生兰花 (引闪蝶)' },
+            { id: 'bromeliad', label: '🌺 积水凤梨 (蛙澡堂)' },
+            { id: 'monstera', label: '🌿 龟背竹阔叶' },
+            { id: 'pitcher', label: '🪴 悬挂猪笼草' },
+          ],
+        },
+        {
+          groupLabel: '②-B 水底吸氮与岸边小品',
+          items: [
+            { id: 'rotala', label: '🌿 红宫廷 (强吸氮)' },
+            { id: 'vallisneria', label: '🌾 苦草 (飘逸净水)' },
+            { id: 'carpet', label: '🍀 矮珍珠草坪' },
+            { id: 'flytrap', label: '🪲 捕蝇草 (会抓虫)' },
+          ],
+        },
+      ];
+      for (const grp of flGroups) {
+        appendGroupLabel(sheet, grp.groupLabel);
+        const floraRow = document.createElement('div');
+        floraRow.className = 'genesis-options';
+        for (const f of grp.items) {
+          const active = genesis.recipe.starterFlora.indexOf(f.id) !== -1;
+          const holding = activeStep6Seedling === f.id;
+          const fb = document.createElement('button');
+          fb.className = `pill-btn${holding || active ? ' active' : ''}`;
+          fb.textContent = holding ? `🌱 准备种:${f.label.split(' ')[1]}` : active ? `✓ ${f.label}` : f.label;
+          fb.addEventListener('click', () => {
+            audio.initOnGesture();
+            if (active && activeStep6Seedling === f.id) {
+              genesis.toggleStarterFlora(f.id, true);
+              activeStep6Seedling = null;
+              eco.applyStarterFlora(
+                genesis.recipe.starterFlora,
+                false,
+                genesis.recipe.microbePioneers.indexOf('biolum_spore') !== -1
+              );
+              showToast(`已从首发阵容移出「${f.label.split(' ')[1]}」`);
+            } else {
+              const res = active
+                ? 'added'
+                : genesis.addStarterFloraIfRoom(f.id, true);
+              if (res === 'full') {
+                showToast(`首发苗床限选 ${genesis.maxCuratedFlora} 丛以保美感！再点已选种类可取消腾出位置`);
+                return;
+              }
+              activeStep6Seedling = f.id;
+              if (f.id === 'carpet') genesis.needsRebake = true;
+              eco.applyStarterFlora(
+                genesis.recipe.starterFlora,
+                false,
+                genesis.recipe.microbePioneers.indexOf('biolum_spore') !== -1
+              );
+              audio.playPlantSilt();
+              showToast(`已选中「${f.label.split(' ')[1]}」· 轻点缸内对应位置可多点种一株`);
+            }
+            renderHud();
+          });
+          floraRow.appendChild(fb);
+        }
+        sheet.appendChild(floraRow);
+      }
+      const presetRow = document.createElement('div');
+      presetRow.className = 'genesis-options';
       const autoBtn = document.createElement('button');
       autoBtn.id = 'btn-step6-classic';
       autoBtn.className = 'pill-btn primary-glow';
-      autoBtn.textContent = '✨ 一键经典搭配';
+      autoBtn.textContent = '✨ 一键上下层次经典搭配';
       autoBtn.addEventListener('click', () => {
         audio.initOnGesture();
         genesis.applyClassicFloraPreset();
@@ -1689,11 +1740,11 @@ function bootstrap(): void {
           genesis.recipe.microbePioneers.indexOf('biolum_spore') !== -1
         );
         audio.playPlantSilt();
-        showToast('✨ 已帮你种好「红宫廷 + 小水榕 + 凤梨 + 兰花」经典搭配');
+        showToast('✨ 已帮你配好「红宫廷 + 小水榕 + 凤梨 + 兰花」上下立体搭配');
         renderHud();
       });
-      floraRow.appendChild(autoBtn);
-      sheet.appendChild(floraRow);
+      presetRow.appendChild(autoBtn);
+      sheet.appendChild(presetRow);
     } else {
       const snap = genesis.getCyclingSnapshot();
       lastTimelapseDoneRendered = snap.isCycled;
@@ -1848,17 +1899,28 @@ function bootstrap(): void {
       cyclingTipEl = tipEl;
       sheet.appendChild(tipEl);
 
-      const fnOpts: Array<{ id: StarterFaunaId; label: string }> = [
-        { id: 'shrimp', label: '🦐 樱花虾' },
-        { id: 'snail', label: '🐌 神秘螺' },
-        { id: 'tetra', label: '🐟 红绿灯鱼' },
-        { id: 'cobalt_frog', label: '🐸 钴蓝蛙' },
-        { id: 'golden_frog', label: '🐸 黄金蛙' },
+      appendGroupLabel(
+        sheet,
+        `⚖️ 初期生态承载：${genesis.getStep7BioLoad().toFixed(1)} / 4.5（按承载点取舍搭配，不能全塞）`
+      );
+      const fnOpts: Array<{ id: StarterFaunaId; label: string; load: string }> = [
+        { id: 'shrimp', label: '🦐 樱花虾', load: '0.5' },
+        { id: 'snail', label: '🐌 神秘螺', load: '0.5' },
+        { id: 'tetra', label: '🐟 红绿灯鱼', load: '1.0' },
+        { id: 'vampire_crab', label: '🦀 吸血鬼蟹', load: '1.0' },
+        { id: 'stiphodon_goby', label: '🐡 攀岩虾虎', load: '1.0' },
+        { id: 'cobalt_frog', label: '🐸 钴蓝蛙', load: '1.5' },
+        { id: 'golden_frog', label: '🐸 黄金蛙', load: '1.5' },
+        { id: 'fire_newt', label: '🦎 红腹蝾螈', load: '1.5' },
       ];
       for (const fn of fnOpts) {
         const active = genesis.cycledFaunaUnlocked.indexOf(fn.id) !== -1;
-        makeOpt(active ? `✓ ${fn.label}` : fn.label, active, () => {
+        makeOpt(active ? `✓ ${fn.label} (${fn.load})` : `${fn.label} (${fn.load})`, active, () => {
           const res = genesis.toggleStep7Fauna(fn.id);
+          if (res.overCapacity) {
+            showToast(`⚖️ 初期生态承载已满 (4.5/4.5)！先取消一种生灵再换搭吧`);
+            return;
+          }
           eco.applyStarterFauna(
             genesis.cycledFaunaUnlocked,
             false,
@@ -2124,19 +2186,25 @@ function bootstrap(): void {
       hint.textContent = '✂️ 划过水草/垂藤即可剪断，断枝会浮起再长新芽';
       sub.appendChild(hint);
     } else if (toolMode === 'plant') {
-      const opts: Array<{ id: PlantChoice; label: string }> = [
+      const opts: Array<{ id: PlantChoice; label: string; unlimited?: boolean }> = [
         { id: 'rotala', label: '🌿 红宫廷' },
         { id: 'vallisneria', label: '🌾 苦草' },
         { id: 'anubias', label: '🍀 小水榕' },
-        { id: 'moss', label: '🟢 点苔藓' },
+        { id: 'fern_vine', label: '🪴 垂吊藤' },
+        { id: 'moss', label: '🟢 点苔藓', unlimited: true },
       ];
       for (const o of opts) {
         const b = document.createElement('button');
-        b.className = `pill-btn${plantChoice === o.id ? ' active' : ''}`;
         const stock = cuttingsBasket[o.id] || 0;
-        b.textContent = stock > 0 ? `${o.label} (${stock})` : o.label;
+        const empty = !o.unlimited && stock <= 0;
+        b.className = `pill-btn${plantChoice === o.id ? ' active' : ''}`;
+        if (empty) b.style.opacity = '0.52';
+        b.textContent = o.unlimited ? `${o.label} (孢子)` : `${o.label} (${stock})`;
         b.addEventListener('click', () => {
           plantChoice = o.id;
+          if (empty) {
+            showToast(`「${o.label.split(' ')[1]}」暂无插条库存，先用下方「修剪」剪现有枝条即可扩繁`);
+          }
           renderHud();
         });
         sub.appendChild(b);
@@ -2187,6 +2255,32 @@ function bootstrap(): void {
       fanBtn.addEventListener('pointerleave', stopFan);
       fanBtn.addEventListener('pointercancel', stopFan);
 
+      const wcPlayBtn = document.createElement('button');
+      wcPlayBtn.id = 'btn-care-water-change';
+      wcPlayBtn.className = 'pill-btn';
+      const wcRem = Math.max(0, Math.ceil(12 - (performance.now() - lastPlayWaterChangeAt) / 1000));
+      wcPlayBtn.textContent = lastPlayWaterChangeAt > 0 && wcRem > 0 ? `💧 缓冲 (${wcRem}s)` : '💧 轻换水25%';
+      wcPlayBtn.addEventListener('click', () => {
+        audio.initOnGesture();
+        const nowMs = performance.now();
+        if (lastPlayWaterChangeAt > 0 && nowMs - lastPlayWaterChangeAt < 12000) {
+          showToast('💧 刚换过新水，稍等几秒让生灵适应水温水质');
+          return;
+        }
+        lastPlayWaterChangeAt = nowMs;
+        eco.setWaterChemistry(
+          Math.max(0.01, eco.ammoniaLevel * 0.65),
+          Math.max(0.01, eco.nitriteLevel * 0.65),
+          Math.min(9.2, eco.dissolvedO2 + 0.55)
+        );
+        eco.waterBloom = Math.max(0.01, eco.waterBloom * 0.68);
+        microCrises.greenWater = Math.max(0, microCrises.greenWater * 0.68);
+        eco.ripples.push({ x: 320, radius: 2, age: 0, life: 0.8 });
+        audio.playWaterDrop();
+        showToast('💧 已轻换 25% 新水：氨氮/浑水明显回落，水体更清透');
+        renderHud();
+      });
+
       const pureBtn = document.createElement('button');
       pureBtn.className = 'pill-btn';
       pureBtn.textContent = '🎧 纯享';
@@ -2199,6 +2293,7 @@ function bootstrap(): void {
       });
 
       sub.appendChild(scrubPill);
+      sub.appendChild(wcPlayBtn);
       sub.appendChild(mistBtn);
       sub.appendChild(fanBtn);
       sub.appendChild(pureBtn);
@@ -3001,7 +3096,14 @@ function bootstrap(): void {
           item.className = `wonder-item${unlocked ? ' unlocked' : ''}`;
           const wt = document.createElement('div');
           wt.className = 'wonder-title';
-          wt.textContent = `${unlocked ? '✨ ' : ''}${w.id} ${w.title}`;
+          wt.style.display = 'flex';
+          wt.style.alignItems = 'center';
+          wt.style.gap = '5px';
+          const badgeEl = createMuseumBadgeElement(getWonderBadgeSvg(w.id, 16));
+          if (badgeEl) wt.appendChild(badgeEl);
+          const wtSpan = document.createElement('span');
+          wtSpan.textContent = `${unlocked ? '✨ ' : ''}${w.id} ${w.title}`;
+          wt.appendChild(wtSpan);
           const wh = document.createElement('div');
           wh.className = 'wonder-hint';
           wh.textContent = w.hint;
@@ -3026,9 +3128,16 @@ function bootstrap(): void {
             row.className = `wonder-item unlocked${hasMut ? ' mutated-gold' : ''}${isUnseen ? ' unseen-arrival' : ''}`;
             const topRow = document.createElement('div');
             topRow.className = 'wonder-title';
+            topRow.style.display = 'flex';
+            topRow.style.alignItems = 'center';
+            topRow.style.gap = '6px';
+            const emblemEl = createMuseumBadgeElement(getSpeciesEmblemSvg(b.species, 18));
+            if (emblemEl) topRow.appendChild(emblemEl);
             const mutLabel = b.mutationTag ? ` · ${translateMutationTag(b.mutationTag)}` : '';
             const unseenLabel = isUnseen ? ' · ✨ 待认识' : '';
-            topRow.textContent = `${b.name} · 第${b.gen + 1}代(F${b.gen})${mutLabel}${unseenLabel}`;
+            const topText = document.createElement('span');
+            topText.textContent = `${b.name} · 第${b.gen + 1}代(F${b.gen})${mutLabel}${unseenLabel}`;
+            topRow.appendChild(topText);
             const subRow = document.createElement('div');
             subRow.className = 'wonder-hint';
             const speciesCn = translateSpeciesName(b.species);
@@ -3357,8 +3466,26 @@ function bootstrap(): void {
     } else if (toolMode === 'prune' && wPt && lastWorldPt) {
       const cuts = eco.cutAlongSegment(lastWorldPt.x, lastWorldPt.y, wPt.x, wPt.y);
       if (cuts > 0) {
-        cuttingsBasket = recordPrunedCuttings(cuttingsBasket, 'rotala', cuts);
-        showToast(`✂️ 修剪 ${cuts} 处枝叶，已收入插条育苗篮 (${cuttingsBasket.rotala || cuts})`);
+        const spNames: Record<string, string> = {
+          rotala: '红宫廷',
+          vallisneria: '苦草',
+          anubias: '小水榕',
+          marimo: '绿藻球',
+          fern_vine: '垂吊藤',
+        };
+        const gainedLabels: string[] = [];
+        for (const sp of Object.keys(eco.lastCutSpeciesCounts)) {
+          const cnt = eco.lastCutSpeciesCounts[sp] || 0;
+          if (cnt <= 0) continue;
+          const mappedSp = sp === 'marimo' ? 'anubias' : sp;
+          cuttingsBasket = recordPrunedCuttings(cuttingsBasket, mappedSp, cnt);
+          gainedLabels.push(`${spNames[mappedSp] || mappedSp} +${cnt}`);
+        }
+        if (gainedLabels.length === 0) {
+          cuttingsBasket = recordPrunedCuttings(cuttingsBasket, 'rotala', cuts);
+          gainedLabels.push(`红宫廷 +${cuts}`);
+        }
+        showToast(`✂️ 修剪入篮：${gainedLabels.join(' · ')}（可切到「种草」扦插）`);
       }
     } else if (toolMode === 'care' && wPt) {
       eco.scrubAt(wPt.x, wPt.y);
@@ -3476,13 +3603,27 @@ function bootstrap(): void {
               showToast('苔藓只附着在木石向阳顶面');
             }
           } else {
-            if (!eco.plantAt(wPt.x, wPt.y, plantChoice)) {
-              showToast('请点击水面以下河沙处种草');
+            const stock = cuttingsBasket[plantChoice] || 0;
+            if (stock <= 0) {
+              showToast('当前品种插条为 0！先切到「修剪」剪几枝母株即可繁殖');
+              return;
+            }
+            const ok =
+              plantChoice === 'fern_vine'
+                ? eco.plantVineAt(wPt.x, wPt.y)
+                : eco.plantAt(wPt.x, wPt.y, plantChoice);
+            if (!ok) {
+              showToast(
+                plantChoice === 'fern_vine'
+                  ? '请点击沉木底缘或岩壁下方悬垂定植'
+                  : '请点击水面以下河沙处种草'
+              );
             } else {
               const used = consumeCuttingForPlant(cuttingsBasket, plantChoice);
               if (used.ok) {
                 cuttingsBasket = used.nextBasket;
-                showToast(`🌱 消耗 1 份插条成功扦插`);
+                showToast(`🌱 消耗 1 份插条成功扦插（余 ${cuttingsBasket[plantChoice] || 0}）`);
+                renderHud();
               }
             }
           }
@@ -3856,13 +3997,30 @@ function bootstrap(): void {
         });
 
         const wBtn = document.getElementById('btn-wonders-modal');
+        playElapsedSec += evalDt;
         if (wRes.newlyUnlocked.length > 0) {
-          wondersUnlocked = wRes.allUnlocked;
-          const first = wRes.newlyUnlocked[0];
-          showToast(`📖 解锁生态奇观「${first.id} ${first.title}」(${wondersUnlocked.length}/18)`);
-          persistPlaySlot(activeSaveSlot, true);
-          const wLbl = wBtn ? (wBtn.querySelector('.btn-lbl') || wBtn) : null;
-          if (wLbl) wLbl.textContent = `博物志 ${wondersUnlocked.length}/18`;
+          const activeIds = new Set(['W01', 'W02', 'W04', 'W06', 'W10', 'W13']);
+          const nowMs = performance.now();
+          let picked: (typeof wRes.newlyUnlocked)[number] | null = null;
+          for (const w of wRes.newlyUnlocked) {
+            if (activeIds.has(w.id)) {
+              picked = w;
+              break;
+            }
+          }
+          if (!picked && playElapsedSec >= 22 && nowMs - lastWonderToastAt >= 18000) {
+            picked = wRes.newlyUnlocked[0];
+          }
+          if (picked) {
+            wondersUnlocked = wondersUnlocked.indexOf(picked.id) === -1 ? wondersUnlocked.concat([picked.id]) : wondersUnlocked;
+            lastWonderToastAt = nowMs;
+            showToast(`📖 发现生态奇观「${picked.id} ${picked.title}」(${wondersUnlocked.length}/18)`);
+            persistPlaySlot(activeSaveSlot, true);
+            const wLbl = wBtn ? (wBtn.querySelector('.btn-lbl') || wBtn) : null;
+            if (wLbl && countUnseenHeroArrivals(heroBios) === 0) {
+              wLbl.textContent = `博物志 ${wondersUnlocked.length}/18`;
+            }
+          }
         }
       }
 

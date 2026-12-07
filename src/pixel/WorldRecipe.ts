@@ -20,7 +20,15 @@ export type StarterFloraId =
   | 'monstera'
   | 'pitcher'
   | 'carpet';
-export type StarterFaunaId = 'tetra' | 'shrimp' | 'snail' | 'cobalt_frog' | 'golden_frog';
+export type StarterFaunaId =
+  | 'tetra'
+  | 'shrimp'
+  | 'snail'
+  | 'cobalt_frog'
+  | 'golden_frog'
+  | 'vampire_crab'
+  | 'fire_newt'
+  | 'stiphodon_goby';
 export type GenesisBuildStage = 'empty' | 'drainage' | 'substrate' | 'hardscape' | 'water' | 'flora' | 'complete';
 
 export interface WorldRecipe {
@@ -110,7 +118,16 @@ export function createShowcaseRecipe(): WorldRecipe {
       'pitcher',
       'carpet',
     ],
-    starterFauna: ['tetra', 'shrimp', 'snail', 'cobalt_frog', 'golden_frog'],
+    starterFauna: [
+      'tetra',
+      'shrimp',
+      'snail',
+      'cobalt_frog',
+      'golden_frog',
+      'vampire_crab',
+      'fire_newt',
+      'stiphodon_goby',
+    ],
   };
 }
 
@@ -181,7 +198,7 @@ export function computeRecipeChemistrySummary(recipe: WorldRecipe): RecipeChemis
   const targetPh = Math.round(clamp(ph, 5.5, 8.2) * 10) / 10;
 
   let tanninStrength = recipe.hardscape === 'azalea_wood' ? 0.72 : 0.04;
-  if (recipe.activatedCarbon) tanninStrength *= 0.48;
+  if (recipe.activatedCarbon) tanninStrength *= 0.25;
 
   const hasSpringtail = recipe.microbePioneers.indexOf('springtail') !== -1;
   const hasNitrifier = recipe.microbePioneers.indexOf('nitrifier') !== -1;
@@ -224,15 +241,13 @@ export function computeRecipeChemistrySummary(recipe: WorldRecipe): RecipeChemis
   if (thinDrainageCount > 0) {
     warnings.push(`排水层偏薄 ${thinDrainageCount} 处：易生厌氧黑斑，抑制水草长势`);
   }
-  if (recipe.hardscape === 'azalea_wood' && !recipe.activatedCarbon) {
-    warnings.push('老沉木未配活性炭：水色将呈高级琥珀茶色且前期长菌膜');
-  }
   if (recipe.enclosure === 'semi_closed' && recipe.lidOpenPct < 20) {
     warnings.push('顶盖过闭且通风差：高湿环境下极易闷缸起白霉');
   }
 
   const traits: string[] = [`pH ${targetPh.toFixed(1)}`, `湿 ${baseHumidity}%`];
-  if (tanninStrength >= 0.4) traits.push('琥珀黑水');
+  if (recipe.activatedCarbon) traits.push('活性炭晶澈');
+  else if (tanninStrength >= 0.4) traits.push('琥珀黑水');
   else if (targetPh >= 7.3) traits.push('矿化硬水');
   else traits.push('清冽软水');
 
