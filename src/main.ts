@@ -87,6 +87,7 @@ import {
   type StarterAction,
   type StarterChecklistState,
 } from './data/OnboardingGuide';
+import { formatAppVersionLabel } from './data/AppVersion';
 import {
   WONDERS_CATALOG,
   createEmptyWonderEvalSnapshot,
@@ -3318,6 +3319,7 @@ function bootstrap(): void {
         {
           title: `控制中心 · ${getWeatherModifier(currentWeather).label}`,
           tiles,
+          footerNote: `微境雨林 · ${formatAppVersionLabel()}`,
         },
         () => closeControlCenter(true)
       );
@@ -4511,6 +4513,19 @@ function bootstrap(): void {
       }, 2100);
     });
     curtain.appendChild(enterBtn);
+    const verTag = document.createElement('div');
+    verTag.id = 'app-version-tag';
+    verTag.textContent = formatAppVersionLabel();
+    verTag.style.position = 'absolute';
+    verTag.style.bottom = '14px';
+    verTag.style.left = '0';
+    verTag.style.right = '0';
+    verTag.style.textAlign = 'center';
+    verTag.style.fontSize = '10px';
+    verTag.style.letterSpacing = '0.06em';
+    verTag.style.color = 'rgba(214, 240, 232, 0.36)';
+    verTag.style.pointerEvents = 'none';
+    curtain.appendChild(verTag);
     stageShell.appendChild(curtain);
   };
 

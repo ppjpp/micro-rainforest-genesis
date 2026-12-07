@@ -28,6 +28,7 @@ export interface ControlCenterTileSpec {
 export interface ControlCenterSheetModel {
   title: string;
   tiles: ControlCenterTileSpec[];
+  footerNote?: string;
 }
 
 export const PLAY_DOCK_TABS: readonly PlayDockTabSpec[] = [
@@ -203,6 +204,18 @@ export function createTopControlCenterSheet(
   }
 
   sheet.appendChild(grid);
+  if (model.footerNote) {
+    const foot = document.createElement('div');
+    foot.className = 'cc-version-footer';
+    foot.textContent = model.footerNote;
+    foot.style.marginTop = '8px';
+    foot.style.textAlign = 'center';
+    foot.style.fontSize = '10px';
+    foot.style.letterSpacing = '0.04em';
+    foot.style.color = 'rgba(214, 240, 232, 0.42)';
+    foot.style.userSelect = 'none';
+    sheet.appendChild(foot);
+  }
   backdrop.appendChild(sheet);
   return backdrop;
 }

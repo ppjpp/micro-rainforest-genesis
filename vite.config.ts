@@ -1,4 +1,29 @@
+import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
+
+function readPackageVersion(): string {
+  try {
+    const raw = readFileSync(new URL('./package.json', import.meta.url), 'utf8');
+    const parsed = JSON.parse(raw) as { version?: string };
+    return typeof parsed.version === 'string' && parsed.version.trim() ? parsed.version.trim() : '0.5.2';
+  } catch {
+    return '0.5.2';
+  }
+}
+
+function readGitShortHash(): string {
+  try {
+    return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString('utf8')
+      .trim();
+  } catch {
+    return '';
+  }
+}
+
+const APP_VERSION = readPackageVersion();
+const APP_BUILD_HASH = readGitShortHash();
 
 /**
  * Ensures the production index.html loads the built single IIFE bundle via
@@ -36,6 +61,10 @@ function xhsSingleScriptHtmlPlugin(): Plugin {
 
 export default defineConfig({
   base: './',
+  define: {
+    __APP_VERSION__: JSON.stringify(APP_VERSION),
+    __APP_BUILD_HASH__: JSON.stringify(APP_BUILD_HASH),
+  },
   plugins: [xhsSingleScriptHtmlPlugin()],
   esbuild: {
     target: 'es2017',
