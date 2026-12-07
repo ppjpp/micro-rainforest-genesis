@@ -109,20 +109,31 @@ export function drawSubstratePebbleMicroDetail(
     const py = Math.round(baseY + 2 + (hash % 7));
 
     if (hash % 9 === 0) {
-      // Organic leaf-litter shred resting on top of sand
+      // Organic fallen leaf-litter resting on sand with contact shadow & subtle vein highlight
+      ctx.fillStyle = 'rgba(8, 12, 10, 0.42)';
+      ctx.fillRect(px + 1, Math.round(baseY + 3), 4, 1);
       ctx.fillStyle = leafDetritusPalette[hash % leafDetritusPalette.length];
       ctx.fillRect(px, Math.round(baseY + 1), 4, 1);
       ctx.fillRect(px + 1, Math.round(baseY + 2), 3, 1);
+      ctx.fillStyle = 'rgba(156, 122, 74, 0.48)';
+      ctx.fillRect(px + 1, Math.round(baseY + 1), 2, 1);
     } else {
-      ctx.fillStyle = pebblePalette[hash % pebblePalette.length];
       const pw = hash % 4 === 0 ? 3 : 2;
       const ph = hash % 5 === 0 ? 2 : 1;
+      // Micro contact shadow beneath each pebble for grounded 3D riverbed texture
+      ctx.fillStyle = 'rgba(8, 14, 14, 0.46)';
+      ctx.fillRect(px + 1, py + ph, pw, 1);
+      ctx.fillStyle = pebblePalette[hash % pebblePalette.length];
       ctx.fillRect(px, py, pw, ph);
+      if (pw >= 3 || hash % 3 === 0) {
+        ctx.fillStyle = 'rgba(222, 214, 194, 0.34)';
+        ctx.fillRect(px, py, 1, 1);
+      }
     }
 
     // Occasional fine quartz glint
     if (hash % 11 === 0) {
-      ctx.fillStyle = 'rgba(242, 248, 246, 0.42)';
+      ctx.fillStyle = 'rgba(242, 248, 246, 0.52)';
       ctx.fillRect(px, py, 1, 1);
     }
   }
@@ -147,12 +158,21 @@ export function drawDriftwoodBarkDetail(
     const ly = y + ((i + 0.5) / lines) * height;
     const segStart = x + (hash % 20) * 0.01 * width;
     const segEnd = x + width - ((hash * 3) % 20) * 0.01 * width;
+    const midY = ly + (i % 2 === 0 ? 1.5 : -1.2);
 
-    ctx.strokeStyle = i % 2 === 0 ? 'rgba(32, 20, 12, 0.36)' : 'rgba(148, 114, 78, 0.22)';
+    // Carved dark bark fissure paired with 1px warm sunlit ridge bevel
+    ctx.strokeStyle = 'rgba(24, 15, 9, 0.42)';
     ctx.beginPath();
     ctx.moveTo(segStart, ly);
-    ctx.lineTo((segStart + segEnd) * 0.5, ly + (i % 2 === 0 ? 1.5 : -1.2));
+    ctx.lineTo((segStart + segEnd) * 0.5, midY);
     ctx.lineTo(segEnd, ly);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(176, 146, 108, 0.26)';
+    ctx.beginPath();
+    ctx.moveTo(segStart, ly - 1);
+    ctx.lineTo((segStart + segEnd) * 0.5, midY - 1);
+    ctx.lineTo(segEnd, ly - 1);
     ctx.stroke();
   }
   ctx.restore();

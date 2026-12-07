@@ -274,19 +274,27 @@ function paintRockCastShadow(
   if (pts.length < 3) return;
   ctx.save();
   ctx.globalCompositeOperation = 'source-atop';
-  ctx.fillStyle = `rgba(4, 10, 14, ${alpha.toFixed(2)})`;
-  ctx.beginPath();
-  ctx.moveTo(pts[0][0] + dx, pts[0][1] + dy);
-  for (let i = 1; i < pts.length; i++) {
-    ctx.lineTo(pts[i][0] + dx, pts[i][1] + dy);
+  // 2-tier HD-2D penumbra + tight umbra contact shadow for real depth separation
+  const tiers: Array<{ scale: number; a: number }> = [
+    { scale: 1.35, a: alpha * 0.48 },
+    { scale: 0.78, a: alpha * 0.82 },
+  ];
+  for (let t = 0; t < tiers.length; t++) {
+    const tier = tiers[t];
+    ctx.fillStyle = `rgba(4, 11, 15, ${Math.min(0.88, tier.a).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0] + dx * tier.scale, pts[0][1] + dy * tier.scale);
+    for (let i = 1; i < pts.length; i++) {
+      ctx.lineTo(pts[i][0] + dx * tier.scale, pts[i][1] + dy * tier.scale);
+    }
+    ctx.closePath();
+    ctx.fill();
   }
-  ctx.closePath();
-  ctx.fill();
   ctx.restore();
 }
 
 /**
- * Casts a soft occlusion shadow beneath main bogwood trunks onto cliffs directly behind them.
+ * Casts a 2-tier penumbra + umbra occlusion shadow beneath bogwood trunks onto cliffs behind them.
  */
 function paintWoodCastShadow(
   ctx: CanvasRenderingContext2D,
@@ -298,23 +306,31 @@ function paintWoodCastShadow(
   if (nodes.length < 2) return;
   ctx.save();
   ctx.globalCompositeOperation = 'source-atop';
-  ctx.strokeStyle = `rgba(5, 9, 10, ${alpha.toFixed(2)})`;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  for (let i = 0; i < nodes.length - 1; i++) {
-    const a = nodes[i];
-    const b = nodes[i + 1];
-    ctx.lineWidth = Math.max(2, (a.r + b.r) * 0.85);
-    ctx.beginPath();
-    ctx.moveTo(a.x + dx, a.y + dy);
-    ctx.lineTo(b.x + dx, b.y + dy);
-    ctx.stroke();
+  const passes: Array<{ shift: number; widthMul: number; a: number }> = [
+    { shift: 1.3, widthMul: 1.18, a: alpha * 0.44 },
+    { shift: 0.85, widthMul: 0.82, a: alpha * 0.84 },
+  ];
+  for (let p = 0; p < passes.length; p++) {
+    const pass = passes[p];
+    ctx.strokeStyle = `rgba(4, 9, 12, ${Math.min(0.9, pass.a).toFixed(2)})`;
+    for (let i = 0; i < nodes.length - 1; i++) {
+      const a = nodes[i];
+      const b = nodes[i + 1];
+      ctx.lineWidth = Math.max(2, (a.r + b.r) * pass.widthMul);
+      ctx.beginPath();
+      ctx.moveTo(a.x + dx * pass.shift, a.y + dy * pass.shift);
+      ctx.lineTo(b.x + dx * pass.shift, b.y + dy * pass.shift);
+      ctx.stroke();
+    }
   }
   ctx.restore();
 }
 
 /**
- * Paints grounded contact ambient-occlusion shadow directly beneath rock and root bases.
+ * Paints grounded 4-tier contact ambient-occlusion shadow + fine displaced sand grains
+ * directly beneath rock and root bases so hardscape sits embedded into the riverbed.
  */
 function paintGroundContactAO(
   ctx: CanvasRenderingContext2D,
@@ -322,16 +338,25 @@ function paintGroundContactAO(
   baseY: number,
   rx: number,
   ry: number,
-  alpha = 0.56
+  alpha = 0.62
 ): void {
-  const steps = 3;
+  const steps = 4;
   for (let i = steps; i >= 1; i--) {
     const k = i / steps;
-    const a = (alpha * (1.2 - k * 0.72)) / steps;
-    ctx.fillStyle = `rgba(5, 10, 11, ${Math.min(0.8, a * 1.8).toFixed(2)})`;
+    const a = (alpha * (1.28 - k * 0.72)) / steps;
+    ctx.fillStyle = `rgba(4, 10, 12, ${Math.min(0.86, a * 2.1).toFixed(2)})`;
     ctx.beginPath();
-    ctx.ellipse(cx, baseY, rx * k, ry * k, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, baseY + (1 - k) * 0.8, rx * k, ry * k, 0, 0, Math.PI * 2);
     ctx.fill();
+  }
+  // Subtle pixel-dithered contact rim and displaced sand micro-grains
+  const grainCount = Math.max(4, Math.min(14, Math.floor(rx * 0.55)));
+  for (let g = 0; g < grainCount; g++) {
+    const t = (g + 0.5) / grainCount;
+    const gx = Math.round(cx - rx * 0.82 + t * rx * 1.64);
+    const gy = Math.round(baseY + (g % 2 === 0 ? 1 : 0));
+    ctx.fillStyle = g % 3 === 0 ? 'rgba(6, 12, 14, 0.55)' : 'rgba(134, 122, 98, 0.28)';
+    ctx.fillRect(gx, gy, 2, 1);
   }
 }
 
@@ -466,6 +491,26 @@ function paintStratifiedRock(
         ny < 0.8 &&
         crev > 0.55 &&
         hash2d(x >> 2, y >> 2) > 0.84;
+      // Tactile vesicular basalt pores (蜂窝气孔) for volcanic lava stone on mid/front planes
+      const lavaPoreHash = rockStyle === 'lava' && plane >= 2 ? hash2d((x + seed) >> 1, (y + seed * 3) >> 1) : 0;
+      const lavaPorePit = lavaPoreHash > 0.89 && ((x & 1) === 0 || (y & 1) === 0);
+      const lavaPoreRim =
+        !lavaPorePit &&
+        rockStyle === 'lava' &&
+        plane >= 2 &&
+        score > 0.22 &&
+        hash2d((x - 1 + seed) >> 1, (y - 1 + seed * 3) >> 1) > 0.89;
+      // Crisp diagonal calcite white-quartz veins (青龙石白筋) with 1px dark undercut
+      const seiryuVeinWave =
+        rockStyle === 'seiryu' && plane >= 2
+          ? Math.abs(Math.sin((x * 0.11 + y * 0.16 + seed * 0.7) + Math.sin(y * 0.08) * 1.4))
+          : 1;
+      const seiryuQuartzVein = rockStyle === 'seiryu' && plane >= 2 && seiryuVeinWave < 0.045 && score > 0.18;
+      const seiryuVeinUndercut =
+        !seiryuQuartzVein &&
+        rockStyle === 'seiryu' &&
+        plane >= 2 &&
+        Math.abs(Math.sin(((x - 1) * 0.11 + (y - 1) * 0.16 + seed * 0.7) + Math.sin((y - 1) * 0.08) * 1.4)) < 0.045;
       const seep =
         plane >= 1 &&
         ny > 0.24 &&
@@ -491,17 +536,25 @@ function paintStratifiedRock(
         } else {
           baseCol = score > 0.26 ? '#324850' : score > 0.11 ? '#23353c' : '#17252b';
         }
-        const mistMix = Math.min(0.74, 0.44 + ny * 0.34);
+        const mistMix = Math.min(0.76, 0.46 + ny * 0.34);
         ctx.fillStyle = blendHexRgb(baseCol, mistRgb, mistMix);
         ctx.fillRect(x, y, 1, 1);
         continue;
       } else if (airDown || airRight) {
         baseCol =
           rockStyle === 'lava'
-            ? '#090a0d'
+            ? '#08090c'
             : rockStyle === 'seiryu'
               ? PALETTE.seiryu.crevice
               : PALETTE.rock.crevice;
+      } else if (lavaPorePit) {
+        baseCol = '#090a0e';
+      } else if (lavaPoreRim) {
+        baseCol = score > 0.45 ? '#6d6769' : '#494d5c';
+      } else if (seiryuQuartzVein) {
+        baseCol = score > 0.48 ? '#d7e6ea' : PALETTE.seiryu.quartz;
+      } else if (seiryuVeinUndercut) {
+        baseCol = PALETTE.seiryu.crevice;
       } else if (crev > (plane === 1 ? 0.72 : 0.62) || (meta & 1) !== 0) {
         baseCol =
           rockStyle === 'lava'
@@ -512,35 +565,36 @@ function paintStratifiedRock(
       } else if ((meta & 2) !== 0) {
         baseCol = plane === 1 ? PALETTE.seiryu.lit : PALETTE.seiryu.quartz;
       } else if (airUp || airLeft) {
+        // Sunlit warm-tinted HD-2D top-left rim bevel
         if (rockStyle === 'lava') {
-          baseCol = plane === 1 ? '#4a505e' : '#766964';
+          baseCol = plane === 1 ? '#4a505e' : '#8a7a72';
         } else if (rockStyle === 'seiryu') {
-          baseCol = plane === 1 ? PALETTE.seiryu.lit : PALETTE.seiryu.rim;
+          baseCol = plane === 1 ? PALETTE.seiryu.lit : '#c4dce3';
         } else {
-          baseCol = plane === 1 ? PALETTE.rock.lit : PALETTE.rock.rim;
+          baseCol = plane === 1 ? PALETTE.rock.lit : '#9db8b2';
         }
       } else if (airUp2 && nx < 0.78 && plane >= 2) {
         baseCol =
-          rockStyle === 'lava' ? '#535866' : rockStyle === 'seiryu' ? PALETTE.seiryu.lit : PALETTE.rock.lit;
+          rockStyle === 'lava' ? '#5c6070' : rockStyle === 'seiryu' ? PALETTE.seiryu.rim : PALETTE.rock.lit;
       } else if (seep) {
         baseCol = score > 0.34 ? PALETTE.seepage.mossy : PALETTE.seepage.wet;
       } else if (rockStyle === 'lava') {
-        // Obsidian-charcoal columnar basalt with subtle iron-mineral grazing highlights
-        if (score > 0.66) baseCol = '#766964';
-        else if (score > 0.48) baseCol = '#535866';
-        else if (score > 0.31) baseCol = '#393e4a';
+        // Obsidian-charcoal columnar basalt with iron-mineral highlights and cool crevice shadows
+        if (score > 0.66) baseCol = '#7e706a';
+        else if (score > 0.48) baseCol = '#585d6c';
+        else if (score > 0.31) baseCol = '#3b404d';
         else if (score > 0.16) baseCol = '#252933';
-        else if (score > 0.04) baseCol = '#171920';
+        else if (score > 0.04) baseCol = '#171a22';
         else baseCol = '#090a0d';
       } else if (rockStyle === 'seiryu') {
-        if (score > 0.68) baseCol = PALETTE.seiryu.rim;
-        else if (score > 0.5) baseCol = PALETTE.seiryu.lit;
-        else if (score > 0.32) baseCol = PALETTE.seiryu.mid;
+        if (score > 0.66) baseCol = PALETTE.seiryu.rim;
+        else if (score > 0.48) baseCol = PALETTE.seiryu.lit;
+        else if (score > 0.31) baseCol = PALETTE.seiryu.mid;
         else if (score > 0.14) baseCol = PALETTE.seiryu.dark;
         else baseCol = PALETTE.seiryu.crevice;
       } else {
-        if (score > 0.68) baseCol = PALETTE.rock.rim;
-        else if (score > 0.5) baseCol = PALETTE.rock.lit;
+        if (score > 0.66) baseCol = PALETTE.rock.rim;
+        else if (score > 0.48) baseCol = PALETTE.rock.lit;
         else if (score > 0.31) baseCol = PALETTE.rock.slate;
         else if (score > 0.15) baseCol = PALETTE.rock.mid;
         else if (score > 0.04) baseCol = PALETTE.rock.wetDark;
@@ -548,7 +602,7 @@ function paintStratifiedRock(
       }
 
       if (plane === 1) {
-        const rearMist = ny > 0.75 ? 0.22 + (ny - 0.75) * 0.42 : 0.22;
+        const rearMist = ny > 0.75 ? 0.24 + (ny - 0.75) * 0.42 : 0.24;
         ctx.fillStyle = blendHexRgb(baseCol, mistRgb, crystalSeam ? 0.08 : rearMist);
       } else {
         ctx.fillStyle = baseCol;
@@ -729,55 +783,68 @@ function paintCraggyWoodSpine(
         const crossNorm = (rTop - upSigned) / Math.max(0.8, rTop + rBot);
         const edgeDist = Math.min(rTop - upSigned, upSigned + rBot);
 
-        // Continuous helical twisted grain with directional 3D ridge-wall light & deep carved gullies
+        // Continuous helical twisted grain + organic burl knots + ordered 2x2 HD-2D dithering
+        const woodBayer = (((x & 1) << 1) ^ (y & 1)) * 0.045 - 0.0675;
+        const knotU = ((uGlobal + seed * 13) % 34) - 17;
+        const knotDist = Math.hypot(knotU * 0.55, upSigned);
+        const knotWhorl = baseR >= 4.5 && knotDist < baseR * 0.52 ? Math.sin(knotDist * 1.9) * 0.65 : 0;
         const spiralFreq = Math.max(0.42, Math.min(1.08, 4.4 / Math.max(2.6, baseR)));
         const twist = uGlobal * 0.13 + Math.sin(uGlobal * 0.045 + seed) * (baseR * 0.55);
-        const phase = (upSigned + twist) * spiralFreq + Math.sin(uGlobal * 0.12 + seed * 0.7) * 1.35;
+        const phase = (upSigned + twist) * spiralFreq + Math.sin(uGlobal * 0.12 + seed * 0.7) * 1.35 + knotWhorl;
         const rib = Math.sin(phase);
         const dRib = Math.cos(phase);
         const microCrack =
           baseR >= 3.2 &&
-          rib < -0.56 &&
-          hash2d(Math.floor(uGlobal * 0.35 + seed), Math.floor(upSigned + 24)) > 0.16;
-        const fineSeam = baseR >= 1.9 && baseR < 3.2 && rib < -0.78;
+          rib < -0.54 &&
+          hash2d(Math.floor(uGlobal * 0.35 + seed), Math.floor(upSigned + 24)) > 0.15;
+        const fineSeam = baseR >= 1.9 && baseR < 3.2 && rib < -0.76;
 
         const dryAir = y < waterY - 2;
+        const capillaryWet = dryAir && y >= waterY - 7;
+        const cNorm = Math.max(0, Math.min(1, crossNorm + woodBayer));
         let baseCol = '#4a3a2d';
         if (edgeDist < 0.85 && crossNorm > 0.54) {
-          baseCol = depthPlane === 0 ? '#2b2420' : depthPlane === 3 ? '#080504' : '#0c0705';
+          // Cool deep-forest underside rim bounce vs dark crevice outline
+          baseCol = depthPlane === 0 ? '#262b2a' : depthPlane === 3 ? '#0a0e0e' : '#121918';
+        } else if (edgeDist < 0.95 && crossNorm < 0.18 && dryAir && !capillaryWet && depthPlane >= 2) {
+          // Crisp sunlit warm ivory crest bevel for 3D cylindrical volume
+          baseCol = depthPlane === 3 ? '#eadcc4' : '#ddd0b6';
         } else if (microCrack || fineSeam) {
           // Deep recessed helical bark gully (2-3px charcoal-umber chasm)
-          baseCol = depthPlane === 0 ? '#2f2722' : rib < -0.76 ? '#0e0907' : '#1b120d';
-        } else if (!dryAir) {
-          // Submerged ancient bogwood: wet peat & iron-umber
-          if (crossNorm < 0.25 && rib > 0.18) {
-            baseCol = dRib > 0 ? '#5c4635' : '#4a3728';
-          } else if (crossNorm < 0.58) {
-            baseCol = rib > 0 ? '#3f2e22' : '#2e2017';
+          baseCol = depthPlane === 0 ? '#2f2722' : rib < -0.76 ? '#0d0907' : '#1b120d';
+        } else if (!dryAir || capillaryWet) {
+          // Wet capillary soaking band & submerged bogwood: glossy espresso-umber
+          if (capillaryWet && Math.abs(y - (waterY - 3)) <= 1 && rib > 0.35 && cNorm < 0.45) {
+            baseCol = '#7a6958'; // subtle wet sheen glint right above meniscus
+          } else if (cNorm < 0.25 && rib > 0.18) {
+            baseCol = dRib > 0 ? '#5e4836' : '#4a3728';
+          } else if (cNorm < 0.58) {
+            baseCol = rib > 0 ? '#3e2d21' : '#2c1f16';
           } else {
-            baseCol = rib > 0.1 ? '#241811' : '#140c08';
+            baseCol = rib > 0.1 ? '#211914' : '#13110f';
           }
-        } else if (crossNorm < 0.22) {
-          // Wabi-sabi weathered ash-silver & pale lichen-taupe dry deadwood crest
-          if (rib > 0.18 && dRib > 0.12) {
-            baseCol = depthPlane === 3 ? '#dfd3bb' : depthPlane === 1 ? '#877b69' : '#cfc3ad';
+        } else if (cNorm < 0.22) {
+          // Wabi-sabi weathered ash-silver & pale warm lichen-taupe dry deadwood crest
+          if (rib > 0.16 && dRib > 0.1) {
+            baseCol = depthPlane === 3 ? '#e5d8c0' : depthPlane === 1 ? '#8b7f6d' : '#d6cab4';
           } else if (rib > -0.22) {
-            baseCol = depthPlane === 1 ? '#726453' : dRib > -0.15 ? '#b0a189' : '#8a7962';
+            baseCol = depthPlane === 1 ? '#726453' : dRib > -0.15 ? '#b6a78f' : '#8f7e66';
           } else {
             baseCol = '#5c4b3b';
           }
-        } else if (crossNorm < 0.44) {
-          baseCol = rib > 0.25 ? (dRib > 0 ? '#9c8b73' : '#7b6a56') : rib > -0.3 ? '#675645' : '#4a3a2d';
-        } else if (crossNorm < 0.72) {
-          baseCol = rib > 0.18 ? '#554334' : rib > -0.35 ? '#3d2e22' : '#291d15';
+        } else if (cNorm < 0.46) {
+          baseCol = rib > 0.24 ? (dRib > 0 ? '#a19077' : '#7e6d58') : rib > -0.3 ? '#685746' : '#4a3a2d';
+        } else if (cNorm < 0.74) {
+          baseCol = rib > 0.18 ? '#554334' : rib > -0.35 ? '#3d2e22' : '#281e18';
         } else {
-          baseCol = depthPlane === 3 ? '#140d09' : rib > 0.25 ? '#2d1f16' : '#1b120d';
+          // Cool forest ambient bounce on underside to eliminate flat muddy brown
+          baseCol = depthPlane === 3 ? '#141918' : rib > 0.25 ? '#2a241f' : '#191d1c';
         }
 
         if (depthPlane === 0) {
-          ctx.fillStyle = blendHexRgb(baseCol, mistRgb, 0.56);
+          ctx.fillStyle = blendHexRgb(baseCol, mistRgb, 0.58);
         } else if (depthPlane === 1) {
-          ctx.fillStyle = blendHexRgb(baseCol, mistRgb, 0.24);
+          ctx.fillStyle = blendHexRgb(baseCol, mistRgb, 0.25);
         } else {
           ctx.fillStyle = baseCol;
         }
