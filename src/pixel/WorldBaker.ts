@@ -1390,21 +1390,37 @@ export function paintMossCluster(
       if (dist > radius + lobeMod + (rng() - 0.45) * 2.2) continue;
 
       const topBias = -dy / Math.max(1, radius);
+      const bayerShift = (((px & 1) << 1) ^ (py & 1)) * 0.09 - 0.135;
+      const velvetBias = topBias + bayerShift;
       const noise = rng();
-      if (dy >= radius * 0.52) {
-        ctx.fillStyle = PALETTE.moss.shadow;
-      } else if (topBias > 0.34 && noise > 0.34) {
-        ctx.fillStyle = noise > 0.76 ? PALETTE.moss.dew : PALETTE.moss.tip;
-      } else if (topBias > -0.15) {
-        ctx.fillStyle = noise > 0.3 ? PALETTE.moss.bright : PALETTE.moss.mid;
+      if (dy >= radius * 0.46) {
+        // Raised cushion underside + subtle contact shadow onto wood/stone
+        ctx.fillStyle = dy >= radius * 0.66 ? 'rgba(7, 20, 13, 0.78)' : PALETTE.moss.shadow;
+      } else if (velvetBias > 0.36 && noise > 0.28) {
+        ctx.fillStyle = noise > 0.72 ? PALETTE.moss.dew : PALETTE.moss.tip;
+      } else if (velvetBias > -0.12) {
+        ctx.fillStyle = noise > 0.28 ? PALETTE.moss.bright : PALETTE.moss.mid;
       } else {
-        ctx.fillStyle = noise > 0.42 ? PALETTE.moss.mid : PALETTE.moss.dark;
+        ctx.fillStyle = noise > 0.4 ? PALETTE.moss.mid : PALETTE.moss.dark;
       }
       ctx.fillRect(px, py, 1, 1);
       painted++;
 
+      // Tiny upright velvety moss sporophyte stalks along sunlit upper cushion crest
+      if (topBias > 0.56 && dy <= -1 && py > 5 && rng() < 0.085) {
+        const stalkH = rng() > 0.55 ? 3 : 2;
+        ctx.fillStyle = PALETTE.moss.mid;
+        ctx.fillRect(px, py - 1, 1, 1);
+        if (stalkH >= 3) {
+          ctx.fillStyle = PALETTE.moss.bright;
+          ctx.fillRect(px, py - 2, 1, 1);
+        }
+        ctx.fillStyle = rng() > 0.45 ? '#d9f07a' : PALETTE.moss.dew;
+        ctx.fillRect(px, py - stalkH, 1, 1);
+      }
+
       // Delicate draping moss tendrils along lower fringes
-      if (dy >= 0 && dy <= 2 && rng() < 0.38) {
+      if (dy >= 0 && dy <= 2 && rng() < 0.42) {
         const dripLen = 3 + Math.floor(rng() * 7);
         let vx = px;
         for (let dl = 1; dl <= dripLen; dl++) {
@@ -1439,12 +1455,16 @@ function paintUnderwaterCarpet(
     for (let x = xStart; x <= xEnd; x++) {
       const sy = Math.round(sandProfile[x]);
       const edgeT = Math.min((x - xStart) / 14, (xEnd - x) / 14, 1);
-      const tuftH = Math.max(1, Math.round((2 + Math.sin(x * 0.42) * 1.4 + rng() * 1.2) * edgeT));
+      const tuftH = Math.max(1, Math.round((2.4 + Math.sin(x * 0.42) * 1.6 + rng() * 1.3) * edgeT));
+      // Grounded 1px soil contact shadow beneath dwarf hairgrass carpet
+      ctx.fillStyle = 'rgba(7, 16, 12, 0.48)';
+      ctx.fillRect(x, sy + 1, 1, 1);
       for (let h = 0; h < tuftH; h++) {
         const py = sy - h;
+        const dither = ((x + py) & 1) === 0;
         ctx.fillStyle =
           h === tuftH - 1
-            ? rng() > 0.55
+            ? dither || rng() > 0.48
               ? PALETTE.carpet.tip
               : PALETTE.carpet.bright
             : h === 0

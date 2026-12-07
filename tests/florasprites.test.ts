@@ -11,12 +11,12 @@ import {
 import type { PixelGridAsset } from '../src/pixel/ExtraSprites';
 
 const FLORA_ASSETS: Array<{ name: string; asset: PixelGridAsset; w: number; h: number }> = [
-  { name: 'FERN_VINE_TIP_DEW', asset: FERN_VINE_TIP_DEW, w: 10, h: 14 },
-  { name: 'ORCHID_BLOOM_DETAILED', asset: ORCHID_BLOOM_DETAILED, w: 16, h: 16 },
-  { name: 'BROMELIAD_CUP_LUX', asset: BROMELIAD_CUP_LUX, w: 18, h: 12 },
-  { name: 'MONSTERA_LEAF_FENESTRATED', asset: MONSTERA_LEAF_FENESTRATED, w: 16, h: 14 },
-  { name: 'GLOW_SHROOM_CLUSTER', asset: GLOW_SHROOM_CLUSTER, w: 12, h: 10 },
-  { name: 'GLOW_SHROOM_PULSE', asset: GLOW_SHROOM_PULSE, w: 12, h: 10 },
+  { name: 'FERN_VINE_TIP_DEW', asset: FERN_VINE_TIP_DEW, w: 12, h: 16 },
+  { name: 'ORCHID_BLOOM_DETAILED', asset: ORCHID_BLOOM_DETAILED, w: 22, h: 22 },
+  { name: 'BROMELIAD_CUP_LUX', asset: BROMELIAD_CUP_LUX, w: 24, h: 16 },
+  { name: 'MONSTERA_LEAF_FENESTRATED', asset: MONSTERA_LEAF_FENESTRATED, w: 22, h: 18 },
+  { name: 'GLOW_SHROOM_CLUSTER', asset: GLOW_SHROOM_CLUSTER, w: 16, h: 14 },
+  { name: 'GLOW_SHROOM_PULSE', asset: GLOW_SHROOM_PULSE, w: 16, h: 14 },
 ];
 
 describe('FloraSprites', () => {

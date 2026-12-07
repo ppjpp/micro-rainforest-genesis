@@ -55,4 +55,25 @@ describe('AmphibiousCritters', () => {
     expect(secondTap).toBe(false);
     expect(dismissCritterHalo(critters, 'nonexistent')).toBe(false);
   });
+
+  it('prevents goby from climbing dry high branches, keeps critters inside tank bounds, and blocks newt mid-air basking', () => {
+    const waterY = 210;
+    const rightWaterfallX = 540;
+    const critters = createInitialAmphibiousCritters(waterY, rightWaterfallX, 640);
+    // Simulate a high dry branch above water (y = waterY - 80) that a goby must reject
+    const dryBranchSurface = (x: number, _hintY: number) => ({ x, y: waterY - 80 });
+
+    for (let i = 0; i < 40; i++) {
+      stepAmphibiousCritters(critters, dryBranchSurface, waterY, rightWaterfallX, 0.5, () => 260, 640);
+      for (const c of critters) {
+        expect(c.x).toBeGreaterThanOrEqual(28);
+        expect(c.x).toBeLessThanOrEqual(612);
+      }
+      const goby = critters[2];
+      expect(goby.y).toBeGreaterThanOrEqual(waterY - 6);
+      expect(goby.y).toBeLessThanOrEqual(255);
+      const newt = critters[1];
+      expect(newt.state).not.toBe('bask');
+    }
+  });
 });

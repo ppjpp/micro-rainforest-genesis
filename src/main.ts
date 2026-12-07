@@ -4112,13 +4112,16 @@ function bootstrap(): void {
     return { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
   };
 
+  const clearActivePointers = () => {
+    activePointers.clear();
+    pinchStartDist = 0;
+    lastWorldPt = null;
+  };
+
   mountEl.addEventListener('pointerdown', (ev: PointerEvent) => {
     audio.initOnGesture();
-    const pt = getLocalCss(ev);
-    activePointers.set(ev.pointerId, pt);
-    mountEl.setPointerCapture?.(ev.pointerId);
-
     if (genesis.phase === 'showcase') {
+      clearActivePointers();
       unlockShowcaseAudio();
       if (!showShowcaseSkip && genesis.showcaseElapsed < 20) {
         showShowcaseSkip = true;
@@ -4126,10 +4129,24 @@ function bootstrap(): void {
       }
       return;
     }
+    if (genesis.phase === 'transition_to_genesis') {
+      clearActivePointers();
+      return;
+    }
+
+    const pt = getLocalCss(ev);
+    // A new primary finger always starts a fresh gesture; purge any stale ghost pointers from iOS/mobile
+    if (ev.isPrimary && activePointers.size > 0) {
+      activePointers.clear();
+      pinchStartDist = 0;
+    }
+    activePointers.set(ev.pointerId, pt);
+    mountEl.setPointerCapture?.(ev.pointerId);
 
     if (activePointers.size === 2) {
       const pts = Array.from(activePointers.values());
       pinchStartDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      pointerMoved = true;
       return;
     }
 
@@ -4279,9 +4296,19 @@ function bootstrap(): void {
   });
 
   const onPointerEnd = (ev: PointerEvent) => {
+    if (!activePointers.has(ev.pointerId)) return;
     const pt = getLocalCss(ev);
     activePointers.delete(ev.pointerId);
     if (activePointers.size < 2) pinchStartDist = 0;
+    if (activePointers.size === 1) {
+      const rem = activePointers.values().next().value;
+      if (rem) {
+        lastCssPt = rem;
+        lastWorldPt = renderer.screenToWorld(rem.x, rem.y);
+      }
+      pointerMoved = true;
+      return;
+    }
 
     if (genesis.phase === 'genesis') {
       if (genesis.stepIndex === 5 && genesis.isFillingWater) {
@@ -4448,6 +4475,23 @@ function bootstrap(): void {
 
   mountEl.addEventListener('pointerup', onPointerEnd);
   mountEl.addEventListener('pointercancel', onPointerEnd);
+  mountEl.addEventListener('lostpointercapture', (ev: PointerEvent) => {
+    activePointers.delete(ev.pointerId);
+    if (activePointers.size < 2) pinchStartDist = 0;
+  });
+  window.addEventListener('pointerup', (ev: PointerEvent) => {
+    if (activePointers.has(ev.pointerId)) {
+      onPointerEnd(ev);
+    }
+  });
+  window.addEventListener('pointercancel', (ev: PointerEvent) => {
+    if (activePointers.has(ev.pointerId)) {
+      onPointerEnd(ev);
+    }
+  });
+  window.addEventListener('blur', () => {
+    clearActivePointers();
+  });
 
   mountEl.addEventListener(
     'wheel',
@@ -4470,6 +4514,7 @@ function bootstrap(): void {
 
   document.addEventListener('visibilitychange', () => {
     audio.handleVisibilityChange();
+    clearActivePointers();
     if (document.hidden) {
       eco.isMisting = false;
       eco.isFanning = false;

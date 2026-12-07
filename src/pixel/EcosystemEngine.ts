@@ -1935,7 +1935,9 @@ export class EcosystemEngine {
         (qx, qy) => this.surfacePointAt(qx, qy, 38),
         this.waterY,
         wfX,
-        sec
+        sec,
+        (qx) => this.sandAt(qx),
+        WORLD_W
       );
     }
     this.updateMorpho(sec);
@@ -1945,12 +1947,15 @@ export class EcosystemEngine {
   private updateMorpho(sec: number): void {
     if (!this.morpho) return;
     const m = this.morpho;
+    const fallbackPerch = this.frogPerches.length > 0 ? this.frogPerches[0] : this.dendrobiumPos;
+    const perchX = (this.hasDendrobium ? this.dendrobiumPos.x : fallbackPerch.x) - 4;
+    const perchY = (this.hasDendrobium ? this.dendrobiumPos.y - 10 : fallbackPerch.y - 6);
     const isNight = this.lighting === 'night' || this.lightBlend > 1.35;
     const isDry = this.humidityPct < 55;
     if (isNight || isDry) {
       m.state = 'perched';
-      m.x += (this.dendrobiumPos.x - 4 - m.x) * Math.min(1, sec * 2.5);
-      m.y += (this.dendrobiumPos.y - 10 - m.y) * Math.min(1, sec * 2.5);
+      m.x += (perchX - m.x) * Math.min(1, sec * 2.5);
+      m.y += (perchY - m.y) * Math.min(1, sec * 2.5);
       m.wingPhase += sec * 1.4;
       return;
     }
@@ -1972,10 +1977,10 @@ export class EcosystemEngine {
       m.x += dx * Math.min(1, sec * 3.0);
       m.y += (targetY - m.y) * Math.min(1, sec * 3.0);
 
-      if (m.timer <= 0 && Math.hypot(m.x - this.dendrobiumPos.x, m.y - (this.dendrobiumPos.y - 10)) < 58) {
+      if (m.timer <= 0 && Math.hypot(m.x - perchX, m.y - perchY) < 58) {
         m.state = 'perched';
-        m.x = this.dendrobiumPos.x - 4;
-        m.y = this.dendrobiumPos.y - 10;
+        m.x = perchX;
+        m.y = perchY;
         m.timer = 2.6;
       }
     }
@@ -2421,6 +2426,10 @@ export class EcosystemEngine {
         sh.vx *= Math.pow(0.08, sec);
         sh.vy *= Math.pow(0.08, sec);
         sh.vy += 20 * sec;
+        if (sh.y < this.waterY + 6) {
+          sh.y = this.waterY + 6;
+          sh.vy = Math.max(0, sh.vy);
+        }
         if (sh.y > floorY) {
           sh.y = floorY;
           sh.vy = 0;
@@ -2473,12 +2482,11 @@ export class EcosystemEngine {
           if (sh.timer <= 0) {
             if (this.flowIntensity <= 1.15 && (this.woodBiofilm > 0.08 || Math.random() < 0.25)) {
               const surf = this.surfacePointAt(sh.x, this.waterY + 24, 68);
-              const climbY =
-                surf && surf.y >= this.waterY + 4 && surf.y <= floorY - 2
-                  ? surf.y
-                  : Math.max(this.waterY + 6, floorY - 12);
+              const hasSubmergedRock = Boolean(surf && surf.y >= this.waterY + 5 && surf.y <= floorY - 2);
               sh.mode = 'graze';
-              sh.grazeTarget = { x: surf ? surf.x : sh.x, y: climbY };
+              sh.grazeTarget = hasSubmergedRock
+                ? { x: surf!.x, y: surf!.y }
+                : { x: sh.x, y: floorY };
               sh.timer = 2.6 + Math.random() * 1.8;
               this.shrimpGrazingCount++;
             } else {

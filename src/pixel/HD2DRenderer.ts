@@ -651,6 +651,14 @@ export class HD2DRenderer {
     const t = this.eco.elapsed;
     const pts = getStemJoints(p, t, this.eco.windWaveX, this.eco.windEnergy);
 
+    const bx = Math.round(p.x);
+    const by = Math.round(p.baseY);
+    // Grounded contact shadow where aquatic plant roots meet the riverbed sand
+    ctx.fillStyle = 'rgba(6, 15, 15, 0.44)';
+    ctx.fillRect(bx - 5, by, 10, 2);
+    ctx.fillStyle = 'rgba(6, 15, 15, 0.24)';
+    ctx.fillRect(bx - 7, by + 1, 14, 1);
+
     if (p.species === 'marimo') {
       if (this.eco.lightBlend < 0.85 && this.eco.dissolvedO2 >= 6.8) {
         const pearl = renderRareCritterAsset(MARIMO_PEARLING);
@@ -659,68 +667,109 @@ export class HD2DRenderer {
           return;
         }
       }
-      const bx = Math.round(p.x);
-      const by = Math.round(p.baseY);
+      // Velvety rounded HD-2D Marimo moss ball with radial shading & fuzzy rim tufts
       ctx.fillStyle = PALETTE.moss.shadow;
-      ctx.fillRect(bx - 6, by - 5, 12, 5);
+      ctx.fillRect(bx - 5, by - 3, 10, 3);
+      ctx.fillRect(bx - 6, by - 6, 12, 4);
+      ctx.fillStyle = PALETTE.moss.dark;
+      ctx.fillRect(bx - 6, by - 8, 12, 5);
+      ctx.fillRect(bx - 5, by - 10, 10, 2);
       ctx.fillStyle = PALETTE.moss.mid;
-      ctx.fillRect(bx - 6, by - 9, 12, 6);
+      ctx.fillRect(bx - 5, by - 9, 10, 5);
       ctx.fillStyle = PALETTE.moss.bright;
-      ctx.fillRect(bx - 5, by - 10, 9, 4);
+      ctx.fillRect(bx - 4, by - 10, 7, 4);
       ctx.fillStyle = PALETTE.moss.tip;
-      ctx.fillRect(bx - 4, by - 10, 5, 1);
+      ctx.fillRect(bx - 3, by - 10, 4, 2);
+      ctx.fillStyle = PALETTE.moss.dew;
+      ctx.fillRect(bx - 2, by - 10, 2, 1);
+      // Micro velvety fuzz tufts around the silhouette
+      ctx.fillStyle = PALETTE.moss.bright;
+      ctx.fillRect(bx - 7, by - 6, 1, 1);
+      ctx.fillRect(bx + 6, by - 7, 1, 1);
+      ctx.fillRect(bx - 4, by - 11, 1, 1);
+      ctx.fillRect(bx + 2, by - 11, 1, 1);
       return;
     }
 
     if (p.species === 'anubias') {
-      const bx = Math.round(p.x);
-      const by = Math.round(p.baseY);
       const sway = Math.round(Math.sin(t * 1.6 + p.phase) * 0.8);
-      const leaves = [
-        { ox: -10 + sway, oy: -6, w: 9, h: 4, col: PALETTE.foliage.dark },
-        { ox: 2 + sway, oy: -7, w: 8, h: 4, col: PALETTE.foliage.mid },
-        { ox: -7 + sway, oy: -10, w: 8, h: 4, col: PALETTE.foliage.mid },
-        { ox: 0 + sway, oy: -11, w: 7, h: 4, col: PALETTE.foliage.bright },
-        { ox: -4 + sway, oy: -14, w: 9, h: 5, col: PALETTE.foliage.lit },
-      ];
+      // Creeping dark rhizome + pale anchoring roots hugging the sand
+      ctx.fillStyle = '#183424';
+      ctx.fillRect(bx - 4, by - 2, 8, 2);
+      ctx.fillStyle = '#7b8a74';
+      ctx.fillRect(bx - 3, by, 1, 2);
+      ctx.fillRect(bx + 2, by, 1, 2);
       ctx.fillStyle = PALETTE.moss.shadow;
-      ctx.fillRect(bx - 1, by - 9, 2, 9);
+      ctx.fillRect(bx - 1, by - 11, 2, 10);
+
+      const leaves = [
+        { ox: -10 + sway, oy: -6, w: 9, h: 4, col: PALETTE.foliage.dark, hi: PALETTE.foliage.mid },
+        { ox: 2 + sway, oy: -7, w: 9, h: 4, col: PALETTE.foliage.mid, hi: PALETTE.foliage.bright },
+        { ox: -8 + sway, oy: -11, w: 9, h: 5, col: PALETTE.foliage.mid, hi: PALETTE.foliage.bright },
+        { ox: 0 + sway, oy: -12, w: 8, h: 5, col: PALETTE.foliage.bright, hi: PALETTE.foliage.lit },
+        { ox: -4 + sway, oy: -16, w: 9, h: 5, col: PALETTE.foliage.lit, hi: PALETTE.foliage.rim },
+      ];
       for (const lf of leaves) {
+        const lx = bx + lf.ox;
+        const ly = by + lf.oy;
+        // Rounded thick spade-shaped Anubias blade (trimmed corners + dark underside edge)
+        ctx.fillStyle = PALETTE.foliage.shadow;
+        ctx.fillRect(lx + 1, ly + lf.h - 1, Math.max(2, lf.w - 2), 1);
         ctx.fillStyle = lf.col;
-        ctx.fillRect(bx + lf.ox, by + lf.oy, lf.w, lf.h);
+        ctx.fillRect(lx + 1, ly, Math.max(2, lf.w - 2), lf.h - 1);
+        ctx.fillRect(lx, ly + 1, lf.w, Math.max(1, lf.h - 2));
+        // Visible central leaf midrib + glossy top-left specular pixel
+        ctx.fillStyle = lf.hi;
+        ctx.fillRect(lx + 2, ly + Math.floor(lf.h * 0.45), Math.max(2, lf.w - 4), 1);
         ctx.fillStyle = PALETTE.foliage.rim;
-        ctx.fillRect(bx + lf.ox + 1, by + lf.oy, Math.max(1, lf.w - 3), 1);
+        ctx.fillRect(lx + 2, ly, Math.max(1, lf.w - 5), 1);
       }
       return;
     }
 
     if (p.species === 'vallisneria') {
+      // Translucent ribbon blades with dark shadowed edge + bright central mid-vein + tapered curled tip
       for (let i = 0; i < pts.length - 1; i++) {
         const a = pts[i];
         const b = pts[i + 1];
         const prog = i / Math.max(1, pts.length - 1);
-        ctx.fillStyle = prog < 0.35 ? PALETTE.foliage.dark : prog < 0.72 ? PALETTE.foliage.bright : PALETTE.foliage.lit;
-        const steps = 5;
+        const edgeCol = prog < 0.4 ? PALETTE.foliage.shadow : PALETTE.foliage.dark;
+        const veinCol = prog < 0.35 ? PALETTE.foliage.mid : prog < 0.72 ? PALETTE.foliage.bright : PALETTE.foliage.lit;
+        const rimCol = prog < 0.5 ? PALETTE.foliage.bright : PALETTE.foliage.rim;
+        const steps = 6;
         for (let k = 0; k <= steps; k++) {
           const px = Math.round(a.x + ((b.x - a.x) * k) / steps);
           const py = Math.round(a.y + ((b.y - a.y) * k) / steps);
-          ctx.fillRect(px - 1, py, i < pts.length - 2 ? 3 : 1, 1);
+          if (i < pts.length - 2) {
+            ctx.fillStyle = edgeCol;
+            ctx.fillRect(px - 1, py, 1, 1);
+            ctx.fillStyle = veinCol;
+            ctx.fillRect(px, py, 1, 1);
+            ctx.fillStyle = rimCol;
+            ctx.fillRect(px + 1, py, 1, 1);
+          } else {
+            ctx.fillStyle = rimCol;
+            ctx.fillRect(px, py, 1, 1);
+          }
         }
       }
       return;
     }
 
-    // Feathery coral-crimson Rotala whorls with staggered angled opposing leaflets & organic crown buds
+    // Layered HD-2D coral-crimson Rotala whorls: dark back-layer leaves + vibrant front opposing leaflets + glowing crown bud
+    const faded = this.eco.rotalaRedness < 0.45;
     for (let i = 0; i < pts.length - 1; i++) {
       const a = pts[i];
       const b = pts[i + 1];
       const prog = i / Math.max(1, pts.length - 1);
       const stemX = Math.round((a.x + b.x) * 0.5);
       const stemY = Math.round((a.y + b.y) * 0.5);
-      ctx.fillStyle = prog > 0.48 ? PALETTE.ruby.deep : PALETTE.foliage.shadow;
-      ctx.fillRect(stemX, Math.round(b.y), 1, Math.ceil(p.segLen));
 
-      const faded = this.eco.rotalaRedness < 0.45;
+      const backLeafCol = faded
+        ? PALETTE.foliage.shadow
+        : prog < 0.32
+          ? PALETTE.foliage.shadow
+          : PALETTE.ruby.deep;
       const leafCol = faded
         ? prog < 0.35
           ? PALETTE.foliage.dark
@@ -738,23 +787,34 @@ export class HD2DRenderer {
       const span = prog > 0.82 ? 2 : i % 2 === 0 ? 4 : 3;
       const altY = i % 2 === 0 ? 0 : 1;
 
+      // Back-layer shadowed opposing leaflets behind the stem for 3D cylindrical volume
+      ctx.fillStyle = backLeafCol;
+      ctx.fillRect(stemX - Math.max(1, span - 1), stemY + 1 + altY, Math.max(1, span - 1), 1);
+      ctx.fillRect(stemX + 1, stemY + (2 - altY), Math.max(1, span - 1), 1);
+
+      // Central stem
+      ctx.fillStyle = prog > 0.48 && !faded ? PALETTE.ruby.deep : PALETTE.foliage.shadow;
+      ctx.fillRect(stemX, Math.round(b.y), 1, Math.ceil(p.segLen));
+
+      // Front angled left & right rounded leaflets curving upward
       ctx.fillStyle = leafCol;
-      // Angled left blade curving upward
       ctx.fillRect(stemX - span, stemY - 1 + altY, span, 1);
       ctx.fillRect(stemX - Math.max(1, span - 1), stemY + altY, Math.max(1, span - 1), 1);
-      // Angled right blade curving upward
       ctx.fillRect(stemX + 1, stemY + (1 - altY), span, 1);
       ctx.fillRect(stemX + 1, stemY - 1 + (1 - altY), Math.max(1, span - 1), 1);
 
-      if (prog > 0.52) {
+      if (prog > 0.45) {
         ctx.fillStyle = tipCol;
         ctx.fillRect(stemX - span, stemY - 1 + altY, 1, 1);
         ctx.fillRect(stemX + span, stemY - 1 + (1 - altY), 1, 1);
       }
       if (prog > 0.8) {
-        ctx.fillStyle = PALETTE.ruby.glow;
-        ctx.fillRect(stemX - 1, Math.round(b.y) - 1, 3, 1);
-        ctx.fillRect(stemX, Math.round(b.y) - 2, 1, 1);
+        // Sunlit coral-crimson (or emerald if faded) crown rosette bud
+        ctx.fillStyle = faded ? PALETTE.foliage.lit : PALETTE.ruby.bright;
+        ctx.fillRect(stemX - 2, Math.round(b.y) - 1, 5, 1);
+        ctx.fillStyle = faded ? PALETTE.foliage.rim : PALETTE.ruby.glow;
+        ctx.fillRect(stemX - 1, Math.round(b.y) - 2, 3, 1);
+        ctx.fillRect(stemX, Math.round(b.y) - 3, 1, 1);
       }
     }
   }
@@ -797,7 +857,7 @@ export class HD2DRenderer {
           } else {
             const tipSprite = renderFloraAsset(FERN_VINE_TIP_DEW);
             if (tipSprite) {
-              ctx.drawImage(tipSprite, Math.round(b.x - 4), Math.round(b.y - 2));
+              ctx.drawImage(tipSprite, Math.round(b.x - 6), Math.round(b.y - 2));
             } else {
               ctx.fillStyle = PALETTE.moss.dark;
               ctx.fillRect(Math.round(b.x), Math.round(b.y), 1, 2);
@@ -1370,13 +1430,23 @@ export class HD2DRenderer {
         this.drawSprite(ctx, this.atlas.shelfFungi, sf.x, sf.y);
       }
     }
+    const paintFloraShadow = (sx: number, sy: number, halfW: number) => {
+      const rx = Math.round(sx);
+      const ry = Math.round(sy);
+      ctx.fillStyle = 'rgba(5, 14, 10, 0.44)';
+      ctx.fillRect(rx - halfW, ry, halfW * 2, 2);
+      ctx.fillStyle = 'rgba(5, 14, 10, 0.22)';
+      ctx.fillRect(rx - halfW - 2, ry + 1, (halfW + 2) * 2, 1);
+    };
+
     for (const mn of this.eco.monsteraLeaves) {
+      paintFloraShadow(mn.x, mn.y + 2, 7);
       const fLeaf = renderFloraAsset(MONSTERA_LEAF_FENESTRATED);
       if (fLeaf) {
         ctx.save();
-        ctx.translate(Math.round(mn.x), Math.round(mn.y - 10));
+        ctx.translate(Math.round(mn.x), Math.round(mn.y - 14));
         if (mn.side === 'right') ctx.scale(-1, 1);
-        ctx.drawImage(fLeaf, -8, 0);
+        ctx.drawImage(fLeaf, -11, 0);
         ctx.restore();
       } else {
         this.drawSprite(ctx, mn.side === 'left' ? this.atlas.monstera.right : this.atlas.monstera.left, mn.x, mn.y);
@@ -1391,18 +1461,21 @@ export class HD2DRenderer {
     }
 
     for (const ft of this.eco.fittonias) {
+      paintFloraShadow(ft.x, ft.y + 1, 5);
       this.drawSprite(ctx, this.atlas.fittonia, ft.x, ft.y + 1);
     }
     for (const bm of this.eco.bromeliadMinis) {
+      paintFloraShadow(bm.x, bm.y + 1, 8);
       const lux = renderFloraAsset(BROMELIAD_CUP_LUX);
       if (lux) {
-        ctx.drawImage(lux, Math.round(bm.x - 9), Math.round(bm.y - 9));
+        ctx.drawImage(lux, Math.round(bm.x - 12), Math.round(bm.y - 13));
       } else {
         this.drawSprite(ctx, this.atlas.bromeliadMini, bm.x, bm.y + 2);
       }
     }
 
     for (const jo of this.eco.jewelOrchids) {
+      paintFloraShadow(jo.x, jo.y + 2, 6);
       this.drawSprite(ctx, this.atlas.jewelOrchid.base, jo.x, jo.y + 2);
       ctx.save();
       ctx.globalAlpha = 0.35 + Math.min(1, this.eco.lightBlend * 0.45) * 0.65;
@@ -1411,19 +1484,21 @@ export class HD2DRenderer {
     }
 
     if (this.eco.hasDendrobium) {
+      paintFloraShadow(this.eco.dendrobiumPos.x, this.eco.dendrobiumPos.y + 2, 7);
       const dSprite = renderFloraAsset(ORCHID_BLOOM_DETAILED);
       if (dSprite) {
-        ctx.drawImage(dSprite, Math.round(this.eco.dendrobiumPos.x - 8), Math.round(this.eco.dendrobiumPos.y - 13));
+        ctx.drawImage(dSprite, Math.round(this.eco.dendrobiumPos.x - 11), Math.round(this.eco.dendrobiumPos.y - 19));
       } else {
         this.drawSprite(ctx, this.atlas.dendrobium, this.eco.dendrobiumPos.x, this.eco.dendrobiumPos.y + 2);
       }
     }
 
     for (const m of this.eco.mushroomClusters) {
+      paintFloraShadow(m.x, m.y + 1, 6);
       const glowPulse = this.eco.lightBlend > 0.7 && Math.sin(t * 2.8 + m.x) > 0;
       const mSprite = renderFloraAsset(glowPulse ? GLOW_SHROOM_PULSE : GLOW_SHROOM_CLUSTER);
       if (mSprite && m.type === 'cyan') {
-        ctx.drawImage(mSprite, Math.round(m.x - 6), Math.round(m.y - 8));
+        ctx.drawImage(mSprite, Math.round(m.x - 8), Math.round(m.y - 12));
       } else {
         const asset = m.type === 'cyan' ? this.atlas.mushCyan : this.atlas.mushAmber;
         this.drawSprite(ctx, asset.body, m.x, m.y + 1);
@@ -1431,6 +1506,7 @@ export class HD2DRenderer {
     }
 
     for (const trap of this.eco.flytraps) {
+      paintFloraShadow(trap.x, trap.y + 1, 6);
       const frame =
         trap.state === 'open'
           ? this.atlas.flytrap.open
@@ -1444,6 +1520,7 @@ export class HD2DRenderer {
 
     if (this.eco.hasBromeliad) {
       const brom = this.eco.bromeliadPos;
+      paintFloraShadow(brom.x, brom.y + 3, 10);
       this.drawSprite(ctx, this.atlas.bromeliad.back, brom.x, brom.y + 3);
       if (this.eco.bromeliadWater > 0.15) {
         ctx.save();
