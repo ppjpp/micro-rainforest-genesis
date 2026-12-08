@@ -76,4 +76,21 @@ describe('AmphibiousCritters', () => {
       expect(newt.state).not.toBe('bask');
     }
   });
+
+  it('prevents crawlers from climbing in mid-air when querySurface only finds a distant rock 30px away', () => {
+    const waterY = 210;
+    const critters = createInitialAmphibiousCritters(waterY, 120, 640);
+    const distantRockOnly = (x: number, _hintY: number) => ({ x: x + 30, y: waterY - 6 });
+
+    for (let i = 0; i < 30; i++) {
+      stepAmphibiousCritters(critters, distantRockOnly, waterY, 120, 0.5, () => 260, 640);
+      const crab = critters[0];
+      const newt = critters[1];
+      const goby = critters[2];
+      expect(crab.y).toBeGreaterThanOrEqual(waterY + 1);
+      expect(newt.state).not.toBe('climb_out');
+      expect(newt.state).not.toBe('bask');
+      expect(goby.y).toBeGreaterThanOrEqual(waterY + 4);
+    }
+  });
 });

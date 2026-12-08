@@ -653,11 +653,13 @@ export class HD2DRenderer {
 
     const bx = Math.round(p.x);
     const by = Math.round(p.baseY);
-    // Grounded contact shadow where aquatic plant roots meet the riverbed sand
-    ctx.fillStyle = 'rgba(6, 15, 15, 0.44)';
-    ctx.fillRect(bx - 5, by, 10, 2);
-    ctx.fillStyle = 'rgba(6, 15, 15, 0.24)';
-    ctx.fillRect(bx - 7, by + 1, 14, 1);
+    if (p.species !== 'anubias') {
+      // Grounded contact shadow where aquatic plant roots meet the riverbed sand
+      ctx.fillStyle = 'rgba(6, 15, 15, 0.44)';
+      ctx.fillRect(bx - 5, by, 10, 2);
+      ctx.fillStyle = 'rgba(6, 15, 15, 0.24)';
+      ctx.fillRect(bx - 7, by + 1, 14, 1);
+    }
 
     if (p.species === 'marimo') {
       if (this.eco.lightBlend < 0.85 && this.eco.dissolvedO2 >= 6.8) {
@@ -692,22 +694,29 @@ export class HD2DRenderer {
     }
 
     if (p.species === 'anubias') {
-      const sway = Math.round(Math.sin(t * 1.6 + p.phase) * 0.8);
-      // Creeping dark rhizome + pale anchoring roots hugging the sand
-      ctx.fillStyle = '#183424';
+      const sway = Math.round(Math.sin(t * 1.5 + p.phase) * 0.6);
+      // Soft tight crevice shadow + creeping rhizome with delicate rootlets hugging the stone shoulder
+      ctx.fillStyle = 'rgba(5, 16, 12, 0.36)';
+      ctx.fillRect(bx - 6, by - 1, 12, 2);
+      ctx.fillStyle = '#173624';
       ctx.fillRect(bx - 4, by - 2, 8, 2);
-      ctx.fillStyle = '#7b8a74';
-      ctx.fillRect(bx - 3, by, 1, 2);
-      ctx.fillRect(bx + 2, by, 1, 2);
+      ctx.fillStyle = 'rgba(130, 148, 122, 0.68)';
+      ctx.fillRect(bx - 4, by, 1, 2);
+      ctx.fillRect(bx - 3, by + 2, 1, 2);
+      ctx.fillRect(bx + 2, by, 1, 3);
+      ctx.fillRect(bx + 3, by + 2, 1, 1);
+      // Short petioles fanning naturally from the rhizome
       ctx.fillStyle = PALETTE.moss.shadow;
-      ctx.fillRect(bx - 1, by - 11, 2, 10);
+      ctx.fillRect(bx - 3, by - 6, 1, 4);
+      ctx.fillRect(bx, by - 9, 1, 7);
+      ctx.fillRect(bx + 2, by - 7, 1, 5);
 
       const leaves = [
         { ox: -10 + sway, oy: -6, w: 9, h: 4, col: PALETTE.foliage.dark, hi: PALETTE.foliage.mid },
         { ox: 2 + sway, oy: -7, w: 9, h: 4, col: PALETTE.foliage.mid, hi: PALETTE.foliage.bright },
-        { ox: -8 + sway, oy: -11, w: 9, h: 5, col: PALETTE.foliage.mid, hi: PALETTE.foliage.bright },
-        { ox: 0 + sway, oy: -12, w: 8, h: 5, col: PALETTE.foliage.bright, hi: PALETTE.foliage.lit },
-        { ox: -4 + sway, oy: -16, w: 9, h: 5, col: PALETTE.foliage.lit, hi: PALETTE.foliage.rim },
+        { ox: -8 + sway, oy: -10, w: 9, h: 5, col: PALETTE.foliage.mid, hi: PALETTE.foliage.bright },
+        { ox: 0 + sway, oy: -11, w: 8, h: 5, col: PALETTE.foliage.bright, hi: PALETTE.foliage.lit },
+        { ox: -4 + sway, oy: -14, w: 9, h: 5, col: PALETTE.foliage.lit, hi: PALETTE.foliage.rim },
       ];
       for (const lf of leaves) {
         const lx = bx + lf.ox;
@@ -1703,17 +1712,54 @@ export class HD2DRenderer {
         }
       };
 
-      // Back-layer aquatic fauna weaving behind foreground aquatic stems
-      ctx.save();
-      ctx.globalAlpha = 0.84;
+      const paintOverlapHalo = (ox: number, oy: number, rx: number, ry: number) => {
+        ctx.fillStyle = 'rgba(4, 14, 16, 0.34)';
+        ctx.beginPath();
+        ctx.ellipse(Math.round(ox), Math.round(oy), rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+      };
+      const trackActive = Boolean(this.macroTrack && t <= this.macroTrack.until);
+      const trackedKey = trackActive && this.macroTrack ? this.macroTrack.speciesId.toLowerCase() : '';
+      const dofAlpha = (isHero: boolean) => (trackActive && !isHero ? 0.8 : 1.0);
+
+      // Back-layer aquatic fauna: Y-sorted + subtle 0.88x depth scale + aerial water-veil separation
+      const backAquatic: Array<{ y: number; x: number; kind: 'tetra' | 'shrimp'; idx: number }> = [];
       for (let tIdx = 0; tIdx < this.eco.tetras.length; tIdx++) {
-        if (this.eco.tetras[tIdx].depth === 'back') drawAquaticTetra(this.eco.tetras[tIdx], tIdx);
+        if (this.eco.tetras[tIdx].depth === 'back') {
+          backAquatic.push({ y: this.eco.tetras[tIdx].y, x: this.eco.tetras[tIdx].x, kind: 'tetra', idx: tIdx });
+        }
       }
-      ctx.globalAlpha = 0.86;
       for (let sIdx = 0; sIdx < this.eco.shrimps.length; sIdx++) {
-        if (this.eco.shrimps[sIdx].depth === 'back') drawAquaticShrimp(this.eco.shrimps[sIdx], sIdx);
+        if (this.eco.shrimps[sIdx].depth === 'back') {
+          backAquatic.push({ y: this.eco.shrimps[sIdx].y, x: this.eco.shrimps[sIdx].x, kind: 'shrimp', idx: sIdx });
+        }
       }
-      if (otoInBack) drawRareOto();
+      backAquatic.sort((a, b) => a.y - b.y);
+      ctx.save();
+      for (let bi = 0; bi < backAquatic.length; bi++) {
+        const item = backAquatic[bi];
+        const isHero =
+          item.kind === 'tetra'
+            ? trackedKey.indexOf('tetra') !== -1
+            : trackedKey.indexOf('shrimp') !== -1;
+        ctx.save();
+        ctx.globalAlpha = 0.92 * dofAlpha(isHero);
+        ctx.translate(item.x, item.y);
+        ctx.scale(0.88, 0.88);
+        ctx.translate(-item.x, -item.y);
+        if (item.kind === 'tetra') drawAquaticTetra(this.eco.tetras[item.idx], item.idx);
+        else drawAquaticShrimp(this.eco.shrimps[item.idx], item.idx);
+        ctx.restore();
+      }
+      if (otoInBack) {
+        ctx.save();
+        ctx.globalAlpha = 0.9 * dofAlpha(trackedKey.indexOf('oto') !== -1);
+        drawRareOto();
+        ctx.restore();
+      }
+      // Thin cool-water atmospheric veil between back fauna and front plants/fauna for true 3D depth
+      ctx.fillStyle = 'rgba(10, 34, 42, 0.14)';
+      ctx.fillRect(0, activeWaterY + 2, WORLD_W, Math.max(0, TANK_BOTTOM_Y - activeWaterY - 2));
       ctx.restore();
 
       // Foreground underwater stems sandwiched between back and front aquatic fauna
@@ -1721,48 +1767,88 @@ export class HD2DRenderer {
         if (st.depth === 'front') this.drawStemPlant(ctx, st);
       }
 
-      // Front-layer aquatic fauna swimming in front of foreground stems
+      // Front-layer aquatic fauna: unified Y-depth sorting + overlap separation shadow when two critters cross
+      const frontAquatic: Array<{ y: number; x: number; kind: 'snail' | 'shrimp' | 'tetra'; idx: number }> = [];
       for (let snIdx = 0; snIdx < this.eco.snails.length; snIdx++) {
-        const sn = this.eco.snails[snIdx];
-        this.drawContactShadow(ctx, sn.x, sn.y + 3, 6);
-        const snx = sn.x + (snIdx === 0 ? snailSig.ox : 0);
-        const sny = sn.y + 3 + (snIdx === 0 ? snailSig.oy : 0);
-        let drewSnail = false;
-        if (sn.tuckTimer <= 0 && sn.turnTimer <= 0) {
-          const snailAsset = hasIvorySnail
-            ? HID_SNAIL_IVORY_A
-            : Math.sin(t * 4.2 + sn.x * 0.1) > 0
-              ? HID_SNAIL_GLIDE_A
-              : HID_SNAIL_GLIDE_B;
-          const snailCanvas = renderHiDefFaunaCanvas(snailAsset);
-          if (snailCanvas) {
-            this.drawRareSpriteCanvas(ctx, snailCanvas, snx, sny, sn.dir === 1);
-            drewSnail = true;
-          }
-        }
-        if (!drewSnail) {
-          const ivoryCanvas =
-            sn.tuckTimer <= 0 && sn.turnTimer <= 0 && hasIvorySnail
-              ? renderRareCritterAsset(SNAIL_IVORY_GLIDE)
-              : null;
-          if (ivoryCanvas) {
-            this.drawRareSpriteCanvas(ctx, ivoryCanvas, snx, sny, sn.dir === 1);
-          } else {
-            const pair =
-              sn.tuckTimer > 0 ? this.atlas.snail.tuck : sn.turnTimer > 0 ? this.atlas.snail.front : this.atlas.snail.glide;
-            const sp = sn.turnTimer > 0 ? pair.right : sn.dir === 1 ? pair.right : pair.left;
-            this.drawSprite(ctx, sp, snx, sny);
-          }
-        }
-        if (snIdx === 0 && snailSig.action) {
-          drawSignatureActionFx(ctx, snx, sny - 3, snailSig.action, t);
-        }
+        frontAquatic.push({ y: this.eco.snails[snIdx].y, x: this.eco.snails[snIdx].x, kind: 'snail', idx: snIdx });
       }
       for (let sIdx = 0; sIdx < this.eco.shrimps.length; sIdx++) {
-        if (this.eco.shrimps[sIdx].depth === 'front') drawAquaticShrimp(this.eco.shrimps[sIdx], sIdx);
+        if (this.eco.shrimps[sIdx].depth === 'front') {
+          frontAquatic.push({ y: this.eco.shrimps[sIdx].y, x: this.eco.shrimps[sIdx].x, kind: 'shrimp', idx: sIdx });
+        }
       }
       for (let tIdx = 0; tIdx < this.eco.tetras.length; tIdx++) {
-        if (this.eco.tetras[tIdx].depth === 'front') drawAquaticTetra(this.eco.tetras[tIdx], tIdx);
+        if (this.eco.tetras[tIdx].depth === 'front') {
+          frontAquatic.push({ y: this.eco.tetras[tIdx].y, x: this.eco.tetras[tIdx].x, kind: 'tetra', idx: tIdx });
+        }
+      }
+      frontAquatic.sort((a, b) => a.y - b.y);
+
+      for (let fi = 0; fi < frontAquatic.length; fi++) {
+        const item = frontAquatic[fi];
+        let hasOverlapBehind = false;
+        for (let pj = 0; pj < fi; pj++) {
+          const prev = frontAquatic[pj];
+          const dx = item.x - prev.x;
+          const dy = item.y - prev.y;
+          if (dx * dx + dy * dy < 324) {
+            hasOverlapBehind = true;
+            break;
+          }
+        }
+        const isHero =
+          item.kind === 'snail'
+            ? trackedKey.indexOf('snail') !== -1
+            : item.kind === 'shrimp'
+              ? trackedKey.indexOf('shrimp') !== -1
+              : trackedKey.indexOf('tetra') !== -1;
+        ctx.save();
+        ctx.globalAlpha = dofAlpha(isHero);
+        if (hasOverlapBehind) {
+          paintOverlapHalo(item.x, item.y - 1, item.kind === 'tetra' ? 7 : 6, 4);
+        }
+        if (item.kind === 'snail') {
+          const snIdx = item.idx;
+          const sn = this.eco.snails[snIdx];
+          this.drawContactShadow(ctx, sn.x, sn.y + 3, 6);
+          const snx = sn.x + (snIdx === 0 ? snailSig.ox : 0);
+          const sny = sn.y + 3 + (snIdx === 0 ? snailSig.oy : 0);
+          let drewSnail = false;
+          if (sn.tuckTimer <= 0 && sn.turnTimer <= 0) {
+            const snailAsset = hasIvorySnail
+              ? HID_SNAIL_IVORY_A
+              : Math.sin(t * 4.2 + sn.x * 0.1) > 0
+                ? HID_SNAIL_GLIDE_A
+                : HID_SNAIL_GLIDE_B;
+            const snailCanvas = renderHiDefFaunaCanvas(snailAsset);
+            if (snailCanvas) {
+              this.drawRareSpriteCanvas(ctx, snailCanvas, snx, sny, sn.dir === 1);
+              drewSnail = true;
+            }
+          }
+          if (!drewSnail) {
+            const ivoryCanvas =
+              sn.tuckTimer <= 0 && sn.turnTimer <= 0 && hasIvorySnail
+                ? renderRareCritterAsset(SNAIL_IVORY_GLIDE)
+                : null;
+            if (ivoryCanvas) {
+              this.drawRareSpriteCanvas(ctx, ivoryCanvas, snx, sny, sn.dir === 1);
+            } else {
+              const pair =
+                sn.tuckTimer > 0 ? this.atlas.snail.tuck : sn.turnTimer > 0 ? this.atlas.snail.front : this.atlas.snail.glide;
+              const sp = sn.turnTimer > 0 ? pair.right : sn.dir === 1 ? pair.right : pair.left;
+              this.drawSprite(ctx, sp, snx, sny);
+            }
+          }
+          if (snIdx === 0 && snailSig.action) {
+            drawSignatureActionFx(ctx, snx, sny - 3, snailSig.action, t);
+          }
+        } else if (item.kind === 'shrimp') {
+          drawAquaticShrimp(this.eco.shrimps[item.idx], item.idx);
+        } else {
+          drawAquaticTetra(this.eco.tetras[item.idx], item.idx);
+        }
+        ctx.restore();
       }
       if (rarePos.oto && !otoInBack) drawRareOto();
       if (rarePos.amano && p4Aquatic) {
@@ -2609,7 +2695,10 @@ export class HD2DRenderer {
     t: number,
     layer: 'back' | 'front'
   ): void {
-    const critters = this.eco.amphibiousCritters;
+    const critters = this.eco.amphibiousCritters.slice().sort((a, b) => a.y - b.y);
+    const trackActive = Boolean(this.macroTrack && t <= this.macroTrack.until);
+    const trackedKey = trackActive && this.macroTrack ? this.macroTrack.speciesId.toLowerCase() : '';
+    const drawnPositions: Array<{ x: number; y: number }> = [];
     for (let i = 0; i < critters.length; i++) {
       const c = critters[i];
       const sig = this.getSignaturePose(c.species);
@@ -2682,9 +2771,32 @@ export class HD2DRenderer {
       const baseY = Math.round(c.y + bobY);
       const dx = baseX + sig.ox;
       const dy = baseY + sig.oy;
+      const isHero = trackedKey.length > 0 && (c.species.indexOf(trackedKey) !== -1 || trackedKey.indexOf(c.species) !== -1);
+      let overlapsBehind = false;
+      for (let dIdx = 0; dIdx < drawnPositions.length; dIdx++) {
+        const dp = drawnPositions[dIdx];
+        if ((baseX - dp.x) * (baseX - dp.x) + (baseY - dp.y) * (baseY - dp.y) < 360) {
+          overlapsBehind = true;
+          break;
+        }
+      }
+      drawnPositions.push({ x: baseX, y: baseY });
 
       ctx.save();
-      if (layer === 'back') ctx.globalAlpha = 0.88;
+      if (layer === 'back') {
+        ctx.globalAlpha = trackActive && !isHero ? 0.76 : 0.92;
+        ctx.translate(dx, dy);
+        ctx.scale(0.9, 0.9);
+        ctx.translate(-dx, -dy);
+      } else if (trackActive && !isHero) {
+        ctx.globalAlpha = 0.82;
+      }
+      if (overlapsBehind) {
+        ctx.fillStyle = 'rgba(4, 12, 14, 0.36)';
+        ctx.beginPath();
+        ctx.ellipse(dx, dy - 1, c.species === 'fire_newt' ? 9 : 7, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
       this.drawContactShadow(ctx, baseX, baseY + 1, c.species === 'fire_newt' ? 8 : 6);
       if (hiSprite) {
         this.drawRareSpriteCanvas(ctx, hiSprite, dx, dy + 2, c.facing === 1);

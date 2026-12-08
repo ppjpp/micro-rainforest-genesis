@@ -91,7 +91,8 @@ export function createPlayTopBadgeElement(
 export function createPlayDockElement(
   activeTab: PlayDockTabId,
   unseenMuseumCount: number,
-  onSelect: (tab: PlayDockTabId) => void
+  onSelect: (tab: PlayDockTabId) => void,
+  observeLabelOverride?: string
 ): HTMLElement | null {
   if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
     return null;
@@ -104,19 +105,21 @@ export function createPlayDockElement(
     const tab = PLAY_DOCK_TABS[i];
     const isActive = tab.id === activeTab;
     const hasUnseen = tab.id === 'museum' && unseenMuseumCount > 0;
+    const displayLabel =
+      tab.id === 'observe' && observeLabelOverride ? observeLabelOverride : tab.label;
 
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className =
       'dock-btn' + (isActive ? ' active' : '') + (hasUnseen ? ' has-unseen' : '');
-    btn.setAttribute('aria-label', tab.label);
+    btn.setAttribute('aria-label', displayLabel);
     btn.title = tab.hint;
 
     const iconEl = createIosIconElement(tab.icon, 18);
     if (iconEl) btn.appendChild(iconEl);
 
     const textEl = document.createElement('span');
-    textEl.textContent = tab.label;
+    textEl.textContent = displayLabel;
     btn.appendChild(textEl);
 
     if (hasUnseen) {

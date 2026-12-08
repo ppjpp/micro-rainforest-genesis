@@ -769,7 +769,7 @@ export class EcosystemEngine {
 
     const initialStems: Array<{ species: StemSpecies; x: number; segs: number; max: number; depth: 'back' | 'front' }> = [
       { species: 'vallisneria', x: 52, segs: 12, max: 14, depth: 'front' },
-      { species: 'anubias', x: 84, segs: 3, max: 3, depth: 'front' },
+      { species: 'anubias', x: 96, segs: 3, max: 3, depth: 'back' },
       { species: 'rotala', x: 128, segs: 11, max: 13, depth: 'back' },
       { species: 'rotala', x: 144, segs: 12, max: 13, depth: 'front' },
       { species: 'marimo', x: 168, segs: 2, max: 2, depth: 'front' },
@@ -778,14 +778,14 @@ export class EcosystemEngine {
       { species: 'rotala', x: 274, segs: 12, max: 14, depth: 'front' },
       { species: 'rotala', x: 332, segs: 10, max: 13, depth: 'back' },
       { species: 'marimo', x: 364, segs: 2, max: 2, depth: 'front' },
-      { species: 'anubias', x: 398, segs: 3, max: 3, depth: 'front' },
+      { species: 'anubias', x: 398, segs: 3, max: 3, depth: 'back' },
       { species: 'vallisneria', x: 432, segs: 12, max: 14, depth: 'front' },
       { species: 'rotala', x: 462, segs: 11, max: 13, depth: 'back' },
       { species: 'marimo', x: 486, segs: 2, max: 2, depth: 'front' },
       { species: 'rotala', x: 518, segs: 12, max: 14, depth: 'front' },
       { species: 'rotala', x: 534, segs: 11, max: 13, depth: 'back' },
       { species: 'vallisneria', x: 562, segs: 12, max: 14, depth: 'front' },
-      { species: 'anubias', x: 584, segs: 3, max: 3, depth: 'front' },
+      { species: 'anubias', x: 546, segs: 3, max: 3, depth: 'back' },
     ];
     if (maximal) {
       initialStems.push(
@@ -810,16 +810,26 @@ export class EcosystemEngine {
       const isAnaerobic = localDrain < 0.42;
       const maxSeg = isAnaerobic ? Math.max(2, Math.round(s.max * 0.65)) : s.max;
       const segs = Math.min(s.segs, maxSeg);
+      let stemX = s.x;
+      let stemBaseY = this.sandAt(s.x);
+      if (s.species === 'anubias') {
+        // Anchor epiphytic Anubias onto submerged rock shoulders/crevices when present instead of floating over stone faces
+        const rockSeat = this.surfacePointAt(s.x, this.waterY + 26, 22);
+        if (rockSeat && rockSeat.y >= this.waterY + 12 && rockSeat.y <= stemBaseY - 4) {
+          stemX = rockSeat.x;
+          stemBaseY = rockSeat.y + 1;
+        }
+      }
       this.stems.push({
         id: this.nextId++,
         species: s.species,
-        x: s.x,
-        baseY: this.sandAt(s.x),
+        x: stemX,
+        baseY: stemBaseY,
         depth: s.depth,
         segments: segs,
         maxSegments: maxSeg,
         segLen: s.species === 'vallisneria' ? 4.8 : 4.5,
-        phase: (s.x * 0.13) % 6.28,
+        phase: (stemX * 0.13) % 6.28,
         regrowTimer: 0,
         oxygenTimer: 0.4 + Math.random() * 2.0,
       });
@@ -1264,21 +1274,11 @@ export class EcosystemEngine {
     }
 
     const wfX = this.hooks.getWaterfallX ? this.hooks.getWaterfallX() : 108;
-    if (Math.abs(wx - wfX) < 34 && wy > 32 && wy < this.waterY + 26) {
+    if (Math.abs(wx - wfX) < 22 && wy > 46 && wy < this.waterY + 10) {
       return { targetId: 'waterfall', x: wfX, y: Math.min(this.waterY - 8, wy), hadHalo: false };
     }
 
-    const hitSurf = this.surfacePointAt(wx, wy, 12);
-    if (hitSurf && wy < this.sandAt(wx) - 4) {
-      const hardscapeId =
-        this.hardscapeType === 'azalea_wood' && Math.abs(wx - WORLD_W * 0.5) < 185
-          ? 'driftwood'
-          : this.hardscapeType === 'lava_cavern'
-            ? 'lava_cave'
-            : 'seiryu_stone';
-      return { targetId: hardscapeId, x: hitSurf.x, y: hitSurf.y, hadHalo: false };
-    }
-
+    // Tapping empty water, air, or background rock/wood should NOT pop up an encyclopedia card
     return null;
   }
 
@@ -1932,7 +1932,7 @@ export class EcosystemEngine {
       const wfX = this.hooks.getWaterfallX ? this.hooks.getWaterfallX() : 108;
       stepAmphibiousCritters(
         this.amphibiousCritters,
-        (qx, qy) => this.surfacePointAt(qx, qy, 38),
+        (qx, qy) => this.surfacePointAt(qx, qy, 4),
         this.waterY,
         wfX,
         sec,
@@ -2124,14 +2124,72 @@ export class EcosystemEngine {
     return this.frogs.some((other) => other.species !== selfSpecies && other.perchIdx === idx);
   }
 
+  private pickSteppingHop(
+    frog: DartFrog,
+    finalTarget: { x: number; y: number },
+    finalPerchIdx: number | null,
+    intoBath: boolean
+  ): { target: { x: number; y: number }; nextPerchIdx: number; willEnterBath: boolean } {
+    const MAX_HOP = 118;
+    const totalDist = Math.hypot(finalTarget.x - frog.x, finalTarget.y - frog.y);
+    if (totalDist <= MAX_HOP) {
+      return {
+        target: { x: finalTarget.x, y: finalTarget.y },
+        nextPerchIdx: finalPerchIdx !== null ? finalPerchIdx : frog.perchIdx,
+        willEnterBath: intoBath,
+      };
+    }
+    // Find a stepping-stone perch within MAX_HOP that moves closer to finalTarget
+    let bestIdx = -1;
+    let bestGoalDist = totalDist;
+    for (let i = 0; i < this.frogPerches.length; i++) {
+      if (i === frog.perchIdx) continue;
+      const p = this.frogPerches[i];
+      const stepDist = Math.hypot(p.x - frog.x, p.y - frog.y);
+      const remDist = Math.hypot(finalTarget.x - p.x, finalTarget.y - p.y);
+      if (stepDist <= MAX_HOP && stepDist >= 18 && remDist < bestGoalDist - 12) {
+        bestGoalDist = remDist;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx !== -1) {
+      const p = this.frogPerches[bestIdx];
+      return { target: { x: p.x, y: p.y }, nextPerchIdx: bestIdx, willEnterBath: false };
+    }
+    // Fallback: hop ~92px toward finalTarget onto nearest real surface
+    const ratio = Math.min(1, 92 / Math.max(1, totalDist));
+    const midX = frog.x + (finalTarget.x - frog.x) * ratio;
+    const midY = frog.y + (finalTarget.y - frog.y) * ratio;
+    const surf = this.surfacePointAt(midX, midY, 36);
+    const safeTarget = surf && surf.y < this.waterY - 2 ? { x: surf.x, y: surf.y } : { x: midX, y: Math.min(this.waterY - 6, midY) };
+    return { target: safeTarget, nextPerchIdx: frog.perchIdx, willEnterBath: false };
+  }
+
   private startRandomFrogHop(frog: DartFrog): void {
+    const MAX_HOP = 118;
     const candidates = frog.allowedPerches.filter((idx) => idx !== frog.perchIdx && !this.isPerchBusy(idx, frog.species));
     if (candidates.length === 0) return;
-    const nextIdx = candidates[Math.floor(Math.random() * candidates.length)];
-    frog.perchIdx = nextIdx;
+    const nearby = candidates.filter((idx) => {
+      const p = this.frogPerches[idx];
+      return Math.hypot(p.x - frog.x, p.y - frog.y) <= MAX_HOP;
+    });
+    let nextIdx: number;
+    if (nearby.length > 0) {
+      nextIdx = nearby[Math.floor(Math.random() * nearby.length)];
+    } else {
+      // Pick the closest candidate and step toward it rather than teleporting across the tank
+      candidates.sort((a, b) => {
+        const pa = this.frogPerches[a];
+        const pb = this.frogPerches[b];
+        return Math.hypot(pa.x - frog.x, pa.y - frog.y) - Math.hypot(pb.x - frog.x, pb.y - frog.y);
+      });
+      nextIdx = candidates[0];
+    }
+    const step = this.pickSteppingHop(frog, this.frogPerches[nextIdx], nextIdx, false);
+    frog.perchIdx = step.nextPerchIdx;
     frog.hopIntoBath = false;
     frog.hopFrom = { x: frog.x, y: frog.y };
-    frog.hopTo = { x: this.frogPerches[nextIdx].x, y: this.frogPerches[nextIdx].y };
+    frog.hopTo = step.target;
     frog.facing = frog.hopTo.x < frog.hopFrom.x ? -1 : 1;
     frog.state = 'crouch';
     frog.stateTimer = 0.22;
@@ -2175,10 +2233,11 @@ export class EcosystemEngine {
         if (shouldHide) {
           f.isHiding = true;
           if (f.perchIdx !== f.shelterPerchIdx) {
-            f.perchIdx = f.shelterPerchIdx;
+            const step = this.pickSteppingHop(f, this.frogPerches[f.shelterPerchIdx], f.shelterPerchIdx, false);
+            f.perchIdx = step.nextPerchIdx;
             f.hopIntoBath = false;
             f.hopFrom = { x: f.x, y: f.y };
-            f.hopTo = this.frogPerches[f.shelterPerchIdx];
+            f.hopTo = step.target;
             f.facing = f.hopTo.x < f.hopFrom.x ? -1 : 1;
             f.state = 'crouch';
             f.stateTimer = 0.22;
@@ -2195,11 +2254,14 @@ export class EcosystemEngine {
           const canCupBath = f.species === 'cobalt' && this.hasBromeliad && this.bromeliadWater > 0.35;
           if (f.canBathe && (canCupBath || Math.random() < 0.36)) {
             const useShoreBath = !canCupBath || Math.random() < 0.52;
-            f.hopIntoBath = true;
-            f.hopFrom = { x: f.x, y: f.y };
-            f.hopTo = useShoreBath
+            const bathGoal = useShoreBath
               ? { x: this.shoreBathPos.x + (f.species === 'golden' ? 14 : 0), y: this.shoreBathPos.y }
               : { x: this.bromeliadPos.x, y: this.bromeliadPos.y - 2 };
+            const step = this.pickSteppingHop(f, bathGoal, null, true);
+            f.perchIdx = step.nextPerchIdx;
+            f.hopIntoBath = step.willEnterBath;
+            f.hopFrom = { x: f.x, y: f.y };
+            f.hopTo = step.target;
             f.facing = f.hopTo.x < f.hopFrom.x ? -1 : 1;
             f.state = 'crouch';
             f.stateTimer = 0.22;
@@ -2245,7 +2307,7 @@ export class EcosystemEngine {
         }
       } else if (f.state === 'leap') {
         const dist = Math.hypot(f.hopTo.x - f.hopFrom.x, f.hopTo.y - f.hopFrom.y);
-        const dur = Math.max(0.36, Math.min(0.6, 0.34 + dist * 0.0014));
+        const dur = Math.max(0.32, Math.min(0.56, 0.28 + dist * 0.0022));
         f.hopProgress += sec / dur;
         if (f.hopProgress >= 1) {
           f.x = f.hopTo.x;
@@ -2270,12 +2332,12 @@ export class EcosystemEngine {
           } else {
             f.depth = this.frogPerches[f.perchIdx].depth;
             f.state = 'idle';
-            f.stateTimer = 3.5 + Math.random() * 4.5;
+            f.stateTimer = shouldHide ? 0.55 : 3.2 + Math.random() * 4.2;
           }
           continue;
         }
         const p = f.hopProgress;
-        const arcH = 22 + Math.min(30, dist * 0.18);
+        const arcH = Math.min(26, 12 + dist * 0.16);
         f.x = lerp(f.hopFrom.x, f.hopTo.x, p);
         f.y = lerp(f.hopFrom.y, f.hopTo.y, p) - 4 * arcH * p * (1 - p);
       } else if (f.state === 'bathing') {
@@ -2283,11 +2345,22 @@ export class EcosystemEngine {
           this.ripples.push({ x: f.x, radius: 1.5, age: 0, life: 0.75 });
         }
         if (f.stateTimer <= 0 || isNight) {
-          const destIdx = isNight ? f.shelterPerchIdx : 0;
-          f.perchIdx = destIdx;
+          let destIdx = f.shelterPerchIdx;
+          if (!isNight) {
+            const nearAllowed = f.allowedPerches
+              .filter((idx) => !this.isPerchBusy(idx, f.species))
+              .sort((a, b) => {
+                const pa = this.frogPerches[a];
+                const pb = this.frogPerches[b];
+                return Math.hypot(pa.x - f.x, pa.y - f.y) - Math.hypot(pb.x - f.x, pb.y - f.y);
+              });
+            destIdx = nearAllowed.length > 0 ? nearAllowed[0] : 0;
+          }
+          const step = this.pickSteppingHop(f, this.frogPerches[destIdx], destIdx, false);
+          f.perchIdx = step.nextPerchIdx;
           f.hopIntoBath = false;
           f.hopFrom = { x: f.x, y: f.y };
-          f.hopTo = this.frogPerches[destIdx];
+          f.hopTo = step.target;
           f.facing = f.hopTo.x < f.hopFrom.x ? -1 : 1;
           f.state = 'crouch';
           f.stateTimer = 0.22;

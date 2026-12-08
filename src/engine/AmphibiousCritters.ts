@@ -100,35 +100,65 @@ export function stepAmphibiousCritters(
     return Math.max(waterY + 12, raw - 5);
   };
 
+  /**
+   * Strict direct-contact foothold check: requires a real solid rock/wood surface
+   * within +/- 4px horizontally of qx and within [minY, maxY] vertically,
+   * preventing non-jumping crawlers from climbing or walking through empty air.
+   */
+  const queryDirectFoothold = (
+    qx: number,
+    hintY: number,
+    minY: number,
+    maxY: number
+  ): { x: number; y: number } | null => {
+    const surf = querySurface(qx, hintY);
+    if (!surf) return null;
+    if (Math.abs(surf.x - qx) > 4) return null;
+    if (surf.y < minY || surf.y > maxY) return null;
+    return surf;
+  };
+
   for (let i = 0; i < critters.length; i++) {
     const c = critters[i];
     c.phase += dt * 3.2;
     c.stateTimer -= dt;
 
     if (c.species === 'vampire_crab') {
+      const curRock = queryDirectFoothold(c.x, waterY, waterY - 10, waterY + 6);
       if (c.state === 'shore_patrol') {
         const nextX = c.x + c.facing * 14 * dt;
-        const surf = querySurface(nextX, waterY);
-        const validShore = Boolean(surf && surf.y >= waterY - 10 && surf.y <= waterY + 6);
-        if (nextX < minX || nextX > maxX || !validShore) {
+        const nextRock = queryDirectFoothold(nextX, waterY, waterY - 10, waterY + 6);
+        const stepOk = Boolean(nextRock && (!curRock || Math.abs(nextRock.y - c.y) <= 8));
+        if (nextX < minX || nextX > maxX || !stepOk) {
           c.facing = nextX < minX ? 1 : nextX > maxX ? -1 : ((c.facing * -1) as 1 | -1);
           c.x = clamp(c.x, minX, maxX);
+          if (!curRock) {
+            // Gently wade along submerged shallow edge toward waterfall rocks instead of hovering in air
+            const dirToWf = waterfallX >= c.x ? 1 : -1;
+            c.x = clamp(c.x + dirToWf * 8 * dt, minX, maxX);
+            c.y += (waterY + 5 - c.y) * smoothK;
+          }
         } else {
           c.x = nextX;
-          const targetY = clamp(surf!.y, waterY - 6, waterY + 6);
+          const targetY = clamp(nextRock!.y, waterY - 6, waterY + 6);
           c.y += (targetY - c.y) * smoothK;
         }
-        c.y = clamp(c.y, waterY - 6, waterY + 6);
+        c.y = clamp(c.y, curRock ? waterY - 6 : waterY + 2, waterY + 6);
 
         if (c.stateTimer <= 0) {
-          c.state = Math.sin(c.phase) >= 0 ? 'claw_wave' : 'wade_bubble';
+          c.state = curRock && Math.sin(c.phase) >= 0 ? 'claw_wave' : 'wade_bubble';
           c.stateTimer = 2.4;
         }
       } else if (c.state === 'claw_wave') {
-        c.y = clamp(c.y, waterY - 6, waterY + 2);
-        if (c.stateTimer <= 0) {
-          c.state = 'shore_patrol';
-          c.stateTimer = 3.5;
+        if (!curRock) {
+          c.state = 'wade_bubble';
+          c.stateTimer = 1.6;
+        } else {
+          c.y += (clamp(curRock.y, waterY - 6, waterY + 2) - c.y) * smoothK;
+          if (c.stateTimer <= 0) {
+            c.state = 'shore_patrol';
+            c.stateTimer = 3.5;
+          }
         }
       } else {
         // wade_bubble
@@ -150,34 +180,44 @@ export function stepAmphibiousCritters(
         const desiredY = clamp(swimMidY + Math.sin(c.phase * 1.4) * 5, waterY + 8, floorY);
         c.y += (desiredY - c.y) * Math.min(1, dt * 4.5);
         if (c.stateTimer <= 0) {
-          const shore = querySurface(c.x, waterY - 6);
-          if (shore && shore.y >= waterY - 12 && shore.y <= waterY + 2) {
+          // Only climb out when a solid shoreline rock/wood slope exists directly at c.x
+          const shore = queryDirectFoothold(c.x, waterY - 4, waterY - 10, waterY + 3);
+          if (shore) {
             c.state = 'climb_out';
             c.stateTimer = 1.8;
           } else {
-            // No rock foothold above current X: steer back toward waterfall rocks instead of hovering over open water
             c.facing = waterfallX >= c.x ? 1 : -1;
-            c.stateTimer = 1.8;
+            c.stateTimer = 1.6;
           }
         }
       } else if (c.state === 'climb_out') {
-        const shore = querySurface(c.x, waterY - 6);
-        if (!shore || shore.y < waterY - 12 || shore.y > waterY + 3) {
+        const shore = queryDirectFoothold(c.x, waterY - 4, waterY - 10, waterY + 3);
+        if (!shore) {
           c.state = 'dive_in';
           c.stateTimer = 1.0;
         } else {
+          // Crawl along the actual rock surface directly onto shore.x / shore.y
+          c.x += (shore.x - c.x) * Math.min(1, dt * 4.0);
           const goalY = clamp(shore.y, waterY - 10, waterY - 2);
           c.y += (goalY - c.y) * Math.min(1, dt * 2.8);
           if (c.stateTimer <= 0) {
+            c.x = shore.x;
             c.y = goalY;
             c.state = 'bask';
             c.stateTimer = 4.0;
           }
         }
       } else if (c.state === 'bask') {
-        if (c.stateTimer <= 0) {
+        const shore = queryDirectFoothold(c.x, waterY - 4, waterY - 10, waterY + 3);
+        if (!shore) {
           c.state = 'dive_in';
-          c.stateTimer = 1.4;
+          c.stateTimer = 1.0;
+        } else {
+          c.y += (clamp(shore.y, waterY - 10, waterY - 2) - c.y) * smoothK;
+          if (c.stateTimer <= 0) {
+            c.state = 'dive_in';
+            c.stateTimer = 1.4;
+          }
         }
       } else {
         // dive_in
@@ -190,13 +230,13 @@ export function stepAmphibiousCritters(
         }
       }
     } else {
-      // stiphodon_goby: benthic stream fish that grazes submerged stones/sand and briefly clings to wet splash-zone rocks
+      // stiphodon_goby: benthic stream fish that grazes submerged stones/sand and briefly clings to direct splash-zone rocks
       const floorY = floorAt(c.x);
       const resolveGobyY = (qx: number): { y: number; onWetRock: boolean } => {
-        const rock = querySurface(qx, waterY + 2);
         const nearWaterfall = Math.abs(qx - waterfallX) <= 78;
         const minAllowedY = nearWaterfall ? waterY - 6 : waterY + 4;
-        if (rock && rock.y >= minAllowedY && rock.y <= floorY) {
+        const rock = queryDirectFoothold(qx, waterY + 2, minAllowedY, floorY);
+        if (rock) {
           return { y: rock.y, onWetRock: true };
         }
         return { y: floorY, onWetRock: false };

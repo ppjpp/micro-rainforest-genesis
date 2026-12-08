@@ -67,10 +67,10 @@ describe('HiDefFaunaSprites (Phase 14 Step 1)', () => {
     expect(HID_SHRIMP_SNOW_A.width).toBe(16);
     expect(HID_SHRIMP_SNOW_A.height).toBe(9);
 
-    expect(HID_TETRA_SWIM_A.width).toBe(16);
-    expect(HID_TETRA_SWIM_A.height).toBe(7);
-    expect(HID_TETRA_SWIM_B.width).toBe(16);
-    expect(HID_TETRA_SWIM_B.height).toBe(7);
+    expect(HID_TETRA_SWIM_A.width).toBe(18);
+    expect(HID_TETRA_SWIM_A.height).toBe(11);
+    expect(HID_TETRA_SWIM_B.width).toBe(18);
+    expect(HID_TETRA_SWIM_B.height).toBe(11);
 
     expect(HID_OTO_SWIM.width).toBe(16);
     expect(HID_OTO_SWIM.height).toBe(7);

@@ -624,6 +624,20 @@ function bootstrap(): void {
     return null;
   };
 
+  let locateTrackActive = false;
+
+  const dismissInspectAndReturnCamera = (): void => {
+    activeInspectCard = null;
+    renderer.clearInspectFocus();
+    renderer.cancelMacroTrack();
+    if (locateTrackActive) {
+      locateTrackActive = false;
+      camPreset = 'standard';
+      renderer.setOverviewDockBottom(false);
+      renderer.setCameraPreset('standard');
+    }
+  };
+
   const triggerLocateTrack = (speciesId: string, labelCn?: string): void => {
     wondersModalOpen = false;
     ccModalOpen = false;
@@ -633,6 +647,7 @@ function bootstrap(): void {
     renderer.setOverviewDockBottom(false);
     const ok = renderer.setMacroTrackTarget(speciesId, 3.2);
     if (ok) {
+      locateTrackActive = true;
       camPreset = 'macro';
       toolMode = 'observe';
       const sigCaption = fireSignatureAction(speciesId, false);
@@ -3092,9 +3107,7 @@ function bootstrap(): void {
       closeBtn.style.height = '24px';
       setIconLabel(closeBtn, 'close', undefined, 12);
       closeBtn.addEventListener('click', () => {
-        activeInspectCard = null;
-        renderer.clearInspectFocus();
-        renderer.cancelMacroTrack();
+        dismissInspectAndReturnCamera();
         renderHud();
       });
       headBtns.appendChild(closeBtn);
@@ -3146,6 +3159,14 @@ function bootstrap(): void {
       : toolMode === 'prune' || toolMode === 'plant'
         ? 'garden'
         : toolMode;
+    const observeDockLabel =
+      activeDockTab === 'observe'
+        ? camPreset === 'overview'
+          ? '全景'
+          : camPreset === 'macro'
+            ? '微距'
+            : '观赏'
+        : '观赏';
     const dock = createPlayDockElement(activeDockTab, unseenBios, (tab) => {
       if (tab === 'museum') {
         if (ccModalOpen) closeControlCenter(false);
@@ -3159,8 +3180,7 @@ function bootstrap(): void {
       }
       if (tab === 'garden') {
         toolMode = lastGardenTool;
-        activeInspectCard = null;
-        renderer.clearInspectFocus();
+        dismissInspectAndReturnCamera();
         eco.releaseBrush();
         showToast(
           toolMode === 'prune'
@@ -3170,20 +3190,35 @@ function bootstrap(): void {
         renderHud();
         return;
       }
+      if (tab === 'observe' && toolMode === 'observe' && !wondersModalOpen) {
+        locateTrackActive = false;
+        renderer.cancelMacroTrack();
+        camPreset = camPreset === 'standard' ? 'overview' : camPreset === 'overview' ? 'macro' : 'standard';
+        renderer.setOverviewDockBottom(camPreset === 'overview');
+        renderer.setCameraPreset(camPreset);
+        const viewToast =
+          camPreset === 'overview'
+            ? '🔭 已切至全景桌面视角（再点切换微距）'
+            : camPreset === 'macro'
+              ? '🔬 已切至微距特写视角（再点回标准）'
+              : '🌿 已回到标准观赏视角（再点切全景）';
+        showToast(viewToast);
+        renderHud();
+        return;
+      }
       toolMode = tab;
       if (toolMode !== 'observe') {
-        activeInspectCard = null;
-        renderer.clearInspectFocus();
+        dismissInspectAndReturnCamera();
       }
       eco.releaseBrush();
       const tipMap: Record<'observe' | 'feed' | 'care', string> = {
-        observe: '单指左右漫游，双指缩放；点缸内万物可识别百科名片',
+        observe: '再点「观赏」可循环切换标准/全景/微距；点缸内万物可识别名片',
         feed: '点水撒鱼粮，点陆地放果蝇引蛙吐舌',
         care: '拖磁力刷擦藻除雾，或长按喷雾起风',
       };
       showToast(tipMap[tab]);
       renderHud();
-    });
+    }, observeDockLabel);
     if (dock) {
       const dockBtns = dock.querySelectorAll('.dock-btn');
       for (let i = 0; i < dockBtns.length && i < PLAY_DOCK_TABS.length; i++) {
@@ -4205,6 +4240,7 @@ function bootstrap(): void {
     if (genesis.phase === 'showcase' || genesis.phase === 'transition_to_genesis') return;
 
     if (activePointers.size === 2) {
+      locateTrackActive = false;
       const pts = Array.from(activePointers.values());
       const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
       if (pinchStartDist > 8) {
@@ -4252,6 +4288,7 @@ function bootstrap(): void {
 
     if (toolMode === 'observe' || toolMode === 'feed') {
       if (pointerMoved) {
+        locateTrackActive = false;
         renderer.panByScreenDelta(pt.x - lastCssPt.x, pt.y - lastCssPt.y);
       }
     } else if (toolMode === 'prune' && wPt && lastWorldPt) {
@@ -4420,9 +4457,8 @@ function bootstrap(): void {
             }
             renderHud();
           } else {
-            if (activeInspectCard) {
-              activeInspectCard = null;
-              renderer.clearInspectFocus();
+            if (activeInspectCard || locateTrackActive) {
+              dismissInspectAndReturnCamera();
               renderHud();
             }
             if (msg) showToast(msg);
@@ -4510,6 +4546,18 @@ function bootstrap(): void {
 
   window.addEventListener('resize', () => {
     renderer.resize(mountEl.clientWidth, mountEl.clientHeight);
+  });
+
+  // Block mobile long-press context menu & accidental text selection outside text inputs
+  stageShell.addEventListener('contextmenu', (ev: Event) => {
+    const target = ev.target as HTMLElement | null;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+    ev.preventDefault();
+  });
+  stageShell.addEventListener('selectstart', (ev: Event) => {
+    const target = ev.target as HTMLElement | null;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+    ev.preventDefault();
   });
 
   document.addEventListener('visibilitychange', () => {
