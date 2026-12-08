@@ -2823,7 +2823,7 @@ function bootstrap(): void {
     }
 
     const dashActive = isDashboardEcoLensMode(ecoLensMode);
-    if (dashActive) {
+    if (isDashboardEcoLensMode(ecoLensMode)) {
       const dashPanel = createEcoDashboardPanel(buildEcoLensSnapshot(), ecoLensMode, {
         onSwitchMode: setEcoLensModeWithToast,
         onAction: handleEcoDashboardAction,
