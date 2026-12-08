@@ -92,6 +92,7 @@ import {
   renderHiDefFaunaCanvas,
 } from './HiDefFaunaSprites';
 import { FAR_PARALLAX_PAD, MIDBACK_PARALLAX_PAD, type BakedWorld } from './WorldBaker';
+import { syncCritterDepthLayer } from '../engine/AmphibiousCritters';
 import type { GenesisParticle } from '../genesis/GenesisController';
 import {
   drawEcoLensOverlay,
@@ -1002,7 +1003,8 @@ export class HD2DRenderer {
     ctx: CanvasRenderingContext2D,
     waterSurfaceY: number,
     isFlowing: boolean,
-    previewMode = false
+    previewMode = false,
+    layer: 'rear' | 'front' = 'rear'
   ): void {
     if (!isFlowing && !previewMode) return;
     const t = this.eco.elapsed;
@@ -1024,18 +1026,27 @@ export class HD2DRenderer {
     const widthScale = isStill ? 0.56 : isRapids ? 1.38 : 1.0;
     const speedScale = isStill ? 0.62 : isRapids ? 1.48 : 1.0;
     const isMineral = this.world.recipe.waterSource === 'spring_mineral';
+    const wfDepth = this.world.waterfallDepth ?? 'split_mid';
+    // When waterfallDepth is 'behind_mid', ALL cascade + plunge mist stay strictly behind midHardscapeCanvas!
+    if (layer === 'front' && wfDepth === 'behind_mid') return;
 
     ctx.save();
     if (isDryPreview) {
       ctx.globalAlpha = 0.62;
     }
 
-    // 1) Wet cleft rock darkening underlay + 3 translucent silk veil tiers (scaled by flowIntensity)
+    // 1) Wet cleft rock darkening underlay + 3 translucent silk veil tiers
     const tiers = [
       { y0: topY, y1: split1, xShift: 0, wTop: Math.round(14 * widthScale), wBot: Math.round(20 * widthScale) },
       { y0: split1 - 3, y1: split2, xShift: 3, wTop: Math.round(19 * widthScale), wBot: Math.round(26 * widthScale) },
       { y0: split2 - 3, y1: bottomY, xShift: 6, wTop: Math.round(24 * widthScale), wBot: Math.round(34 * widthScale) },
     ];
+    const drawMainCascade = layer === 'rear' || wfDepth === 'in_front_of_mid';
+    const frontCascadeAlpha = layer === 'front' ? (wfDepth === 'in_front_of_mid' ? 0.62 : 0) : 1.0;
+    if (drawMainCascade) {
+    if (layer === 'front') {
+      ctx.globalAlpha = (isDryPreview ? 0.62 : 1) * frontCascadeAlpha;
+    }
     for (let ti = 0; ti < tiers.length; ti++) {
       const tr = tiers[ti];
       const hSpan = tr.y1 - tr.y0;
@@ -1113,16 +1124,23 @@ export class HD2DRenderer {
         }
       }
     }
+    }
     ctx.globalAlpha = isDryPreview ? 0.62 : 1;
 
-    // 3) Soft radial mist puffs on rock tier breaks & plunge pool (suppressed on calm still mode, boosted on rapids)
+    // 3) Soft radial mist puffs: placed strictly according to recipe's waterfallDepth plane
     const mistScale = isStill ? 0.42 : isRapids ? 1.38 : 1.0;
     const mistAlphaMult = isStill ? 0.38 : isRapids ? 1.32 : 1.0;
-    const mistNodes = [
-      { x: wfCx + 2, y: split1 + 1, rx: 16 * mistScale, ry: 7 * mistScale, alpha: 0.22 * mistAlphaMult },
-      { x: wfCx + 6, y: split2 + 1, rx: 22 * mistScale, ry: 9 * mistScale, alpha: 0.26 * mistAlphaMult },
-      { x: wfCx + 8, y: bottomY - 4, rx: 32 * mistScale, ry: 12 * mistScale, alpha: 0.34 * mistAlphaMult },
-    ];
+    const drawBasinHere = (wfDepth === 'behind_mid' && layer === 'rear') || (wfDepth !== 'behind_mid' && layer === 'front');
+    const mistNodes: Array<{ x: number; y: number; rx: number; ry: number; alpha: number }> = [];
+    if (layer === 'rear') {
+      mistNodes.push(
+        { x: wfCx + 2, y: split1 + 1, rx: 16 * mistScale, ry: 7 * mistScale, alpha: 0.22 * mistAlphaMult },
+        { x: wfCx + 6, y: split2 + 1, rx: 22 * mistScale, ry: 9 * mistScale, alpha: 0.26 * mistAlphaMult }
+      );
+    }
+    if (drawBasinHere) {
+      mistNodes.push({ x: wfCx + 8, y: bottomY - 4, rx: 30 * mistScale, ry: 11 * mistScale, alpha: 0.3 * mistAlphaMult });
+    }
     for (let mi = 0; mi < mistNodes.length; mi++) {
       const mn = mistNodes[mi];
       const pulse = 1 + Math.sin(t * 2.6 * speedScale + mi * 1.9) * 0.08;
@@ -1141,20 +1159,25 @@ export class HD2DRenderer {
       ctx.restore();
     }
 
-    // 4) Fine basin ripples + spray droplets around plunge line
-    const spanX = Math.round(24 * widthScale);
-    for (let x = wfCx - spanX + 4; x <= wfCx + spanX + 10; x += 3) {
-      const bob = Math.round(Math.sin(t * 7.5 * speedScale + x * 0.42) * (isStill ? 0.4 : 1.0));
-      ctx.fillStyle = (x + Math.floor(t * 9 * speedScale)) % (isRapids ? 3 : 4) === 0 ? PALETTE.water.foam : PALETTE.water.meniscus;
-      ctx.fillRect(x, bottomY - 2 + bob, 2, 1);
-    }
-    const dropCount = isDryPreview ? (isRapids ? 7 : 3) : isStill ? 2 : isRapids ? 22 : 12;
-    for (let i = 0; i < dropCount; i++) {
-      const age = (t * 1.85 * speedScale + i * 0.21) % 1;
-      const sx = wfCx - 12 * widthScale + ((i * 9) % Math.max(12, Math.round(38 * widthScale))) + (age - 0.5) * 14 * widthScale;
-      const sy = bottomY - 3 - Math.sin(age * Math.PI) * (isRapids ? 15 : 11);
-      ctx.fillStyle = 'rgba(232, 254, 250, 0.85)';
-      ctx.fillRect(Math.round(sx), Math.round(sy), isRapids && i % 3 === 0 ? 2 : 1, 1);
+    if (drawBasinHere) {
+      // 4) Fine basin ripples + spray droplets around plunge line in the exact depth plane
+      const spanX = Math.round(24 * widthScale);
+      for (let x = wfCx - spanX + 4; x <= wfCx + spanX + 10; x += 3) {
+        const bob = Math.round(Math.sin(t * 7.5 * speedScale + x * 0.42) * (isStill ? 0.4 : 1.0));
+        ctx.fillStyle = (x + Math.floor(t * 9 * speedScale)) % (isRapids ? 3 : 4) === 0 ? PALETTE.water.foam : PALETTE.water.meniscus;
+        ctx.fillRect(x, bottomY - 2 + bob, 2, 1);
+      }
+      const dropCount = isDryPreview ? (isRapids ? 7 : 3) : isStill ? 2 : isRapids ? 22 : 12;
+      for (let i = 0; i < dropCount; i++) {
+        const age = (t * 1.85 * speedScale + i * 0.21) % 1;
+        const sx = wfCx - 12 * widthScale + ((i * 9) % Math.max(12, Math.round(38 * widthScale))) + (age - 0.5) * 14 * widthScale;
+        const sy = bottomY - 3 - Math.sin(age * Math.PI) * (isRapids ? 15 : 11);
+        ctx.fillStyle = 'rgba(232, 254, 250, 0.85)';
+        ctx.fillRect(Math.round(sx), Math.round(sy), isRapids && i % 3 === 0 ? 2 : 1, 1);
+      }
+      if (isFlowing) {
+        drawWaterfallSprayMist(ctx, this.world.waterfallX, bottomY - 1, this.eco.flowIntensity, t);
+      }
     }
 
     ctx.restore();
@@ -1377,10 +1400,11 @@ export class HD2DRenderer {
     // 4. Plane 1 Mid-Back Damp Stones & Rear Gnarled Roots (0.90x parallax)
     ctx.drawImage(this.world.midBackCanvas, midBackOffsetX, 0);
 
-    // 5. Inter-Layer Mid Humidity Veil cleanly separating Plane 1 from sunlit Plane 2 Hero Driftwood
+    // 5. Inter-Layer Mid Humidity Veil + Rear Waterfall Cascade flowing BEHIND Hero Driftwood
     this.drawInterLayerMist(ctx, activeWaterY, 'mid', t);
+    this.drawWaterfall(ctx, activeWaterY, isFlowing, Boolean(this.genesisOverlay?.waterfallPreview), 'rear');
 
-    // 6. Plane 2 Hero Hardscape + Moss + Translucent Multi-Strand Waterfall (1.00x anchor plane)
+    // 6. Plane 2 Hero Hardscape + Moss (occluding rear waterfall so water weaves behind driftwood arches!)
     const dropY = this.genesisOverlay?.hardscapeDropOffsetY ?? 0;
     const subAlpha = this.genesisOverlay?.substrateRevealAlpha ?? 1;
     if (subAlpha < 0.99) {
@@ -1401,7 +1425,8 @@ export class HD2DRenderer {
     if (!this.genesisOverlay || this.genesisOverlay.waterFillLevel > 0.5) {
       drawActiveWeatherParticles(ctx, WORLD_W, activeWaterY, activeWeather, t);
     }
-    this.drawWaterfall(ctx, activeWaterY, isFlowing, Boolean(this.genesisOverlay?.waterfallPreview));
+    // Foreground plunge-pool mist, basin ripples & spray droplets curling in front of the wood base
+    this.drawWaterfall(ctx, activeWaterY, isFlowing, Boolean(this.genesisOverlay?.waterfallPreview), 'front');
 
     if (this.eco.woodBiofilm > 0.06 && this.world.recipe.hardscape === 'azalea_wood') {
       const alpha = Math.min(0.56, this.eco.woodBiofilm * 0.65);
@@ -1448,19 +1473,6 @@ export class HD2DRenderer {
       ctx.fillRect(rx - halfW - 2, ry + 1, (halfW + 2) * 2, 1);
     };
 
-    for (const mn of this.eco.monsteraLeaves) {
-      paintFloraShadow(mn.x, mn.y + 2, 7);
-      const fLeaf = renderFloraAsset(MONSTERA_LEAF_FENESTRATED);
-      if (fLeaf) {
-        ctx.save();
-        ctx.translate(Math.round(mn.x), Math.round(mn.y - 14));
-        if (mn.side === 'right') ctx.scale(-1, 1);
-        ctx.drawImage(fLeaf, -11, 0);
-        ctx.restore();
-      } else {
-        this.drawSprite(ctx, mn.side === 'left' ? this.atlas.monstera.right : this.atlas.monstera.left, mn.x, mn.y);
-      }
-    }
     this.drawHangingVines(ctx, 'back');
     this.drawAerialFerns(ctx);
 
@@ -1469,89 +1481,152 @@ export class HD2DRenderer {
       this.drawSprite(ctx, this.atlas.pitcherPlant, pp.x + swayX, pp.y);
     }
 
-    for (const ft of this.eco.fittonias) {
-      paintFloraShadow(ft.x, ft.y + 1, 5);
-      this.drawSprite(ctx, this.atlas.fittonia, ft.x, ft.y + 1);
+    // Unified 2.5D Y-axis depth sort for all mid-plane epiphytic flora so closer/lower plants naturally overlap rear/higher ones
+    const midEpiphytes: Array<{ y: number; draw: () => void }> = [];
+
+    for (const mn of this.eco.monsteraLeaves) {
+      midEpiphytes.push({
+        y: mn.y + 2,
+        draw: () => {
+          paintFloraShadow(mn.x, mn.y + 2, 7);
+          const fLeaf = renderFloraAsset(MONSTERA_LEAF_FENESTRATED);
+          if (fLeaf) {
+            ctx.save();
+            ctx.translate(Math.round(mn.x), Math.round(mn.y - 14));
+            if (mn.side === 'right') ctx.scale(-1, 1);
+            ctx.drawImage(fLeaf, -11, 0);
+            ctx.restore();
+          } else {
+            this.drawSprite(ctx, mn.side === 'left' ? this.atlas.monstera.right : this.atlas.monstera.left, mn.x, mn.y);
+          }
+        },
+      });
     }
+
+    for (const ft of this.eco.fittonias) {
+      midEpiphytes.push({
+        y: ft.y + 1,
+        draw: () => {
+          paintFloraShadow(ft.x, ft.y + 1, 5);
+          this.drawSprite(ctx, this.atlas.fittonia, ft.x, ft.y + 1);
+        },
+      });
+    }
+
     for (const bm of this.eco.bromeliadMinis) {
-      paintFloraShadow(bm.x, bm.y + 1, 8);
-      const lux = renderFloraAsset(BROMELIAD_CUP_LUX);
-      if (lux) {
-        ctx.drawImage(lux, Math.round(bm.x - 12), Math.round(bm.y - 13));
-      } else {
-        this.drawSprite(ctx, this.atlas.bromeliadMini, bm.x, bm.y + 2);
-      }
+      midEpiphytes.push({
+        y: bm.y + 2,
+        draw: () => {
+          paintFloraShadow(bm.x, bm.y + 1, 8);
+          const lux = renderFloraAsset(BROMELIAD_CUP_LUX);
+          if (lux) {
+            ctx.drawImage(lux, Math.round(bm.x - 12), Math.round(bm.y - 13));
+          } else {
+            this.drawSprite(ctx, this.atlas.bromeliadMini, bm.x, bm.y + 2);
+          }
+        },
+      });
     }
 
     for (const jo of this.eco.jewelOrchids) {
-      paintFloraShadow(jo.x, jo.y + 2, 6);
-      this.drawSprite(ctx, this.atlas.jewelOrchid.base, jo.x, jo.y + 2);
-      ctx.save();
-      ctx.globalAlpha = 0.35 + Math.min(1, this.eco.lightBlend * 0.45) * 0.65;
-      this.drawSprite(ctx, this.atlas.jewelOrchid.veins, jo.x, jo.y + 2);
-      ctx.restore();
+      midEpiphytes.push({
+        y: jo.y + 2,
+        draw: () => {
+          paintFloraShadow(jo.x, jo.y + 2, 6);
+          this.drawSprite(ctx, this.atlas.jewelOrchid.base, jo.x, jo.y + 2);
+          ctx.save();
+          ctx.globalAlpha = 0.35 + Math.min(1, this.eco.lightBlend * 0.45) * 0.65;
+          this.drawSprite(ctx, this.atlas.jewelOrchid.veins, jo.x, jo.y + 2);
+          ctx.restore();
+        },
+      });
     }
 
     if (this.eco.hasDendrobium) {
-      paintFloraShadow(this.eco.dendrobiumPos.x, this.eco.dendrobiumPos.y + 2, 7);
-      const dSprite = renderFloraAsset(ORCHID_BLOOM_DETAILED);
-      if (dSprite) {
-        ctx.drawImage(dSprite, Math.round(this.eco.dendrobiumPos.x - 11), Math.round(this.eco.dendrobiumPos.y - 19));
-      } else {
-        this.drawSprite(ctx, this.atlas.dendrobium, this.eco.dendrobiumPos.x, this.eco.dendrobiumPos.y + 2);
-      }
+      midEpiphytes.push({
+        y: this.eco.dendrobiumPos.y + 2,
+        draw: () => {
+          paintFloraShadow(this.eco.dendrobiumPos.x, this.eco.dendrobiumPos.y + 2, 7);
+          const dSprite = renderFloraAsset(ORCHID_BLOOM_DETAILED);
+          if (dSprite) {
+            ctx.drawImage(dSprite, Math.round(this.eco.dendrobiumPos.x - 11), Math.round(this.eco.dendrobiumPos.y - 19));
+          } else {
+            this.drawSprite(ctx, this.atlas.dendrobium, this.eco.dendrobiumPos.x, this.eco.dendrobiumPos.y + 2);
+          }
+        },
+      });
     }
 
     for (const m of this.eco.mushroomClusters) {
-      paintFloraShadow(m.x, m.y + 1, 6);
-      const glowPulse = this.eco.lightBlend > 0.7 && Math.sin(t * 2.8 + m.x) > 0;
-      const mSprite = renderFloraAsset(glowPulse ? GLOW_SHROOM_PULSE : GLOW_SHROOM_CLUSTER);
-      if (mSprite && m.type === 'cyan') {
-        ctx.drawImage(mSprite, Math.round(m.x - 8), Math.round(m.y - 12));
-      } else {
-        const asset = m.type === 'cyan' ? this.atlas.mushCyan : this.atlas.mushAmber;
-        this.drawSprite(ctx, asset.body, m.x, m.y + 1);
-      }
+      midEpiphytes.push({
+        y: m.y + 1,
+        draw: () => {
+          paintFloraShadow(m.x, m.y + 1, 6);
+          const glowPulse = this.eco.lightBlend > 0.7 && Math.sin(t * 2.8 + m.x) > 0;
+          const mSprite = renderFloraAsset(glowPulse ? GLOW_SHROOM_PULSE : GLOW_SHROOM_CLUSTER);
+          if (mSprite && m.type === 'cyan') {
+            ctx.drawImage(mSprite, Math.round(m.x - 8), Math.round(m.y - 12));
+          } else {
+            const asset = m.type === 'cyan' ? this.atlas.mushCyan : this.atlas.mushAmber;
+            this.drawSprite(ctx, asset.body, m.x, m.y + 1);
+          }
+        },
+      });
     }
 
     for (const trap of this.eco.flytraps) {
-      paintFloraShadow(trap.x, trap.y + 1, 6);
-      const frame =
-        trap.state === 'open'
-          ? this.atlas.flytrap.open
-          : trap.state === 'snap'
-            ? this.atlas.flytrap.snap
-            : trap.state === 'closed'
-              ? this.atlas.flytrap.closed
-              : this.atlas.flytrap.digest;
-      this.drawSprite(ctx, frame, trap.x, trap.y + 1);
+      midEpiphytes.push({
+        y: trap.y + 1,
+        draw: () => {
+          paintFloraShadow(trap.x, trap.y + 1, 6);
+          const frame =
+            trap.state === 'open'
+              ? this.atlas.flytrap.open
+              : trap.state === 'snap'
+                ? this.atlas.flytrap.snap
+                : trap.state === 'closed'
+                  ? this.atlas.flytrap.closed
+                  : this.atlas.flytrap.digest;
+          this.drawSprite(ctx, frame, trap.x, trap.y + 1);
+        },
+      });
     }
 
     if (this.eco.hasBromeliad) {
       const brom = this.eco.bromeliadPos;
-      paintFloraShadow(brom.x, brom.y + 3, 10);
-      this.drawSprite(ctx, this.atlas.bromeliad.back, brom.x, brom.y + 3);
-      if (this.eco.bromeliadWater > 0.15) {
-        ctx.save();
-        ctx.globalAlpha = Math.min(0.85, this.eco.bromeliadWater);
-        this.drawSprite(ctx, this.atlas.bromeliad.water, brom.x, brom.y - 2);
-        ctx.restore();
-      }
-      if (this.eco.hasTadpole || (this.phase4Overlay && this.phase4Overlay.tadpoleCount > 0)) {
-        const tpSprite = this.getExtraSprite('tadpole', TADPOLE_PAIR);
-        const tx = Math.round(brom.x - 5 + Math.sin(t * 2.8) * 3.5);
-        const ty = Math.round(brom.y - 7 + Math.cos(t * 3.5) * 0.8);
-        if (tpSprite) {
-          ctx.drawImage(tpSprite, tx, ty);
-        } else {
-          ctx.fillStyle = '#2b241c';
-          ctx.fillRect(tx, ty, 3, 2);
-        }
-      }
-      for (const f of this.eco.frogs) {
-        if (f.state === 'bathing' && f.y < activeWaterY - 12) this.drawFrog(ctx, f);
-      }
-      this.drawSprite(ctx, this.atlas.bromeliad.front, brom.x, brom.y + 4);
+      midEpiphytes.push({
+        y: brom.y + 4,
+        draw: () => {
+          paintFloraShadow(brom.x, brom.y + 3, 10);
+          this.drawSprite(ctx, this.atlas.bromeliad.back, brom.x, brom.y + 3);
+          if (this.eco.bromeliadWater > 0.15) {
+            ctx.save();
+            ctx.globalAlpha = Math.min(0.85, this.eco.bromeliadWater);
+            this.drawSprite(ctx, this.atlas.bromeliad.water, brom.x, brom.y - 2);
+            ctx.restore();
+          }
+          if (this.eco.hasTadpole || (this.phase4Overlay && this.phase4Overlay.tadpoleCount > 0)) {
+            const tpSprite = this.getExtraSprite('tadpole', TADPOLE_PAIR);
+            const tx = Math.round(brom.x - 5 + Math.sin(t * 2.8) * 3.5);
+            const ty = Math.round(brom.y - 7 + Math.cos(t * 3.5) * 0.8);
+            if (tpSprite) {
+              ctx.drawImage(tpSprite, tx, ty);
+            } else {
+              ctx.fillStyle = '#2b241c';
+              ctx.fillRect(tx, ty, 3, 2);
+            }
+          }
+          for (const f of this.eco.frogs) {
+            if (f.state === 'bathing' && f.y < activeWaterY - 12) this.drawFrog(ctx, f);
+          }
+          this.drawSprite(ctx, this.atlas.bromeliad.front, brom.x, brom.y + 4);
+        },
+      });
+    }
+
+    midEpiphytes.sort((a, b) => a.y - b.y);
+    for (let i = 0; i < midEpiphytes.length; i++) {
+      midEpiphytes[i].draw();
     }
 
     if (this.eco.hasTreeFrog) {
@@ -1569,7 +1644,20 @@ export class HD2DRenderer {
 
     // 8. Mid-Stage Sandwiched Light Shafts + Behind-Rock Amphibious Critters + Plane 3 Foreground Proscenium Boulders
     this.drawSandwichedPixelShafts(ctx, activeWaterY, 'mid', Math.round(-effPan * 4));
-    this.drawAmphibiousCrittersLayer(ctx, t, 'back');
+    for (let ci = 0; ci < this.eco.amphibiousCritters.length; ci++) {
+      const c = this.eco.amphibiousCritters[ci];
+      const sig = this.getSignaturePose(c.species);
+      const stressHide = c.species === 'vampire_crab' && this.eco.ammoniaLevel > 0.3;
+      const desired =
+        sig.action || c.state === 'claw_wave' || c.state === 'bask'
+          ? 'front'
+          : stressHide
+            ? 'back'
+            : c.desiredDepthLayer ?? 'front';
+      const occludedByRock = this.world.hasFrontRockNear(c.x, c.y - 2, 11, 8);
+      syncCritterDepthLayer(c, desired, occludedByRock);
+    }
+    this.drawAmphibiousCrittersLayer(ctx, t, 'back_air', activeWaterY);
     ctx.drawImage(this.world.frontRockCanvas, frontOffsetX, 0);
     ctx.drawImage(this.world.mossCanvasFront, frontOffsetX, 0);
 
@@ -1934,9 +2022,6 @@ export class HD2DRenderer {
       }
       drawUnderwaterCaustics(ctx, 0, activeWaterY, WORLD_W, TANK_BOTTOM_Y - activeWaterY, t, dayStrength);
       drawWetWaterlineBand(ctx, WORLD_W, activeWaterY, t);
-      if (isFlowing) {
-        drawWaterfallSprayMist(ctx, this.world.waterfallX, activeWaterY, this.eco.flowIntensity, t);
-      }
       this.drawFloatingFrogbit(ctx, activeWaterY);
 
       if (this.world.buildStage === 'flora' || this.world.buildStage === 'complete') {
@@ -1957,6 +2042,21 @@ export class HD2DRenderer {
           ctx.fillRect(rx + Math.round(rad * 0.6), activeWaterY + 1, 2, 1);
         }
       }
+
+      // Underwater behind-rock amphibious critters (weave smoothly behind submerged front boulders with identical water clarity)
+      this.drawAmphibiousCrittersLayer(ctx, t, 'back_water', activeWaterY);
+
+      // True Plane 3 Underwater Foreground Occlusion: submerged front boulders & root tips
+      // cleanly occlude mid/front underwater stems and fauna behind them!
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, Math.max(0, activeWaterY - 1), WORLD_W, Math.max(0, TANK_BOTTOM_Y - activeWaterY + 2));
+      ctx.clip();
+      ctx.drawImage(this.world.frontRockCanvas, frontOffsetX, 0);
+      ctx.globalCompositeOperation = 'source-atop';
+      ctx.fillStyle = `rgba(${topR}, ${topG}, ${topB}, 0.14)`;
+      ctx.fillRect(0, activeWaterY, WORLD_W, Math.max(0, TANK_BOTTOM_Y - activeWaterY));
+      ctx.restore();
     } else {
       for (const st of this.eco.stems) {
         if (st.depth === 'front') this.drawStemPlant(ctx, st);
@@ -2084,7 +2184,7 @@ export class HD2DRenderer {
     }
 
     this.drawPhase4LifeAndWeather(ctx, activeWaterY, t);
-    this.drawAmphibiousCrittersLayer(ctx, t, 'front');
+    this.drawAmphibiousCrittersLayer(ctx, t, 'front', activeWaterY);
     this.drawHangingVines(ctx, 'front');
     if (this.viewportMode === 'play' && this.activeCutscene) {
       drawCutsceneWorldFx(
@@ -2693,7 +2793,8 @@ export class HD2DRenderer {
   private drawAmphibiousCrittersLayer(
     ctx: CanvasRenderingContext2D,
     t: number,
-    layer: 'back' | 'front'
+    layer: 'back_air' | 'back_water' | 'front',
+    activeWaterY: number
   ): void {
     const critters = this.eco.amphibiousCritters.slice().sort((a, b) => a.y - b.y);
     const trackActive = Boolean(this.macroTrack && t <= this.macroTrack.until);
@@ -2702,13 +2803,10 @@ export class HD2DRenderer {
     for (let i = 0; i < critters.length; i++) {
       const c = critters[i];
       const sig = this.getSignaturePose(c.species);
-      const stressHideBehindRock = c.species === 'vampire_crab' && this.eco.ammoniaLevel > 0.3;
-      const isBehindRock =
-        !sig.action &&
-        c.state !== 'claw_wave' &&
-        c.state !== 'bask' &&
-        (stressHideBehindRock || Math.sin(t * 0.28 + c.phase) < -0.25);
-      if (layer === 'back' && !isBehindRock) continue;
+      const isBehindRock = c.depthLayer === 'back';
+      const isUnderwater = c.y > activeWaterY;
+      if (layer === 'back_air' && (!isBehindRock || isUnderwater)) continue;
+      if (layer === 'back_water' && (!isBehindRock || !isUnderwater)) continue;
       if (layer === 'front' && isBehindRock) continue;
       const isNewtSwim = c.species === 'fire_newt' && (c.state === 'swim' || c.state === 'dive_in');
       const altFrame = Math.sin(t * 5.2 + c.phase) > 0;
@@ -2783,10 +2881,10 @@ export class HD2DRenderer {
       drawnPositions.push({ x: baseX, y: baseY });
 
       ctx.save();
-      if (layer === 'back') {
-        ctx.globalAlpha = trackActive && !isHero ? 0.76 : 0.92;
+      if (layer !== 'front') {
+        ctx.globalAlpha = trackActive && !isHero ? 0.78 : 0.96;
         ctx.translate(dx, dy);
-        ctx.scale(0.9, 0.9);
+        ctx.scale(0.95, 0.95);
         ctx.translate(-dx, -dy);
       } else if (trackActive && !isHero) {
         ctx.globalAlpha = 0.82;
@@ -2819,7 +2917,7 @@ export class HD2DRenderer {
       }
     }
 
-    if (layer === 'back') return;
+    if (layer !== 'front') return;
 
     if (this.eco.hasSpeciesHalo('cherry_shrimp') && this.eco.shrimps.length > 0) {
       const s0 = this.eco.shrimps[0];

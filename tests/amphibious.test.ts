@@ -3,6 +3,7 @@ import {
   createInitialAmphibiousCritters,
   dismissCritterHalo,
   stepAmphibiousCritters,
+  syncCritterDepthLayer,
 } from '../src/engine/AmphibiousCritters';
 
 describe('AmphibiousCritters', () => {
@@ -92,5 +93,27 @@ describe('AmphibiousCritters', () => {
       expect(newt.state).not.toBe('bask');
       expect(goby.y).toBeGreaterThanOrEqual(waterY + 4);
     }
+  });
+
+  it('locks critter depthLayer while overlapping a foreground rock and only switches in open space', () => {
+    const critters = createInitialAmphibiousCritters(210, 120, 640);
+    const goby = critters[2];
+    expect(goby.depthLayer).toBe('front');
+
+    // Trying to switch to 'back' while overlapping a rock must be blocked (no mid-rock vanishing!)
+    expect(syncCritterDepthLayer(goby, 'back', true)).toBe('front');
+    expect(goby.depthLayer).toBe('front');
+
+    // Once clear of the foreground rock (open space), switching to 'back' commits smoothly
+    expect(syncCritterDepthLayer(goby, 'back', false)).toBe('back');
+    expect(goby.depthLayer).toBe('back');
+
+    // While crawling behind the rock, switching back to 'front' is locked until it emerges from the rock edge
+    expect(syncCritterDepthLayer(goby, 'front', true)).toBe('back');
+    expect(goby.depthLayer).toBe('back');
+
+    // Emerged into open space -> cleanly switches back to 'front'
+    expect(syncCritterDepthLayer(goby, 'front', false)).toBe('front');
+    expect(goby.depthLayer).toBe('front');
   });
 });

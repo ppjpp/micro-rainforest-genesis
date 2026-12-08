@@ -13,6 +13,8 @@ import {
 export const FAR_PARALLAX_PAD = 20;
 export const MIDBACK_PARALLAX_PAD = 12;
 
+export type WaterfallDepthMode = 'behind_mid' | 'split_mid' | 'in_front_of_mid';
+
 export interface BakedWorld {
   bgCanopyCanvas: HTMLCanvasElement;
   farHardscapeCanvas: HTMLCanvasElement;
@@ -26,10 +28,12 @@ export interface BakedWorld {
   surfaceYAt: (x: number, hintY: number) => number;
   surfacePointNear: (x: number, hintY: number, searchRadius?: number) => { x: number; y: number } | null;
   undersidePointNear: (x: number, hintY: number, searchRadius?: number) => { x: number; y: number } | null;
+  hasFrontRockNear: (x: number, y: number, padX?: number, padY?: number) => boolean;
   recipe: WorldRecipe;
   waterY: number;
   waterfallX: number;
   waterfallTopY: number;
+  waterfallDepth: WaterfallDepthMode;
   buildStage: GenesisBuildStage;
 }
 
@@ -2938,6 +2942,20 @@ export function bakeWorld(
 
   const midData = midCtx ? midCtx.getImageData(0, 0, WORLD_W, WORLD_H).data : null;
   const frontData = frontCtx ? frontCtx.getImageData(0, 0, WORLD_W, WORLD_H).data : null;
+  const hasFrontRockNear = (x: number, y: number, padX = 10, padY = 7): boolean => {
+    if (!frontData) return false;
+    const x0 = Math.max(0, Math.round(x - padX));
+    const x1 = Math.min(WORLD_W - 1, Math.round(x + padX));
+    const y0 = Math.max(0, Math.round(y - padY));
+    const y1 = Math.min(WORLD_H - 1, Math.round(y + padY));
+    for (let py = y0; py <= y1; py += 2) {
+      const rowOff = py * WORLD_W;
+      for (let px = x0; px <= x1; px += 2) {
+        if (frontData[(rowOff + px) * 4 + 3] > 20) return true;
+      }
+    }
+    return false;
+  };
   const midBackData = midBackCtx ? midBackCtx.getImageData(0, 0, midBackW, WORLD_H).data : null;
   const scanTopEdgeAtCol = (ix: number, minScan: number, maxScan: number): number | null => {
     if (!midData || !frontData) return null;
@@ -3043,6 +3061,14 @@ export function bakeWorld(
     return bestX !== -1 ? { x: bestX, y: bestY } : null;
   };
 
+  const waterfallDepth: WaterfallDepthMode =
+    recipe.focalFeature === 'grotto_pool' ||
+    (recipe.hardscape === 'azalea_wood' && (recipe.focalFeature === 'wood_arch' || recipe.hardscapeVariant === 1))
+      ? 'behind_mid'
+      : recipe.hardscape === 'azalea_wood'
+        ? 'split_mid'
+        : 'in_front_of_mid';
+
   return {
     bgCanopyCanvas,
     farHardscapeCanvas,
@@ -3056,10 +3082,12 @@ export function bakeWorld(
     surfaceYAt,
     surfacePointNear,
     undersidePointNear,
+    hasFrontRockNear,
     recipe,
     waterY,
     waterfallX,
     waterfallTopY,
+    waterfallDepth,
     buildStage,
   };
 }

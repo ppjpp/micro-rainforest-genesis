@@ -12,6 +12,8 @@ export type AmphibiousState =
   | 'wet_graze'
   | 'hop';
 
+export type CritterDepthLayer = 'front' | 'back';
+
 export interface AmphibiousCritter {
   id: string;
   species: AmphibiousSpecies;
@@ -23,6 +25,24 @@ export interface AmphibiousCritter {
   stateTimer: number;
   phase: number;
   hasBreathingHalo: boolean;
+  depthLayer: CritterDepthLayer;
+  desiredDepthLayer: CritterDepthLayer;
+}
+
+/**
+ * Commits a critter's desired 2.5D depth layer ONLY when the critter is in open space
+ * (clear of foreground rock pixels), so critters weave smoothly behind rock edges and
+ * crawl back out without ever popping or vanishing mid-rock.
+ */
+export function syncCritterDepthLayer(
+  critter: AmphibiousCritter,
+  desiredLayer: CritterDepthLayer,
+  isOccludedByFrontRock: boolean
+): CritterDepthLayer {
+  if (!isOccludedByFrontRock) {
+    critter.depthLayer = desiredLayer;
+  }
+  return critter.depthLayer;
 }
 
 export type SurfaceQueryFn = (
@@ -53,6 +73,8 @@ export function createInitialAmphibiousCritters(
       stateTimer: 3.5,
       phase: 0,
       hasBreathingHalo: true,
+      depthLayer: 'front',
+      desiredDepthLayer: 'front',
     },
     {
       id: 'fire_newt_1',
@@ -65,6 +87,8 @@ export function createInitialAmphibiousCritters(
       stateTimer: 4.0,
       phase: 1.2,
       hasBreathingHalo: true,
+      depthLayer: 'front',
+      desiredDepthLayer: 'front',
     },
     {
       id: 'stiphodon_goby_1',
@@ -77,6 +101,8 @@ export function createInitialAmphibiousCritters(
       stateTimer: 3.0,
       phase: 2.1,
       hasBreathingHalo: true,
+      depthLayer: 'front',
+      desiredDepthLayer: 'front',
     },
   ];
 }
@@ -132,6 +158,7 @@ export function stepAmphibiousCritters(
         if (nextX < minX || nextX > maxX || !stepOk) {
           c.facing = nextX < minX ? 1 : nextX > maxX ? -1 : ((c.facing * -1) as 1 | -1);
           c.x = clamp(c.x, minX, maxX);
+          c.desiredDepthLayer = Math.sin(c.phase * 0.7) < -0.2 ? 'back' : 'front';
           if (!curRock) {
             // Gently wade along submerged shallow edge toward waterfall rocks instead of hovering in air
             const dirToWf = waterfallX >= c.x ? 1 : -1;
@@ -147,6 +174,7 @@ export function stepAmphibiousCritters(
 
         if (c.stateTimer <= 0) {
           c.state = curRock && Math.sin(c.phase) >= 0 ? 'claw_wave' : 'wade_bubble';
+          if (c.state === 'claw_wave') c.desiredDepthLayer = 'front';
           c.stateTimer = 2.4;
         }
       } else if (c.state === 'claw_wave') {
@@ -176,6 +204,7 @@ export function stepAmphibiousCritters(
         if (c.x < minX || c.x > maxX) {
           c.facing = c.x < minX ? 1 : -1;
           c.x = clamp(c.x, minX, maxX);
+          c.desiredDepthLayer = Math.sin(c.phase * 0.65) < -0.15 ? 'back' : 'front';
         }
         const desiredY = clamp(swimMidY + Math.sin(c.phase * 1.4) * 5, waterY + 8, floorY);
         c.y += (desiredY - c.y) * Math.min(1, dt * 4.5);
@@ -184,9 +213,11 @@ export function stepAmphibiousCritters(
           const shore = queryDirectFoothold(c.x, waterY - 4, waterY - 10, waterY + 3);
           if (shore) {
             c.state = 'climb_out';
+            c.desiredDepthLayer = 'front';
             c.stateTimer = 1.8;
           } else {
             c.facing = waterfallX >= c.x ? 1 : -1;
+            c.desiredDepthLayer = Math.sin(c.phase * 0.65) < -0.15 ? 'back' : 'front';
             c.stateTimer = 1.6;
           }
         }
@@ -204,6 +235,7 @@ export function stepAmphibiousCritters(
             c.x = shore.x;
             c.y = goalY;
             c.state = 'bask';
+            c.desiredDepthLayer = 'front';
             c.stateTimer = 4.0;
           }
         }
@@ -226,6 +258,7 @@ export function stepAmphibiousCritters(
         if (c.stateTimer <= 0) {
           c.y = goalY;
           c.state = 'swim';
+          c.desiredDepthLayer = Math.sin(c.phase * 0.65) < -0.15 ? 'back' : 'front';
           c.stateTimer = 4.2;
         }
       }
@@ -255,11 +288,13 @@ export function stepAmphibiousCritters(
         if (c.x < minX || c.x > maxX) {
           c.facing = c.x < minX ? 1 : -1;
           c.x = clamp(c.x, minX, maxX);
+          c.desiredDepthLayer = Math.sin(c.phase * 0.73) < -0.15 ? 'back' : 'front';
         }
         const target = resolveGobyY(c.x);
         c.y += (target.y - c.y) * smoothK;
         if (c.stateTimer <= 0) {
           c.state = 'hop';
+          c.desiredDepthLayer = Math.sin(c.phase * 0.73) < -0.15 ? 'back' : 'front';
           c.stateTimer = 0.95;
         }
       } else {
@@ -268,6 +303,7 @@ export function stepAmphibiousCritters(
         if (c.x < minX || c.x > maxX) {
           c.facing = c.x < minX ? 1 : -1;
           c.x = clamp(c.x, minX, maxX);
+          c.desiredDepthLayer = Math.sin(c.phase * 0.73) < -0.15 ? 'back' : 'front';
         }
         const target = resolveGobyY(c.x);
         const hopHeight = target.onWetRock ? 3.5 : 5.0;
