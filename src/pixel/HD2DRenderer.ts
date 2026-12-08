@@ -1779,9 +1779,12 @@ export class HD2DRenderer {
       ctx.closePath();
       ctx.fill();
 
-      // Sub-surface luminous horizon highlight (crisp icy crystal sheen for spring_mineral, warm jade for rainwater)
-      ctx.fillStyle = isMineral ? 'rgba(176, 244, 255, 0.16)' : 'rgba(138, 226, 198, 0.12)';
-      ctx.fillRect(2, activeWaterY + 1, WORLD_W - 4, 2);
+      // Soft feathered sub-surface horizon glow (no hard rectangular bar)
+      const subHorizon = ctx.createLinearGradient(0, activeWaterY, 0, activeWaterY + 6);
+      subHorizon.addColorStop(0, isMineral ? 'rgba(176, 244, 255, 0.13)' : 'rgba(138, 226, 198, 0.09)');
+      subHorizon.addColorStop(1, 'rgba(138, 226, 198, 0)');
+      ctx.fillStyle = subHorizon;
+      ctx.fillRect(0, activeWaterY, WORLD_W, 6);
 
       // Hi-Bit Aquatic Fauna drawn AFTER main depth veil + light 16% water tint glaze for crisp clarity
       const unlockedMut = this.phase4Overlay ? this.phase4Overlay.unlockedMutations : [];
@@ -2650,50 +2653,68 @@ export class HD2DRenderer {
   ): void {
     const { x, y, w, h } = frameRect;
 
+    // Ultra-soft feathered top-left studio glass sheen (zero hard-edged diagonal stripes)
     ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(x + w * 0.04, y);
-    ctx.lineTo(x + w * 0.19, y);
-    ctx.lineTo(x, y + h * 0.34);
-    ctx.lineTo(x, y + h * 0.11);
-    ctx.closePath();
-    const sheenMain = ctx.createLinearGradient(x, y, x + w * 0.22, y + h * 0.36);
-    sheenMain.addColorStop(0, 'rgba(225, 252, 245, 0.09)');
-    sheenMain.addColorStop(0.65, 'rgba(218, 250, 242, 0.03)');
-    sheenMain.addColorStop(1, 'rgba(218, 250, 242, 0)');
-    ctx.fillStyle = sheenMain;
-    ctx.fill();
-
-    ctx.beginPath();
-    ctx.moveTo(x + w * 0.23, y);
-    ctx.lineTo(x + w * 0.28, y);
-    ctx.lineTo(x, y + h * 0.48);
-    ctx.lineTo(x, y + h * 0.41);
-    ctx.closePath();
-    ctx.fillStyle = 'rgba(232, 255, 248, 0.045)';
-    ctx.fill();
+    const sheenRad = Math.max(w * 0.42, h * 0.32);
+    const cornerSheen = ctx.createRadialGradient(x + w * 0.06, y + h * 0.04, 2, x + w * 0.06, y + h * 0.04, sheenRad);
+    cornerSheen.addColorStop(0, `rgba(232, 255, 248, ${(0.045 + beamAlpha * 0.03).toFixed(3)})`);
+    cornerSheen.addColorStop(0.45, `rgba(220, 250, 244, ${(0.018 + beamAlpha * 0.012).toFixed(3)})`);
+    cornerSheen.addColorStop(1, 'rgba(220, 250, 244, 0)');
+    ctx.fillStyle = cornerSheen;
+    ctx.fillRect(x, y, Math.min(w, sheenRad), Math.min(h, sheenRad));
     ctx.restore();
 
-    const edgeThick = Math.max(2, Math.round(pixelScale * 1.4));
-    ctx.fillStyle = 'rgba(130, 232, 210, 0.16)';
-    ctx.fillRect(x, y, edgeThick, h);
-    ctx.fillRect(x + w - edgeThick, y, edgeThick, h);
-    ctx.fillStyle = 'rgba(105, 205, 186, 0.14)';
-    ctx.fillRect(x, y + h - edgeThick, w, edgeThick);
+    // Feathered low-iron glass inner edge refraction (fades smoothly inward, no hard bars)
+    const edgeFade = Math.max(4, Math.round(pixelScale * 2.8));
+    const leftFade = ctx.createLinearGradient(x, y, x + edgeFade, y);
+    leftFade.addColorStop(0, 'rgba(130, 232, 210, 0.13)');
+    leftFade.addColorStop(1, 'rgba(130, 232, 210, 0)');
+    ctx.fillStyle = leftFade;
+    ctx.fillRect(x, y, edgeFade, h);
 
+    const rightFade = ctx.createLinearGradient(x + w, y, x + w - edgeFade, y);
+    rightFade.addColorStop(0, 'rgba(130, 232, 210, 0.13)');
+    rightFade.addColorStop(1, 'rgba(130, 232, 210, 0)');
+    ctx.fillStyle = rightFade;
+    ctx.fillRect(x + w - edgeFade, y, edgeFade, h);
+
+    const botFade = ctx.createLinearGradient(x, y + h, x, y + h - edgeFade);
+    botFade.addColorStop(0, 'rgba(105, 205, 186, 0.11)');
+    botFade.addColorStop(1, 'rgba(105, 205, 186, 0)');
+    ctx.fillStyle = botFade;
+    ctx.fillRect(x, y + h - edgeFade, w, edgeFade);
+
+    // Delicate feathered waterline-to-glass capillary shimmer (zero hard edge rectangles)
     if (showWaterContact && waterScreenY > y + 8 && waterScreenY < y + h - 8) {
       const mY = Math.round(waterScreenY);
-      const glowA = 0.24 + beamAlpha * 0.22;
-      ctx.fillStyle = `rgba(182, 248, 238, ${glowA.toFixed(2)})`;
-      ctx.fillRect(x + edgeThick, mY, w - edgeThick * 2, Math.max(1, Math.round(pixelScale * 0.5)));
-      ctx.fillStyle = `rgba(220, 255, 248, ${(glowA + 0.22).toFixed(2)})`;
-      ctx.fillRect(x, mY - 1, edgeThick + 2, 3);
-      ctx.fillRect(x + w - edgeThick - 2, mY - 1, edgeThick + 2, 3);
+      const peakA = 0.14 + beamAlpha * 0.12;
+      const lineGrad = ctx.createLinearGradient(x, mY, x + w, mY);
+      lineGrad.addColorStop(0, `rgba(210, 252, 246, ${(peakA * 1.15).toFixed(3)})`);
+      lineGrad.addColorStop(0.12, `rgba(182, 248, 238, ${(peakA * 0.55).toFixed(3)})`);
+      lineGrad.addColorStop(0.5, `rgba(182, 248, 238, ${(peakA * 0.32).toFixed(3)})`);
+      lineGrad.addColorStop(0.88, `rgba(182, 248, 238, ${(peakA * 0.55).toFixed(3)})`);
+      lineGrad.addColorStop(1, `rgba(210, 252, 246, ${(peakA * 1.15).toFixed(3)})`);
+      ctx.fillStyle = lineGrad;
+      ctx.fillRect(x, mY, w, Math.max(1, Math.round(pixelScale * 0.45)));
+
+      const glintR = Math.max(4, Math.round(pixelScale * 2.6));
+      const drawCornerMeniscusGlint = (gx: number) => {
+        const g = ctx.createRadialGradient(gx, mY, 0.5, gx, mY, glintR);
+        g.addColorStop(0, `rgba(228, 255, 250, ${(peakA * 1.35).toFixed(3)})`);
+        g.addColorStop(0.5, `rgba(196, 248, 242, ${(peakA * 0.45).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(196, 248, 242, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(gx, mY, glintR, 0, Math.PI * 2);
+        ctx.fill();
+      };
+      drawCornerMeniscusGlint(x + 1);
+      drawCornerMeniscusGlint(x + w - 1);
     }
 
-    ctx.strokeStyle = 'rgba(145, 238, 216, 0.34)';
-    ctx.lineWidth = Math.max(1, pixelScale * 0.7);
-    ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+    ctx.strokeStyle = 'rgba(145, 238, 216, 0.24)';
+    ctx.lineWidth = Math.max(1, pixelScale * 0.65);
+    ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
   }
 
   /**

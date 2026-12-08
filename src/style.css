@@ -1463,3 +1463,261 @@ body {
   letter-spacing: 1.6px;
   color: rgba(182, 245, 226, 0.82);
 }
+
+/* Panorama-Desktop Professional Ecological Telemetry Dashboard (v0.6.1) */
+.eco-dash-panel {
+  position: absolute;
+  top: calc(var(--safe-top) + 10px);
+  left: 10px;
+  right: 10px;
+  max-height: min(38vh, 276px);
+  overflow-y: auto;
+  z-index: 35;
+  background: rgba(16, 22, 26, 0.72);
+  backdrop-filter: saturate(210%) blur(28px);
+  -webkit-backdrop-filter: saturate(210%) blur(28px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 14px 36px rgba(0, 0, 0, 0.44);
+  border-radius: 20px;
+  padding: 9px 10px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.36);
+}
+
+.eco-dash-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.eco-dash-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.eco-dash-tab {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(232, 240, 244, 0.82);
+  border-radius: 999px;
+  padding: 4px 9px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.1s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.eco-dash-tab:active {
+  transform: scale(0.95);
+}
+
+.eco-dash-tab.active {
+  background: linear-gradient(160deg, rgba(110, 245, 213, 0.28), rgba(52, 199, 89, 0.22));
+  border-color: rgba(110, 245, 213, 0.5);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.eco-dash-close {
+  appearance: none;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(236, 244, 248, 0.88);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.eco-dash-close:active {
+  transform: scale(0.94);
+}
+
+.eco-dash-grid {
+  display: grid;
+  gap: 6px;
+}
+
+.eco-dash-grid--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.eco-dash-grid--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.eco-dash-card {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 13px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.eco-dash-card.grade-warn {
+  border-color: rgba(255, 214, 10, 0.42);
+  background: rgba(255, 214, 10, 0.09);
+}
+
+.eco-dash-card.grade-danger {
+  border-color: rgba(255, 92, 92, 0.54);
+  background: rgba(255, 69, 58, 0.13);
+}
+
+.eco-dash-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.eco-dash-card-title {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: rgba(214, 230, 236, 0.82);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.eco-dash-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.eco-dash-dot.grade-good {
+  background: #6ef5d5;
+  box-shadow: 0 0 6px rgba(110, 245, 213, 0.8);
+}
+
+.eco-dash-dot.grade-warn {
+  background: #ffd60a;
+  box-shadow: 0 0 6px rgba(255, 214, 10, 0.8);
+}
+
+.eco-dash-dot.grade-danger {
+  background: #ff5c5c;
+  box-shadow: 0 0 6px rgba(255, 92, 92, 0.85);
+}
+
+.eco-dash-card-val {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: -0.2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.eco-dash-meter {
+  position: relative;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+  margin: 1px 0;
+}
+
+.eco-dash-sweet {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(110, 245, 213, 0.24);
+  border-left: 1px solid rgba(110, 245, 213, 0.46);
+  border-right: 1px solid rgba(110, 245, 213, 0.46);
+}
+
+.eco-dash-fill {
+  position: relative;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
+
+.eco-dash-fill.grade-good {
+  background: linear-gradient(90deg, #42d6a4, #6ef5d5);
+}
+
+.eco-dash-fill.grade-warn {
+  background: linear-gradient(90deg, #f5b942, #ffd60a);
+}
+
+.eco-dash-fill.grade-danger {
+  background: linear-gradient(90deg, #ff5c5c, #ff8f70);
+}
+
+.eco-dash-card-sub {
+  font-size: 9px;
+  line-height: 1.25;
+  color: rgba(206, 224, 230, 0.78);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.eco-dash-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.eco-dash-foot.grade-warn {
+  background: rgba(255, 214, 10, 0.11);
+  border-color: rgba(255, 214, 10, 0.36);
+}
+
+.eco-dash-foot.grade-danger {
+  background: rgba(255, 69, 58, 0.15);
+  border-color: rgba(255, 92, 92, 0.46);
+}
+
+.eco-dash-verdict {
+  font-size: 10px;
+  line-height: 1.32;
+  color: rgba(242, 250, 252, 0.94);
+  flex: 1;
+  min-width: 0;
+}
+
+.eco-dash-action {
+  appearance: none;
+  flex-shrink: 0;
+  border: 1px solid rgba(110, 245, 213, 0.46);
+  background: linear-gradient(155deg, rgba(110, 245, 213, 0.26), rgba(32, 96, 80, 0.56));
+  color: #effffa;
+  border-radius: 999px;
+  padding: 4px 9px;
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.eco-dash-action:active {
+  transform: scale(0.95);
+}

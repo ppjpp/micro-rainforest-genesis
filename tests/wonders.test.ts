@@ -3,6 +3,7 @@ import {
   WONDERS_CATALOG,
   createEmptyWonderEvalSnapshot,
   evaluateWonders,
+  pickDailyWonderUnlock,
 } from '../src/data/WondersCatalog';
 
 describe('WondersCatalog 18 eco-wonders evaluation', () => {
@@ -19,13 +20,13 @@ describe('WondersCatalog 18 eco-wonders evaluation', () => {
   it('triggers W01, W15 (day 7+), W16, W17, W18 accurately and deduplicates alreadyUnlocked', () => {
     const snap = createEmptyWonderEvalSnapshot();
     snap.simDay = 7;
-    snap.tongueCatchCount = 1;
+    snap.tongueCatchCount = 6;
     snap.algaePct = 1;
     snap.fogPct = 1;
     snap.healthScore = 94;
     snap.genesisCompleted = true;
     snap.waterClarity = 0.94;
-    snap.whiteMold = 0.02;
+    snap.whiteMold = 0.01;
     snap.unlockedMutationsCount = 1;
     snap.cycledRecoveredFromCrisis = true;
 
@@ -47,39 +48,63 @@ describe('WondersCatalog 18 eco-wonders evaluation', () => {
     expect(res.completionPct).toBe(Math.round((res.allUnlocked.length / 18) * 100));
   });
 
-  it('prevents Day-1 instant freebies for W04, W05, W09, W12, W15 while allowing W16', () => {
-    const day1 = createEmptyWonderEvalSnapshot();
-    day1.simDay = 1;
-    day1.genesisCompleted = true;
-    day1.waterClarity = 0.95;
-    day1.whiteMold = 0;
-    day1.algaePct = 0;
-    day1.fogPct = 0;
-    day1.healthScore = 95;
-    day1.shrimpGrazingCount = 1;
-    day1.snailCount = 2;
-    day1.oxygenBubbleCount = 16; // waterfall bubbles only
-    day1.plantBubbleCount = 3;
-    day1.mossCoverage = 0.7;
-    day1.playMossTended = false;
+  it('prevents Day-1/Day-2 bursts and staggers unlocks across Day 2 -> Day 5 -> Day 6+', () => {
+    const base = createEmptyWonderEvalSnapshot();
+    base.simDay = 1;
+    base.genesisCompleted = true;
+    base.waterClarity = 0.95;
+    base.tanninLevel = 0.55;
+    base.whiteMold = 0;
+    base.algaePct = 1;
+    base.fogPct = 1;
+    base.healthScore = 95;
+    base.shrimpGrazingCount = 24;
+    base.snailCount = 2;
+    base.morphoPerched = true;
+    base.humidityPct = 84;
+    base.flowIntensity = 1.5;
+    base.dissolvedO2 = 8.8;
+    base.oxygenBubbleCount = 24;
+    base.plantBubbleCount = 20;
+    base.mossCoverage = 0.82;
+    base.playMossTended = true;
+    base.trapSnapCount = 1;
+    base.isopodRollCount = 1;
 
-    const ids = evaluateWonders(day1, []).newlyUnlocked.map((w) => w.id);
-    expect(ids).toContain('W16');
-    expect(ids).not.toContain('W04');
-    expect(ids).not.toContain('W05');
-    expect(ids).not.toContain('W09');
-    expect(ids).not.toContain('W12');
-    expect(ids).not.toContain('W15');
+    // Day 1: zero wonders even with high stats
+    expect(evaluateWonders(base, []).newlyUnlocked.map((w) => w.id)).toEqual([]);
+
+    // Day 2: still zero without active participation thresholds (trap>=4, isopod>=5)
+    expect(evaluateWonders({ ...base, simDay: 2 }, []).newlyUnlocked.map((w) => w.id)).toEqual([]);
+
+    // Day 2 with active participation unlocks W02 & W10 only
+    const day2Active = evaluateWonders({ ...base, simDay: 2, trapSnapCount: 4, isopodRollCount: 5 }, []).newlyUnlocked.map(
+      (w) => w.id
+    );
+    expect(day2Active).toEqual(['W02', 'W10']);
+
+    // Day 5 unlocks W12 & W16 mastery, while 3-star W08 still waits for Day 6
+    const day5Ids = evaluateWonders({ ...base, simDay: 5 }, []).newlyUnlocked.map((w) => w.id);
+    expect(day5Ids).toContain('W12');
+    expect(day5Ids).toContain('W16');
+    expect(day5Ids).not.toContain('W08');
+
+    // Day 6 unlocks epic 3-star W08
+    const day6Ids = evaluateWonders({ ...base, simDay: 6 }, []).newlyUnlocked.map((w) => w.id);
+    expect(day6Ids).toContain('W08');
   });
 
   it('distinguishes day vs night wonders (W03, W07, W08)', () => {
     const daySnap = createEmptyWonderEvalSnapshot();
-    daySnap.simDay = 2;
+    daySnap.simDay = 6;
     daySnap.isNight = false;
     daySnap.morphoPerched = true;
-    daySnap.humidityPct = 82;
+    daySnap.humidityPct = 84;
+    daySnap.healthScore = 92;
+    daySnap.mossCoverage = 0.65;
     daySnap.tetraCount = 10;
-    daySnap.dissolvedO2 = 7.4;
+    daySnap.dissolvedO2 = 8.0;
+    daySnap.waterClarity = 0.9;
     daySnap.biolumSporeActive = true;
     daySnap.fireflyCount = 14;
 
@@ -95,5 +120,50 @@ describe('WondersCatalog 18 eco-wonders evaluation', () => {
     expect(nightNew).toContain('W03');
     expect(nightNew).toContain('W07');
     expect(nightNew).not.toContain('W08');
+  });
+
+  it('enforces max 1 wonder per simDay, 45s opening grace, and cutscene only for 3-star wonders', () => {
+    const w01 = WONDERS_CATALOG.find((w) => w.id === 'W01')!; // rarity 2
+    const w08 = WONDERS_CATALOG.find((w) => w.id === 'W08')!; // rarity 3
+
+    // Blocked during 45s opening grace
+    expect(
+      pickDailyWonderUnlock({
+        candidates: [w01, w08],
+        simDay: 2,
+        lastUnlockedSimDay: 0,
+        playElapsedSec: 20,
+      }).picked
+    ).toBeNull();
+
+    // After grace, picks highest-rarity (3-star) with cutscene
+    const epicPick = pickDailyWonderUnlock({
+      candidates: [w01, w08],
+      simDay: 2.3,
+      lastUnlockedSimDay: 1,
+      playElapsedSec: 50,
+    });
+    expect(epicPick.picked?.id).toBe('W08');
+    expect(epicPick.useCutscene).toBe(true);
+
+    // Blocked for the rest of the same simDay (max 1 per day)
+    expect(
+      pickDailyWonderUnlock({
+        candidates: [w01],
+        simDay: 2.8,
+        lastUnlockedSimDay: 2,
+        playElapsedSec: 120,
+      }).picked
+    ).toBeNull();
+
+    // Next simDay allows 2-star wonder quietly without cutscene
+    const quietPick = pickDailyWonderUnlock({
+      candidates: [w01],
+      simDay: 3.1,
+      lastUnlockedSimDay: 2,
+      playElapsedSec: 200,
+    });
+    expect(quietPick.picked?.id).toBe('W01');
+    expect(quietPick.useCutscene).toBe(false);
   });
 });

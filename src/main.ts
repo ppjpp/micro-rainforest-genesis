@@ -92,8 +92,15 @@ import {
   WONDERS_CATALOG,
   createEmptyWonderEvalSnapshot,
   evaluateWonders,
+  pickDailyWonderUnlock,
 } from './data/WondersCatalog';
-import { type EcoLensMode, type EcoLensSnapshot } from './engine/EcoLensOverlay';
+import {
+  isDashboardEcoLensMode,
+  type EcoDashboardActionTarget,
+  type EcoLensMode,
+  type EcoLensSnapshot,
+} from './engine/EcoLensOverlay';
+import { createEcoDashboardPanel } from './ui/EcoDashboardPanel';
 import {
   EquipmentController,
   type EquipmentWorldState,
@@ -401,6 +408,7 @@ function bootstrap(): void {
   let wondersTab: 'wonders' | 'bios' | 'flora' | 'chronicle' = 'wonders';
   let ecoLensMode: EcoLensMode = 'off';
   let lastActiveEcoLensMode: Exclude<EcoLensMode, 'off'> = 'nitrogen';
+  let prevCamPresetBeforeLens: CameraPreset | null = null;
 
   const setIconLabel = (el: HTMLElement, icon: IosIconName, label?: string, size = 15) => {
     el.innerHTML = '';
@@ -472,7 +480,8 @@ function bootstrap(): void {
   let playMossStrokes = 0;
   let playMossTended = false;
   let playElapsedSec = 0;
-  let lastWonderToastAt = 0;
+  let lastWonderUnlockDay = 0;
+  let unseenWondersCount = 0;
   let lastPlayWaterChangeAt = 0;
   let carryingState: CarryingCapacityState = createCarryingCapacityState();
   let microEventState: MicroEventState = createInitialMicroEventState(3.5);
@@ -520,7 +529,6 @@ function bootstrap(): void {
     return merged;
   };
   let microDramaState: MicroDramaState = createInitialDramaState(16);
-  let lastDramaIdAnnounced: string | null = null;
   let cutsceneState: CutsceneDirectorState = createCutsceneDirectorState();
   let signatureActionState: SignatureActionState = createSignatureActionState();
   let activeCutsceneDomId: number | null = null;
@@ -737,8 +745,14 @@ function bootstrap(): void {
     audioModalOpen = false;
     wondersModalOpen = false;
     eqModalOpen = false;
+    const preCam = isDashboardEcoLensMode(ecoLensMode) && prevCamPresetBeforeLens ? prevCamPresetBeforeLens : camPreset;
+    if (isDashboardEcoLensMode(ecoLensMode)) {
+      ecoLensMode = 'off';
+      renderer.setEcoLens('off', null);
+      prevCamPresetBeforeLens = null;
+    }
     if (!ccModalOpen) {
-      prevCamPresetBeforeCc = camPreset;
+      prevCamPresetBeforeCc = preCam;
       camPresetChangedInCc = false;
       ccModalOpen = true;
       camPreset = 'overview';
@@ -1258,6 +1272,8 @@ function bootstrap(): void {
 
     const uptake = computeFloraNitrateAbsorption(countPlantStems());
     const effNo3 = Math.max(2, Math.round(14 + eco.nitriteLevel * 15 - uptake * 0.45));
+    const loadSplitNow = splitFaunaLoad(eco.getActiveFaunaSpeciesIds());
+    const wallEcoNow = computeBackWallEcoModifiers(world.backWallStyle, world.upperWaterStyle, wallPlants);
 
     return {
       worldW: WORLD_W,
@@ -1274,10 +1290,91 @@ function bootstrap(): void {
       shelters,
       floraPoints,
       critterPoints,
+      tempC: waterTempC,
+      lidOpenPct: eqController.getState().lidOpenPct,
+      bioLoadU: loadSplitNow.totalLoad,
+      carryingCapacityU: carryingState.carryingCapacity,
+      bioMaturityPct: Math.round(eco.cyclingMaturity * 100),
+      whiteMold: microCrises.whiteMold,
+      greenWater: microCrises.greenWater,
+      tanninLevel: eco.waterTannin,
+      isNight: lighting === 'night' || eco.lightBlend > 1.4,
+      fanActive: eco.isFanning,
+      hasSpringtail: eco.hasSpringtail,
+      weatherLabel: getWeatherModifier(currentWeather).label,
+      activeEventTitle: microEventState.active ? microEventState.active.title : null,
+      backWallLabel: BACK_WALL_STYLE_META[world.backWallStyle].label,
+      backWallBioBonusPct: Math.round(wallEcoNow.mediaBioBonus * 100),
+      upperWaterStyle: world.upperWaterStyle,
+      wallFloraCount: wallPlants.length,
     };
   };
 
+  const exitEcoDashboardIfOpen = (restoreCamera = false) => {
+    if (!isDashboardEcoLensMode(ecoLensMode)) return;
+    ecoLensMode = 'off';
+    renderer.setEcoLens('off', null);
+    if (!ccModalOpen) {
+      renderer.setOverviewDockBottom(false);
+    }
+    if (restoreCamera && prevCamPresetBeforeLens !== null) {
+      camPreset = prevCamPresetBeforeLens;
+      renderer.setCameraPreset(camPreset);
+    }
+    prevCamPresetBeforeLens = null;
+  };
+
+  const handleEcoDashboardAction = (target: EcoDashboardActionTarget) => {
+    exitEcoDashboardIfOpen(true);
+    if (target === 'care') {
+      toolMode = 'care';
+      showToast('已切至照料工具：可轻换水、长按喷雾/起风或擦缸');
+    } else if (target === 'equipment') {
+      eqModalOpen = true;
+    } else if (target === 'garden') {
+      toolMode = 'plant';
+      lastGardenTool = 'plant';
+      showToast('已切至种草工具：增加水草可增强吸氮净水');
+    } else if (target === 'museum') {
+      wondersTab = 'flora';
+      wondersModalOpen = true;
+    }
+    renderHud();
+  };
+
   const setEcoLensModeWithToast = (next: EcoLensMode) => {
+    const wasDash = isDashboardEcoLensMode(ecoLensMode);
+    const willDash = isDashboardEcoLensMode(next);
+
+    if (willDash) {
+      ccModalOpen = false;
+      worldMenuOpen = false;
+      audioModalOpen = false;
+      wondersModalOpen = false;
+      eqModalOpen = false;
+      activeInspectCard = null;
+      renderer.clearInspectFocus();
+      if (!wasDash) {
+        prevCamPresetBeforeLens = prevCamPresetBeforeCc ?? camPreset;
+        prevCamPresetBeforeCc = null;
+        camPresetChangedInCc = false;
+      }
+      locateTrackActive = false;
+      renderer.cancelMacroTrack();
+      camPreset = 'overview';
+      renderer.setOverviewDockBottom(true);
+      renderer.setCameraPreset('overview');
+    } else if (wasDash && !willDash) {
+      if (!ccModalOpen) {
+        renderer.setOverviewDockBottom(false);
+      }
+      if (prevCamPresetBeforeLens !== null) {
+        camPreset = prevCamPresetBeforeLens;
+        renderer.setCameraPreset(camPreset);
+        prevCamPresetBeforeLens = null;
+      }
+    }
+
     ecoLensMode = next;
     if (next !== 'off') {
       lastActiveEcoLensMode = next;
@@ -1286,9 +1383,9 @@ function bootstrap(): void {
       renderer.setEcoLens('off', null);
     }
     const tips: Record<EcoLensMode, string> = {
-      off: '已关闭生态透视镜，回归纯净观缸',
-      nitrogen: '透视镜 · 净水养分流向与水草吸收一览',
-      microclimate: '透视镜 · 林冠湿气分布与瀑布溶氧一览',
+      off: '已收起生态仪表台，回归观缸视角',
+      nitrogen: '全景桌面 · 净水养分专业仪表台（缸内仅留呼吸光提示）',
+      microclimate: '全景桌面 · 湿气溶氧专业仪表台（缸内仅留呼吸光提示）',
       shelter: '透视镜 · 全缸生灵植物标牌与庇护栖位',
     };
     showToast(tips[ecoLensMode]);
@@ -1515,6 +1612,7 @@ function bootstrap(): void {
     renderer.setGenesisOverlay(null);
     renderer.setCameraPreset('standard');
     ecoLensMode = 'off';
+    prevCamPresetBeforeLens = null;
     renderer.setEcoLens('off', null);
     camPreset = 'standard';
     toolMode = 'observe';
@@ -1544,7 +1642,9 @@ function bootstrap(): void {
       nextTadpoleId: 1,
     };
     microDramaState = createInitialDramaState(16);
-    lastDramaIdAnnounced = null;
+    playElapsedSec = 0;
+    lastWonderUnlockDay = 0;
+    unseenWondersCount = 0;
     cutsceneState = createCutsceneDirectorState();
     signatureActionState = createSignatureActionState();
     renderer.setSignatureActionState(signatureActionState);
@@ -1633,10 +1733,12 @@ function bootstrap(): void {
     activeInspectCard = null;
     renderer.clearInspectFocus();
     playElapsedSec = 0;
-    lastWonderToastAt = 0;
+    lastWonderUnlockDay = 0;
+    unseenWondersCount = 0;
     lastPlayWaterChangeAt = 0;
     cuttingsBasket = { rotala: 2, vallisneria: 2, anubias: 2, fern_vine: 1 };
     ecoLensMode = 'off';
+    prevCamPresetBeforeLens = null;
     renderer.setEcoLens('off', null);
     lifecycleState = {
       glassFrog: { visible: false, x: 48, y: 118, heartbeatPhase: 0 },
@@ -1663,7 +1765,6 @@ function bootstrap(): void {
       planaria: 0,
     };
     microDramaState = createInitialDramaState(16);
-    lastDramaIdAnnounced = null;
     cutsceneState = createCutsceneDirectorState();
     signatureActionState = createSignatureActionState();
     renderer.setSignatureActionState(signatureActionState);
@@ -2721,86 +2822,99 @@ function bootstrap(): void {
       return;
     }
 
-    const top = document.createElement('div');
-    top.className = 'hud-top play-top';
+    const dashActive = isDashboardEcoLensMode(ecoLensMode);
+    if (dashActive) {
+      const dashPanel = createEcoDashboardPanel(buildEcoLensSnapshot(), ecoLensMode, {
+        onSwitchMode: setEcoLensModeWithToast,
+        onAction: handleEcoDashboardAction,
+      });
+      if (dashPanel) {
+        hudRoot.appendChild(dashPanel);
+      }
+      const topPlaceholder = document.createElement('div');
+      hudRoot.appendChild(topPlaceholder);
+    } else {
+      const top = document.createElement('div');
+      top.className = 'hud-top play-top';
 
-    const { plain: plainStatus, subline } = getPlainPlayStatus();
-    const badge = createPlayTopBadgeElement(
-      {
-        tankName: world.recipe.name,
-        comfortText: plainStatus.needsCareHint ? '需照料' : `惬意 ${lastSweetSpotScore}`,
-        isWarn: Boolean(plainStatus.needsCareHint),
-        subline,
-      },
-      () => {
-        if (plainStatus.needsCareHint) {
-          showToast(plainStatus.needsCareHint);
-        } else {
-          showToast(`生灵舒适度 ${lastSweetSpotScore} · ${plainStatus.airComfortText}（点开生态透视镜可看具体数值）`);
+      const { plain: plainStatus, subline } = getPlainPlayStatus();
+      const badge = createPlayTopBadgeElement(
+        {
+          tankName: world.recipe.name,
+          comfortText: plainStatus.needsCareHint ? '需照料' : `惬意 ${lastSweetSpotScore}`,
+          isWarn: Boolean(plainStatus.needsCareHint),
+          subline,
+        },
+        () => {
+          if (plainStatus.needsCareHint) {
+            showToast(plainStatus.needsCareHint);
+          } else {
+            showToast(`生灵舒适度 ${lastSweetSpotScore} · ${plainStatus.airComfortText}（点开生态透视镜可看专业仪表台）`);
+          }
         }
+      );
+      if (badge) {
+        badge.classList.add('hud-interactive');
+        const subEl = badge.querySelector('.tank-badge-sub');
+        if (subEl) subEl.id = 'eco-subline';
+        const chipEl = badge.querySelector('.comfort-chip');
+        if (chipEl) chipEl.id = 'btn-sweetspot-chip';
       }
-    );
-    if (badge) {
-      badge.classList.add('hud-interactive');
-      const subEl = badge.querySelector('.tank-badge-sub');
-      if (subEl) subEl.id = 'eco-subline';
-      const chipEl = badge.querySelector('.comfort-chip');
-      if (chipEl) chipEl.id = 'btn-sweetspot-chip';
+
+      const actions = document.createElement('div');
+      actions.className = 'top-actions';
+
+      const lensBtn = document.createElement('button');
+      lensBtn.id = 'btn-ecolens';
+      lensBtn.className = `icon-pill${ecoLensMode !== 'off' ? ' active' : ''}`;
+      lensBtn.title = '生态透视镜 / 专业仪表台';
+      setIconLabel(lensBtn, 'lens', undefined, 17);
+      lensBtn.addEventListener('click', () => {
+        setEcoLensModeWithToast(ecoLensMode === 'off' ? lastActiveEcoLensMode : 'off');
+      });
+
+      const muteBtn = document.createElement('button');
+      muteBtn.id = 'btn-play-mute';
+      muteBtn.className = `icon-pill${audio.isMuted() ? '' : ' active'}`;
+      muteBtn.title = audio.isMuted() ? '解除静音' : '一键静音';
+      setIconLabel(muteBtn, audio.isMuted() ? 'mute' : 'unmute', undefined, 17);
+      muteBtn.addEventListener('click', () => {
+        audio.initOnGesture();
+        audio.setMuted(!audio.isMuted());
+        renderHud();
+      });
+
+      const snapBtn = document.createElement('button');
+      snapBtn.id = 'btn-snapshot';
+      snapBtn.className = 'icon-pill';
+      snapBtn.title = '生态留影明信片';
+      setIconLabel(snapBtn, 'camera', undefined, 17);
+      snapBtn.addEventListener('click', () => {
+        postcardDataUrl = renderer.exportPostcard(postcardType, buildPostcardMeta());
+        renderHud();
+      });
+
+      const ccBtn = document.createElement('button');
+      ccBtn.id = 'btn-control-center';
+      ccBtn.className = `icon-pill${ccModalOpen ? ' active' : ''}`;
+      ccBtn.title = '控制中心';
+      setIconLabel(ccBtn, 'control_center', undefined, 17);
+      ccBtn.addEventListener('click', () => {
+        if (ccModalOpen) {
+          closeControlCenter(true);
+        } else {
+          openControlCenter();
+        }
+      });
+
+      actions.appendChild(lensBtn);
+      actions.appendChild(muteBtn);
+      actions.appendChild(snapBtn);
+      actions.appendChild(ccBtn);
+      if (badge) top.appendChild(badge);
+      top.appendChild(actions);
+      hudRoot.appendChild(top);
     }
-
-    const actions = document.createElement('div');
-    actions.className = 'top-actions';
-
-    const lensBtn = document.createElement('button');
-    lensBtn.id = 'btn-ecolens';
-    lensBtn.className = `icon-pill${ecoLensMode !== 'off' ? ' active' : ''}`;
-    lensBtn.title = '生态透视镜';
-    setIconLabel(lensBtn, 'lens', undefined, 17);
-    lensBtn.addEventListener('click', () => {
-      setEcoLensModeWithToast(ecoLensMode === 'off' ? lastActiveEcoLensMode : 'off');
-    });
-
-    const muteBtn = document.createElement('button');
-    muteBtn.id = 'btn-play-mute';
-    muteBtn.className = `icon-pill${audio.isMuted() ? '' : ' active'}`;
-    muteBtn.title = audio.isMuted() ? '解除静音' : '一键静音';
-    setIconLabel(muteBtn, audio.isMuted() ? 'mute' : 'unmute', undefined, 17);
-    muteBtn.addEventListener('click', () => {
-      audio.initOnGesture();
-      audio.setMuted(!audio.isMuted());
-      renderHud();
-    });
-
-    const snapBtn = document.createElement('button');
-    snapBtn.id = 'btn-snapshot';
-    snapBtn.className = 'icon-pill';
-    snapBtn.title = '生态留影明信片';
-    setIconLabel(snapBtn, 'camera', undefined, 17);
-    snapBtn.addEventListener('click', () => {
-      postcardDataUrl = renderer.exportPostcard(postcardType, buildPostcardMeta());
-      renderHud();
-    });
-
-    const ccBtn = document.createElement('button');
-    ccBtn.id = 'btn-control-center';
-    ccBtn.className = `icon-pill${ccModalOpen ? ' active' : ''}`;
-    ccBtn.title = '控制中心';
-    setIconLabel(ccBtn, 'control_center', undefined, 17);
-    ccBtn.addEventListener('click', () => {
-      if (ccModalOpen) {
-        closeControlCenter(true);
-      } else {
-        openControlCenter();
-      }
-    });
-
-    actions.appendChild(lensBtn);
-    actions.appendChild(muteBtn);
-    actions.appendChild(snapBtn);
-    actions.appendChild(ccBtn);
-    if (badge) top.appendChild(badge);
-    top.appendChild(actions);
-    hudRoot.appendChild(top);
 
     const bottom = document.createElement('div');
     bottom.className = 'hud-bottom';
@@ -3227,7 +3341,7 @@ function bootstrap(): void {
       bottom.appendChild(sub);
     }
 
-    if (ecoLensMode !== 'off') {
+    if (ecoLensMode !== 'off' && !dashActive) {
       const lensStrip = document.createElement('div');
       lensStrip.id = 'ecolens-mode-strip';
       lensStrip.className = 'sub-tray';
@@ -3262,13 +3376,18 @@ function bootstrap(): void {
             ? '微距'
             : '观赏'
         : '观赏';
-    const dock = createPlayDockElement(activeDockTab, unseenBios, (tab) => {
+    const dock = createPlayDockElement(activeDockTab, unseenBios + unseenWondersCount, (tab) => {
       if (tab === 'museum') {
         if (ccModalOpen) closeControlCenter(false);
         worldMenuOpen = false;
         audioModalOpen = false;
         eqModalOpen = false;
-        if (unseenBios > 0) wondersTab = 'bios';
+        if (unseenWondersCount > 0) {
+          wondersTab = 'wonders';
+          unseenWondersCount = 0;
+        } else if (unseenBios > 0) {
+          wondersTab = 'bios';
+        }
         wondersModalOpen = true;
         renderHud();
         return;
@@ -3286,6 +3405,7 @@ function bootstrap(): void {
         return;
       }
       if (tab === 'observe' && toolMode === 'observe' && !wondersModalOpen) {
+        exitEcoDashboardIfOpen(false);
         locateTrackActive = false;
         renderer.cancelMacroTrack();
         camPreset = camPreset === 'standard' ? 'overview' : camPreset === 'overview' ? 'macro' : 'standard';
@@ -3340,13 +3460,6 @@ function bootstrap(): void {
             lighting = lighting === 'day' ? 'dusk' : lighting === 'dusk' ? 'night' : 'day';
             eco.lighting = lighting;
             eqController.setLightPct(lighting === 'night' ? 8 : lighting === 'dusk' ? 40 : 75);
-            triggerCutscene({
-              kind: 'weather_shift',
-              title: lighting === 'night' ? '关灯入夜 · 萤夜微光' : lighting === 'dusk' ? '暮色柔光 · 琥珀漫林' : '晨日舒朗 · 森光漫射',
-              subtitle: lighting === 'night' ? '零光束静谧夜色，萤火菌菇与宝石兰点亮' : lighting === 'dusk' ? '暖金斜照穿透林冠，水波轻泛柔光' : '清昼漫射唤醒水草光合氧珠',
-              weatherTarget: lighting === 'night' ? 'starry_night' : lighting === 'dusk' ? 'amber_dusk' : currentWeather,
-              accentColor: lighting === 'night' ? 'cyan' : 'amber',
-            });
             renderHud();
           },
         },
@@ -4384,6 +4497,10 @@ function bootstrap(): void {
 
     if (activePointers.size === 2) {
       locateTrackActive = false;
+      if (isDashboardEcoLensMode(ecoLensMode)) {
+        exitEcoDashboardIfOpen(false);
+        renderHud();
+      }
       const pts = Array.from(activePointers.values());
       const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
       if (pinchStartDist > 8) {
@@ -4713,6 +4830,10 @@ function bootstrap(): void {
       const fx = ev.clientX - rect.left;
       const fy = ev.clientY - rect.top;
       if (renderer.isInsideTank(fx, fy)) {
+        if (isDashboardEcoLensMode(ecoLensMode)) {
+          exitEcoDashboardIfOpen(false);
+          renderHud();
+        }
         renderer.zoomByFactor(ev.deltaY < 0 ? 1.12 : 0.9, fx, fy);
       }
     },
@@ -5193,7 +5314,20 @@ function bootstrap(): void {
           persistPlaySlot(activeSaveSlot, true);
         }
         if (ecoLensMode !== 'off') {
-          renderer.setEcoLens(ecoLensMode, buildEcoLensSnapshot());
+          const liveSnap = buildEcoLensSnapshot();
+          renderer.setEcoLens(ecoLensMode, liveSnap);
+          if (isDashboardEcoLensMode(ecoLensMode)) {
+            const existingDash = document.getElementById('eco-pro-dashboard');
+            if (existingDash && existingDash.parentElement) {
+              const freshDash = createEcoDashboardPanel(liveSnap, ecoLensMode, {
+                onSwitchMode: setEcoLensModeWithToast,
+                onAction: handleEcoDashboardAction,
+              });
+              if (freshDash) {
+                existingDash.parentElement.replaceChild(freshDash, existingDash);
+              }
+            }
+          }
         }
         if (latestMicroWarnings.length > 0 && performance.now() - lastWarningToastAt > 18000) {
           lastWarningToastAt = performance.now();
@@ -5278,18 +5412,7 @@ function bootstrap(): void {
         const dayInt = Math.max(1, Math.floor(simDay));
         if (dayInt > lastChronicleDay) {
           lastChronicleDay = dayInt;
-          const prevWeather = currentWeather;
           currentWeather = rollWeatherForDay(dayInt, world.recipe.backdropMood);
-          if (currentWeather !== prevWeather) {
-            const nextMod = getWeatherModifier(currentWeather);
-            triggerCutscene({
-              kind: 'weather_shift',
-              title: `第 ${dayInt} 日 · ${nextMod.label}`,
-              subtitle: nextMod.asmrHint || '林间气候悄然流转',
-              weatherTarget: currentWeather,
-              accentColor: currentWeather === 'tropical_shower' ? 'cyan' : 'amber',
-            });
-          }
           const entry = buildDailyChronicleEntry({
             day: dayInt,
             weather: currentWeather,
@@ -5314,16 +5437,6 @@ function bootstrap(): void {
           },
           evalDt
         );
-        if (microDramaState.active) {
-          if (lastDramaIdAnnounced !== microDramaState.active.id) {
-            lastDramaIdAnnounced = microDramaState.active.id;
-            if (!cutsceneState.active) {
-              showToast(`🎭 ${microDramaState.active.caption}`);
-            }
-          }
-        } else {
-          lastDramaIdAnnounced = null;
-        }
 
         renderer.setPhase4Overlay({
           glassFrog: lifecycleState.glassFrog,
@@ -5337,29 +5450,29 @@ function bootstrap(): void {
 
         playElapsedSec += evalDt;
         if (wRes.newlyUnlocked.length > 0) {
-          const activeIds = new Set(['W01', 'W02', 'W04', 'W06', 'W10', 'W13']);
-          const nowMs = performance.now();
-          let picked: (typeof wRes.newlyUnlocked)[number] | null = null;
-          for (const w of wRes.newlyUnlocked) {
-            if (activeIds.has(w.id)) {
-              picked = w;
-              break;
-            }
-          }
-          if (!picked && playElapsedSec >= 18 && nowMs - lastWonderToastAt >= 12000) {
-            picked = wRes.newlyUnlocked[0];
-          }
-          if (picked) {
+          const gate = pickDailyWonderUnlock({
+            candidates: wRes.newlyUnlocked,
+            simDay,
+            lastUnlockedSimDay: lastWonderUnlockDay,
+            playElapsedSec,
+          });
+          if (gate.picked) {
+            const picked = gate.picked;
             wondersUnlocked = wondersUnlocked.indexOf(picked.id) === -1 ? wondersUnlocked.concat([picked.id]) : wondersUnlocked;
-            lastWonderToastAt = nowMs;
-            triggerCutscene({
-              kind: 'wonder_unlock',
-              title: `${picked.title} (${wondersUnlocked.length}/18)`,
-              subtitle: picked.hint,
-              badge: '奇观收录',
-              focusSpecies: pickWonderFocusSpecies(picked.id),
-              accentColor: 'emerald',
-            });
+            lastWonderUnlockDay = dayInt;
+            if (gate.useCutscene) {
+              triggerCutscene({
+                kind: 'wonder_unlock',
+                title: `${picked.title} (${wondersUnlocked.length}/18)`,
+                subtitle: picked.hint,
+                badge: '史诗奇观',
+                focusSpecies: pickWonderFocusSpecies(picked.id),
+                accentColor: 'gold',
+              });
+            } else {
+              unseenWondersCount += 1;
+              showToast(`✨ 博物志新收录：${picked.title} (${wondersUnlocked.length}/18)`);
+            }
             persistPlaySlot(activeSaveSlot, true);
             renderHud();
           }

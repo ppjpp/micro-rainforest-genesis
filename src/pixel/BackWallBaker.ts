@@ -12,12 +12,16 @@ export const BACKWALL_PARALLAX_PAD = 24;
 
 interface WallPalette {
   baseDark: string;
+  creviceDeep: string;
   rockShadow: string;
   rockMid: string;
   rockLit: string;
+  rockRim: string;
+  wetDark: string;
   wetSheen: string;
   trunkDark: string;
   trunkMid: string;
+  trunkLit: string;
   mossDark: string;
   mossMid: string;
   mossLit: string;
@@ -27,63 +31,198 @@ interface WallPalette {
 function getWallPalette(style: BackWallStyle, mood: BackdropMood): WallPalette {
   const moodVeil =
     mood === 'azure_cavern'
-      ? 'rgba(18, 56, 78, 0.20)'
+      ? 'rgba(14, 48, 68, 0.22)'
       : mood === 'amber_amazon'
-        ? 'rgba(54, 38, 18, 0.18)'
+        ? 'rgba(48, 32, 14, 0.20)'
         : mood === 'starlight_grotto'
-          ? 'rgba(26, 26, 66, 0.22)'
-          : 'rgba(16, 46, 38, 0.18)';
+          ? 'rgba(22, 22, 58, 0.24)'
+          : 'rgba(12, 38, 30, 0.19)';
 
   if (style === 'bark_fiber') {
     return {
-      baseDark: '#101914',
-      rockShadow: '#1e1913',
-      rockMid: '#2e251b',
-      rockLit: '#423628',
-      wetSheen: 'rgba(116, 152, 134, 0.22)',
-      trunkDark: '#17120d',
-      trunkMid: '#292017',
-      mossDark: '#183424',
-      mossMid: '#244c33',
-      mossLit: '#366845',
+      baseDark: '#0e1511',
+      creviceDeep: '#080c0a',
+      rockShadow: '#1b1510',
+      rockMid: '#2c2218',
+      rockLit: '#413324',
+      rockRim: '#584734',
+      wetDark: '#121814',
+      wetSheen: 'rgba(138, 178, 156, 0.22)',
+      trunkDark: '#15100b',
+      trunkMid: '#291f16',
+      trunkLit: '#3f3021',
+      mossDark: '#163020',
+      mossMid: '#254e34',
+      mossLit: '#3c724b',
       veilRgba: moodVeil,
     };
   }
   if (style === 'slate_cliff') {
     return {
-      baseDark: '#101a1e',
-      rockShadow: '#1a252a',
-      rockMid: '#28373e',
-      rockLit: '#3b4e57',
-      wetSheen: 'rgba(138, 194, 206, 0.22)',
-      trunkDark: '#181d1c',
-      trunkMid: '#262d2b',
-      mossDark: '#163329',
-      mossMid: '#214b3a',
-      mossLit: '#336750',
+      baseDark: '#0d1519',
+      creviceDeep: '#070c0f',
+      rockShadow: '#182228',
+      rockMid: '#27363e',
+      rockLit: '#3c505b',
+      rockRim: '#556e7b',
+      wetDark: '#101a20',
+      wetSheen: 'rgba(156, 212, 226, 0.24)',
+      trunkDark: '#161c1d',
+      trunkMid: '#252e30',
+      trunkLit: '#384548',
+      mossDark: '#143026',
+      mossMid: '#214d3b',
+      mossLit: '#377056',
       veilRgba: moodVeil,
     };
   }
   // volcanic_wall
   return {
-    baseDark: '#0e1314',
-    rockShadow: '#181b1c',
-    rockMid: '#252829',
-    rockLit: '#36393b',
-    wetSheen: 'rgba(126, 174, 170, 0.20)',
-    trunkDark: '#141515',
-    trunkMid: '#22211f',
-    mossDark: '#163523',
-    mossMid: '#235234',
-    mossLit: '#377048',
+    baseDark: '#0b0f11',
+    creviceDeep: '#050708',
+    rockShadow: '#16191b',
+    rockMid: '#24282b',
+    rockLit: '#373c40',
+    rockRim: '#4d5459',
+    wetDark: '#0d1213',
+    wetSheen: 'rgba(138, 188, 184, 0.22)',
+    trunkDark: '#121415',
+    trunkMid: '#202223',
+    trunkLit: '#323537',
+    mossDark: '#143220',
+    mossMid: '#245235',
+    mossLit: '#3c774e',
     veilRgba: moodVeil,
   };
 }
 
+function drawOrganicStoneSlab(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  tilt: number,
+  seed: number,
+  pal: WallPalette,
+  centerSubdue: number
+): void {
+  const pts: Array<{ x: number; y: number }> = [];
+  const verts = 9;
+  for (let i = 0; i < verts; i++) {
+    const a = (i / verts) * Math.PI * 2;
+    const jitter = 0.84 + 0.26 * Math.sin(seed * 3.7 + i * 2.3) * Math.cos(seed + i * 1.1);
+    const px = Math.cos(a) * rx * jitter;
+    const py = Math.sin(a) * ry * jitter;
+    pts.push({
+      x: cx + px * Math.cos(tilt) - py * Math.sin(tilt),
+      y: cy + px * Math.sin(tilt) + py * Math.cos(tilt),
+    });
+  }
+
+  // Soft undercut drop shadow beneath slab
+  ctx.save();
+  ctx.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
+    if (i === 0) ctx.moveTo(p.x + 1, p.y + 4);
+    else ctx.lineTo(p.x + 1, p.y + 4);
+  }
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(4, 8, 9, 0.56)';
+  ctx.fill();
+
+  // Main body gradient (top-lit volumetric stone)
+  ctx.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
+    if (i === 0) ctx.moveTo(p.x, p.y);
+    else ctx.lineTo(p.x, p.y);
+  }
+  ctx.closePath();
+  const grad = ctx.createLinearGradient(cx - rx * 0.2, cy - ry, cx + rx * 0.2, cy + ry);
+  grad.addColorStop(0, centerSubdue > 0.5 ? pal.rockMid : pal.rockLit);
+  grad.addColorStop(0.45, pal.rockMid);
+  grad.addColorStop(1, pal.rockShadow);
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Crisp top-edge bevel highlight (restrained in center negative space)
+  ctx.strokeStyle = centerSubdue > 0.55 ? 'rgba(255, 255, 255, 0.05)' : pal.rockRim;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
+    if (p.y <= cy - ry * 0.12) {
+      if (i === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    }
+  }
+  ctx.stroke();
+
+  // Bottom crevice dark edge
+  ctx.strokeStyle = pal.creviceDeep;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  let started = false;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
+    if (p.y >= cy + ry * 0.18) {
+      if (!started) {
+        ctx.moveTo(p.x, p.y);
+        started = true;
+      } else {
+        ctx.lineTo(p.x, p.y);
+      }
+    }
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawMossCushion(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  w: number,
+  h: number,
+  pal: WallPalette,
+  seed: number
+): void {
+  const tufts = Math.max(3, Math.round(w / 5));
+  // Grounding crevice AO
+  ctx.fillStyle = 'rgba(4, 10, 8, 0.45)';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + h * 0.35, w * 0.56, Math.max(2, h * 0.48), 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  for (let i = 0; i < tufts; i++) {
+    const frac = tufts === 1 ? 0.5 : i / (tufts - 1);
+    const tx = cx + (frac - 0.5) * w * 0.82;
+    const arch = Math.sin(frac * Math.PI);
+    const ty = cy - arch * h * 0.28 + Math.sin(seed + i * 2.1) * 1.1;
+    const tr = Math.max(2.2, (h * 0.45 + arch * h * 0.35) * (0.85 + 0.25 * Math.cos(seed + i)));
+    ctx.fillStyle = pal.mossDark;
+    ctx.beginPath();
+    ctx.arc(tx, ty + 1, tr, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = pal.mossMid;
+    ctx.beginPath();
+    ctx.arc(tx, ty, tr * 0.82, 0, Math.PI * 2);
+    ctx.fill();
+    if (arch > 0.35) {
+      ctx.fillStyle = pal.mossLit;
+      ctx.beginPath();
+      ctx.arc(tx - tr * 0.15, ty - tr * 0.28, tr * 0.44, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
 /**
  * Bakes a sculpted HD-2D 3D living back-wall (flush against the rear tank glass at 0.80x parallax)
- * featuring layered rock strata, embedded gnarled tree roots, damp crevices, and a calm dark central recess
- * so foreground hardscape and critters always pop with clean visual separation.
+ * featuring volumetric rock strata, gnarled buttress roots, soft crevice AO, damp mineral sheen,
+ * and a calm dark central recess so foreground hardscape and critters pop cleanly.
  */
 export function bakeLivingBackWallCanvas(
   rng: () => number,
@@ -108,148 +247,220 @@ export function bakeLivingBackWallCanvas(
   const pad = BACKWALL_PARALLAX_PAD;
   const wallBotY = Math.min(WORLD_H - 18, Math.round(waterY + 42));
 
-  // 1) Recessed dark rear wall base (subtle top-to-bottom ambient occlusion)
+  // 1) Deep atmospheric rear-wall base gradient
   const bgGrad = ctx.createLinearGradient(0, 0, 0, wallBotY);
   bgGrad.addColorStop(0, pal.rockShadow);
-  bgGrad.addColorStop(0.55, pal.baseDark);
-  bgGrad.addColorStop(1, '#091110');
+  bgGrad.addColorStop(0.45, pal.baseDark);
+  bgGrad.addColorStop(1, '#070e0d');
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, fullW, wallBotY);
 
-  // 2) Sculpted wall geometry by material style
+  // 2) Sculpted 3D hardscape reliefs by material style
   if (style === 'bark_fiber') {
-    // Organic vertical bark ridges & humus relief flanking left/right + softer central recess
-    for (let x = 0; x < fullW; x += 6) {
-      const distCenter = Math.abs(x - fullW * 0.5) / (fullW * 0.5);
-      const ridgeH = Math.round(wallBotY * (0.68 + distCenter * 0.32));
-      const col = rng() > 0.45 ? pal.rockMid : pal.rockShadow;
-      ctx.fillStyle = col;
-      ctx.fillRect(x, 0, 5, ridgeH);
-      // Bark fissure shadow + warm highlight edge
-      ctx.fillStyle = pal.trunkDark;
-      ctx.fillRect(x + 4, 0, 1, ridgeH);
-      if (distCenter > 0.28 && rng() > 0.35) {
-        ctx.fillStyle = pal.rockLit;
-        ctx.fillRect(x + 1, Math.round(rng() * 34), 2, Math.round(18 + rng() * 54));
+    // Organic overlapping cork-bark plates (curved vertical & diagonal strata, zero picket-fence stripes)
+    for (let row = 0; row < 5; row++) {
+      const baseY = Math.round((row + 0.4) * (wallBotY / 5));
+      for (let col = 0; col < 10; col++) {
+        const cx = Math.round((col + 0.5) * (fullW / 10) + (rng() - 0.5) * 18);
+        const cy = baseY + Math.round((rng() - 0.5) * 16);
+        const distCenter = Math.abs(cx - fullW * 0.5) / (fullW * 0.5);
+        const centerSubdue = Math.max(0, 1 - distCenter * 1.45);
+        const rx = Math.round(20 + rng() * 20);
+        const ry = Math.round(24 + rng() * 22);
+        drawOrganicStoneSlab(ctx, cx, cy, rx, ry, (rng() - 0.5) * 0.24, row * 13 + col * 7, pal, centerSubdue);
       }
     }
-    // Embedded gnarled tree trunks & buttress roots framing left and right corners
+
+    // Fine organic fibrous bark grain (curved 1px fissures)
+    ctx.strokeStyle = 'rgba(8, 6, 4, 0.34)';
+    ctx.lineWidth = 1;
+    for (let g = 0; g < 68; g++) {
+      const gx = Math.round(rng() * fullW);
+      const gy0 = Math.round(rng() * (wallBotY - 26));
+      const glen = Math.round(18 + rng() * 44);
+      const bend = (rng() - 0.5) * 9;
+      ctx.beginPath();
+      ctx.moveTo(gx, gy0);
+      ctx.quadraticCurveTo(gx + bend, gy0 + glen * 0.5, gx + bend * 0.4, gy0 + glen);
+      ctx.stroke();
+    }
+
+    // Sculpted gnarled buttress trunks & cascading aerial roots framing left & right corners
     const trunks = [
-      { x0: pad + 18, x1: pad + 62, w: 22 },
-      { x0: pad + 132, x1: pad + 96, w: 14 },
-      { x0: pad + WORLD_W - 34, x1: pad + WORLD_W - 84, w: 24 },
-      { x0: pad + WORLD_W - 142, x1: pad + WORLD_W - 110, w: 13 },
+      { x0: pad + 16, cx: pad + 44, x1: pad + 72, w0: 26, w1: 14 },
+      { x0: pad + 126, cx: pad + 104, x1: pad + 88, w0: 15, w1: 8 },
+      { x0: pad + WORLD_W - 22, cx: pad + WORLD_W - 56, x1: pad + WORLD_W - 88, w0: 28, w1: 15 },
+      { x0: pad + WORLD_W - 134, cx: pad + WORLD_W - 112, x1: pad + WORLD_W - 96, w0: 14, w1: 8 },
     ];
     for (let ti = 0; ti < trunks.length; ti++) {
       const tr = trunks[ti];
-      for (let y = 0; y < wallBotY; y += 2) {
-        const p = y / Math.max(1, wallBotY);
-        const cx = Math.round(tr.x0 + (tr.x1 - tr.x0) * p + Math.sin(y * 0.05 + ti) * 4);
-        const w = Math.max(5, Math.round(tr.w * (1.15 - p * 0.35)));
+      const steps = Math.max(24, Math.round(wallBotY / 3));
+      for (let s = 0; s < steps; s++) {
+        const p = s / steps;
+        const inv = 1 - p;
+        const x = inv * inv * tr.x0 + 2 * inv * p * tr.cx + p * p * tr.x1 + Math.sin(p * 11 + ti) * 2.5;
+        const y = p * wallBotY;
+        const w = tr.w0 * inv + tr.w1 * p;
+        // Drop shadow
+        ctx.fillStyle = 'rgba(4, 7, 6, 0.52)';
+        ctx.beginPath();
+        ctx.arc(x + 2, y + 2, w * 0.54, 0, Math.PI * 2);
+        ctx.fill();
+        // Dark bark body
         ctx.fillStyle = pal.trunkDark;
-        ctx.fillRect(cx - Math.floor(w * 0.5), y, w, 2);
+        ctx.beginPath();
+        ctx.arc(x, y, w * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+        // Warm top-left lit ridge
         ctx.fillStyle = pal.trunkMid;
-        ctx.fillRect(cx - Math.floor(w * 0.35), y, Math.max(2, Math.floor(w * 0.55)), 2);
-        if (y % 6 === 0) {
-          ctx.fillStyle = pal.rockLit;
-          ctx.fillRect(cx - Math.floor(w * 0.3), y, 2, 1);
+        ctx.beginPath();
+        ctx.arc(x - w * 0.14, y - 0.5, w * 0.34, 0, Math.PI * 2);
+        ctx.fill();
+        if (s % 4 === 0) {
+          ctx.fillStyle = pal.trunkLit;
+          ctx.fillRect(Math.round(x - w * 0.26), Math.round(y), Math.max(2, Math.round(w * 0.18)), 1);
         }
       }
     }
   } else if (style === 'slate_cliff') {
-    // Layered stepped shale/seiryu strata with horizontal ledges & diagonal fractures
-    const strataCount = 9;
-    for (let s = 0; s < strataCount; s++) {
-      const yBase = Math.round((s / strataCount) * wallBotY);
-      const bandH = Math.round(wallBotY / strataCount) + 4;
-      for (let x = 0; x < fullW; x += 4) {
-        const tilt = Math.round(Math.sin(x * 0.014 + s * 0.9) * 5 + (x / fullW - 0.5) * (s % 2 === 0 ? 10 : -8));
-        const y0 = Math.max(0, yBase + tilt);
-        const distCenter = Math.abs(x - fullW * 0.5) / (fullW * 0.5);
-        ctx.fillStyle = s % 2 === 0 ? pal.rockMid : pal.rockShadow;
-        ctx.fillRect(x, y0, 4, bandH);
-        // Crisp top-edge ledge highlight (subdued in center negative space)
-        ctx.fillStyle = distCenter > 0.22 ? pal.rockLit : pal.rockMid;
-        ctx.fillRect(x, y0, 4, 2);
-        ctx.fillStyle = pal.baseDark;
-        ctx.fillRect(x, y0 - 1, 4, 1);
+    // Cantilevered layered slate slabs with natural geological dip & deep crevice overhangs
+    const layers = 6;
+    for (let l = 0; l < layers; l++) {
+      const baseY = Math.round((l + 0.45) * (wallBotY / layers));
+      const slabCount = 7 + (l % 2);
+      for (let k = 0; k < slabCount; k++) {
+        const cx = Math.round(((k + 0.5) / slabCount) * fullW + (rng() - 0.5) * 24);
+        const cy = baseY + Math.round((cx / fullW - 0.5) * (l % 2 === 0 ? 12 : -10) + (rng() - 0.5) * 8);
+        const distCenter = Math.abs(cx - fullW * 0.5) / (fullW * 0.5);
+        const centerSubdue = Math.max(0, 1 - distCenter * 1.45);
+        const rx = Math.round(32 + rng() * 26);
+        const ry = Math.round(12 + rng() * 9);
+        drawOrganicStoneSlab(
+          ctx,
+          cx,
+          cy,
+          rx,
+          ry,
+          (l % 2 === 0 ? 0.08 : -0.07) + (rng() - 0.5) * 0.06,
+          l * 17 + k * 5,
+          pal,
+          centerSubdue
+        );
       }
     }
-    // Subtle diagonal mineral veins
-    ctx.fillStyle = pal.wetSheen;
-    for (let v = 0; v < 14; v++) {
+
+    // Subtle crisp mineral quartz fracture veins
+    ctx.strokeStyle = pal.wetSheen;
+    ctx.lineWidth = 1;
+    for (let v = 0; v < 12; v++) {
       const vx = Math.round(rng() * fullW);
-      const vy = Math.round(rng() * (wallBotY - 30));
-      const len = Math.round(14 + rng() * 26);
-      for (let k = 0; k < len; k += 2) {
-        ctx.fillRect(vx + k, vy + Math.round(k * 0.55), 2, 1);
-      }
+      const vy = Math.round(12 + rng() * (wallBotY - 38));
+      const len = Math.round(16 + rng() * 30);
+      ctx.beginPath();
+      ctx.moveTo(vx, vy);
+      ctx.lineTo(vx + len * 0.45, vy + len * 0.28);
+      ctx.lineTo(vx + len, vy + len * 0.48);
+      ctx.stroke();
     }
   } else {
-    // volcanic_wall: sculpted dark basalt overhang ribs + vesicular porous rock texture
-    for (let b = 0; b < 24; b++) {
-      const bx = Math.round(rng() * fullW);
-      const by = Math.round(rng() * (wallBotY - 24));
-      const bw = Math.round(28 + rng() * 52);
-      const bh = Math.round(16 + rng() * 34);
-      ctx.fillStyle = pal.rockShadow;
-      ctx.fillRect(bx - Math.floor(bw * 0.5), by, bw, bh);
-      ctx.fillStyle = pal.rockMid;
-      ctx.fillRect(bx - Math.floor(bw * 0.44), by + 1, Math.round(bw * 0.86), Math.max(4, bh - 4));
-      ctx.fillStyle = pal.rockLit;
-      ctx.fillRect(bx - Math.floor(bw * 0.38), by + 1, Math.round(bw * 0.65), 2);
+    // volcanic_wall: sculpted basalt cavern ribs & rounded-angular porous boulders
+    for (let row = 0; row < 5; row++) {
+      const baseY = Math.round((row + 0.5) * (wallBotY / 5));
+      for (let col = 0; col < 8; col++) {
+        const cx = Math.round(((col + 0.5) / 8) * fullW + (rng() - 0.5) * 22);
+        const cy = baseY + Math.round((rng() - 0.5) * 14);
+        const distCenter = Math.abs(cx - fullW * 0.5) / (fullW * 0.5);
+        const centerSubdue = Math.max(0, 1 - distCenter * 1.5);
+        const rx = Math.round(26 + rng() * 24);
+        const ry = Math.round(18 + rng() * 14);
+        drawOrganicStoneSlab(ctx, cx, cy, rx, ry, (rng() - 0.5) * 0.35, row * 19 + col * 11, pal, centerSubdue);
+      }
     }
-    // Fine volcanic pores
-    ctx.fillStyle = '#090c0d';
-    for (let p = 0; p < 260; p++) {
+    // Clustered fine basalt vesicles (micro-pores with tiny upper highlight)
+    for (let p = 0; p < 190; p++) {
       const px = Math.round(rng() * fullW);
       const py = Math.round(rng() * wallBotY);
-      ctx.fillRect(px, py, 2, 1 + (p % 2));
+      const pr = p % 5 === 0 ? 1.5 : 1;
+      ctx.fillStyle = pal.creviceDeep;
+      ctx.beginPath();
+      ctx.arc(px, py, pr, 0, Math.PI * 2);
+      ctx.fill();
+      if (p % 4 === 0) {
+        ctx.fillStyle = 'rgba(130, 148, 152, 0.12)';
+        ctx.fillRect(px, py + 1, 1, 1);
+      }
     }
   }
 
-  // 3) Sculpted upper waterfall cleft notch aligned neatly behind waterfallX
+  // 3) Sculpted organic waterfall gorge recess behind waterfallX (soft AO + wet dark flanking rock)
   const wfX = pad + Math.round(waterfallX);
-  ctx.fillStyle = '#091416';
-  ctx.fillRect(wfX - 10, 0, 22, Math.min(wallBotY, 128));
-  ctx.fillStyle = pal.wetSheen;
-  ctx.fillRect(wfX - 12, 8, 2, Math.min(wallBotY - 12, 118));
-  ctx.fillRect(wfX + 12, 8, 2, Math.min(wallBotY - 12, 118));
+  const gorgeH = Math.min(wallBotY, 142);
+  const gorgeGrad = ctx.createLinearGradient(wfX - 24, 0, wfX + 24, 0);
+  gorgeGrad.addColorStop(0, 'rgba(6, 12, 14, 0)');
+  gorgeGrad.addColorStop(0.28, 'rgba(6, 14, 16, 0.58)');
+  gorgeGrad.addColorStop(0.5, 'rgba(4, 10, 12, 0.78)');
+  gorgeGrad.addColorStop(0.72, 'rgba(6, 14, 16, 0.58)');
+  gorgeGrad.addColorStop(1, 'rgba(6, 12, 14, 0)');
+  ctx.fillStyle = gorgeGrad;
+  ctx.fillRect(wfX - 24, 0, 48, gorgeH);
 
-  // 4) Recessed dark negative-space vignette behind center hero zone (x=210..430, y=68..waterY)
-  // Guarantees hero driftwood, dart frogs, and fish pop crisply against a calm shadowy backdrop
+  // Damp glossy stone rim along the gorge edges
+  ctx.strokeStyle = pal.wetSheen;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(wfX - 13, 6);
+  ctx.quadraticCurveTo(wfX - 16, gorgeH * 0.45, wfX - 11, gorgeH - 8);
+  ctx.moveTo(wfX + 13, 6);
+  ctx.quadraticCurveTo(wfX + 16, gorgeH * 0.45, wfX + 11, gorgeH - 8);
+  ctx.stroke();
+
+  // 4) Recessed dark negative-space vignette behind center hero zone
+  // Keeps hero driftwood, dart frogs, and tetras crisply separated
   const negGrad = ctx.createRadialGradient(
     fullW * 0.5,
     Math.round(waterY * 0.62),
-    18,
+    22,
     fullW * 0.5,
     Math.round(waterY * 0.62),
-    165
+    176
   );
-  negGrad.addColorStop(0, 'rgba(6, 13, 12, 0.44)');
-  negGrad.addColorStop(0.65, 'rgba(6, 13, 12, 0.22)');
-  negGrad.addColorStop(1, 'rgba(6, 13, 12, 0)');
+  negGrad.addColorStop(0, 'rgba(5, 11, 10, 0.46)');
+  negGrad.addColorStop(0.62, 'rgba(5, 11, 10, 0.22)');
+  negGrad.addColorStop(1, 'rgba(5, 11, 10, 0)');
   ctx.fillStyle = negGrad;
   ctx.fillRect(0, 0, fullW, wallBotY);
 
-  // 5) Subtle organic wall-crevice moss pockets along upper ledges (muted back-wall contrast)
+  // 5) Organic tufted crevice moss cushions along upper ledges & gorge rim
   if (buildStage === 'flora' || buildStage === 'complete') {
-    for (let m = 0; m < 18; m++) {
-      const side = m % 2 === 0 ? 0.14 + rng() * 0.24 : 0.64 + rng() * 0.26;
+    for (let m = 0; m < 16; m++) {
+      const side = m % 2 === 0 ? 0.08 + rng() * 0.28 : 0.64 + rng() * 0.28;
       const mx = Math.round(pad + side * WORLD_W);
-      const my = Math.round(14 + rng() * Math.max(40, waterY - 54));
-      const mw = Math.round(10 + rng() * 18);
-      const mh = Math.round(4 + rng() * 7);
-      ctx.fillStyle = pal.mossDark;
-      ctx.fillRect(mx - Math.floor(mw * 0.5), my, mw, mh);
-      ctx.fillStyle = pal.mossMid;
-      ctx.fillRect(mx - Math.floor(mw * 0.4), my, Math.max(4, mw - 4), Math.max(2, mh - 2));
-      ctx.fillStyle = pal.mossLit;
-      ctx.fillRect(mx - Math.floor(mw * 0.3), my, Math.max(2, Math.floor(mw * 0.45)), 1);
+      const my = Math.round(14 + rng() * Math.max(40, waterY - 56));
+      const mw = Math.round(12 + rng() * 20);
+      const mh = Math.round(5 + rng() * 7);
+      drawMossCushion(ctx, mx, my, mw, mh, pal, m * 3.1);
     }
+    // Two lush mossy lip cushions flanking the waterfall gorge crown
+    drawMossCushion(ctx, wfX - 16, 16, 16, 6, pal, 41);
+    drawMossCushion(ctx, wfX + 16, 18, 16, 6, pal, 53);
   }
 
-  // 6) Unified atmospheric mood wash so ANY back-wall + hardscape combination shares one color temperature
+  // 6) Top canopy shadow overhang + bottom waterline damp dark band for 3D depth
+  const topAO = ctx.createLinearGradient(0, 0, 0, 26);
+  topAO.addColorStop(0, 'rgba(4, 8, 8, 0.58)');
+  topAO.addColorStop(1, 'rgba(4, 8, 8, 0)');
+  ctx.fillStyle = topAO;
+  ctx.fillRect(0, 0, fullW, 26);
+
+  const wetBandY = Math.max(0, Math.round(waterY - 12));
+  const wetGrad = ctx.createLinearGradient(0, wetBandY, 0, wallBotY);
+  wetGrad.addColorStop(0, 'rgba(6, 14, 14, 0)');
+  wetGrad.addColorStop(0.35, 'rgba(6, 16, 18, 0.42)');
+  wetGrad.addColorStop(1, 'rgba(4, 10, 12, 0.68)');
+  ctx.fillStyle = wetGrad;
+  ctx.fillRect(0, wetBandY, fullW, Math.max(0, wallBotY - wetBandY));
+
+  // 7) Unified atmospheric mood wash
   ctx.fillStyle = pal.veilRgba;
   ctx.fillRect(0, 0, fullW, wallBotY);
 
@@ -277,38 +488,42 @@ export function drawUpperWaterVein(
 
   ctx.save();
   if (style === 'high_cascade') {
-    // Narrow, softer upper waterfall feeding cleanly into the main hero waterfall below
-    const g = ctx.createLinearGradient(wx - 7, topY, wx + 9, topY);
+    const g = ctx.createLinearGradient(wx - 8, topY, wx + 10, topY);
     g.addColorStop(0, 'rgba(92, 184, 186, 0)');
-    g.addColorStop(0.5, 'rgba(176, 238, 236, 0.24)');
+    g.addColorStop(0.5, 'rgba(176, 238, 236, 0.26)');
     g.addColorStop(1, 'rgba(92, 184, 186, 0)');
     ctx.fillStyle = g;
-    ctx.fillRect(wx - 7, topY, 16, span);
+    ctx.fillRect(wx - 8, topY, 18, span);
 
-    const threads = [-3, 0, 3, 5];
+    const threads = [-4, -1, 2, 5];
     for (let i = 0; i < threads.length; i++) {
       const tx = wx + threads[i];
       for (let k = 0; k < 4; k++) {
-        const prog = ((t * (speed / Math.max(24, span)) + k * 0.25 + i * 0.19) % 1);
+        const prog = (t * (speed / Math.max(24, span)) + k * 0.25 + i * 0.19) % 1;
         const sy = Math.round(topY + prog * span);
-        const len = Math.min(8, Math.max(3, endY - sy));
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(214, 250, 248, 0.46)' : 'rgba(148, 224, 224, 0.34)';
+        const len = Math.min(9, Math.max(3, endY - sy));
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(220, 252, 250, 0.50)' : 'rgba(150, 228, 228, 0.36)';
         ctx.fillRect(tx, sy, 1, len);
       }
     }
-    // Tiny soft crest shimmer at upper cliff lip
-    ctx.fillStyle = 'rgba(222, 252, 250, 0.42)';
-    ctx.fillRect(wx - 4, topY + 2, 9, 1);
+    // Soft mist glow where upper cascade meets the lower waterfall crest
+    const mistG = ctx.createRadialGradient(wx, endY - 4, 2, wx, endY - 4, 14);
+    mistG.addColorStop(0, 'rgba(218, 252, 250, 0.24)');
+    mistG.addColorStop(1, 'rgba(218, 252, 250, 0)');
+    ctx.fillStyle = mistG;
+    ctx.beginPath();
+    ctx.arc(wx, endY - 4, 14, 0, Math.PI * 2);
+    ctx.fill();
   } else {
-    // seep_curtain: calm 1px wet glistening trails sliding down flanking damp rock fissures
-    const fissures = [wx - 6, wx + 1, wx + 8, Math.round(wx + 240), Math.round(wx + 370)];
+    // seep_curtain: calm wet glistening trails sliding down flanking damp rock fissures
+    const fissures = [wx - 7, wx + 1, wx + 8, Math.round(wx + 240), Math.round(wx + 370)];
     for (let i = 0; i < fissures.length; i++) {
       const fx = fissures[i];
       if (fx < 12 || fx > WORLD_W - 12) continue;
       ctx.fillStyle = 'rgba(136, 206, 204, 0.14)';
       ctx.fillRect(fx, topY + 8, 1, span - 8);
       const dropY = Math.round(topY + 8 + ((t * (14 + (i % 3) * 4) + i * 29) % Math.max(16, span - 12)));
-      ctx.fillStyle = 'rgba(210, 248, 246, 0.48)';
+      ctx.fillStyle = 'rgba(216, 250, 248, 0.54)';
       ctx.fillRect(fx, dropY, 1, 3);
     }
   }
@@ -316,7 +531,7 @@ export function drawUpperWaterVein(
 }
 
 /**
- * Renders living wall flora (locked to backWallOffsetX) at muted back-wall contrast & 0.7x scale,
+ * Renders living wall flora (locked to backWallOffsetX) with organic silhouettes & muted back-wall contrast,
  * plus soft firefly anchor rings when Wall Planting Mode is active.
  */
 export function drawWallFloraLayer(
@@ -337,7 +552,6 @@ export function drawWallFloraLayer(
   }
 
   ctx.save();
-  // 1) Draw planted living wall flora (muted back-wall palette so hero hardscape stays crisp)
   for (let i = 0; i < plants.length; i++) {
     const p = plants[i];
     const anc = anchorMap[p.anchorId];
@@ -346,70 +560,104 @@ export function drawWallFloraLayer(
     const y = Math.round(anc.y);
     const g = Math.max(0.25, Math.min(1.0, p.growth));
 
-    // Soft crevice grounding shadow
-    ctx.fillStyle = 'rgba(4, 10, 9, 0.42)';
-    ctx.fillRect(x - 5, y, 10, 2);
+    // Soft crevice contact AO
+    ctx.fillStyle = 'rgba(4, 10, 9, 0.48)';
+    ctx.beginPath();
+    ctx.ellipse(x, y + 1, 6 + g * 3, 2.2, 0, 0, Math.PI * 2);
+    ctx.fill();
 
     if (p.species === 'velvet_moss') {
-      const rw = Math.round(7 + g * 9);
-      const rh = Math.round(3 + g * 4);
-      ctx.fillStyle = dry ? '#4b552c' : '#1b3e28';
-      ctx.fillRect(x - Math.floor(rw * 0.5), y - rh + 2, rw, rh);
-      ctx.fillStyle = dry ? '#6f793e' : '#2a5f3b';
-      ctx.fillRect(x - Math.floor(rw * 0.4), y - rh + 1, Math.max(4, rw - 3), Math.max(2, rh - 1));
-      ctx.fillStyle = dry ? '#8e9650' : '#407e50';
-      ctx.fillRect(x - Math.floor(rw * 0.25), y - rh + 1, Math.max(2, Math.floor(rw * 0.45)), 1);
+      const rw = Math.round(9 + g * 10);
+      const rh = Math.round(4 + g * 4);
+      const tufts = 4;
+      for (let k = 0; k < tufts; k++) {
+        const frac = k / (tufts - 1);
+        const tx = x + (frac - 0.5) * rw * 0.78;
+        const arch = Math.sin(frac * Math.PI);
+        const ty = y - arch * rh * 0.55;
+        const tr = 2.6 + arch * 2.2 * g;
+        ctx.fillStyle = dry ? '#4b552c' : '#1a3d27';
+        ctx.beginPath();
+        ctx.arc(tx, ty + 0.8, tr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = dry ? '#6f793e' : '#2a5f3b';
+        ctx.beginPath();
+        ctx.arc(tx, ty, tr * 0.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = dry ? '#8e9650' : '#448253';
+        ctx.beginPath();
+        ctx.arc(tx - 0.5, ty - tr * 0.25, tr * 0.42, 0, Math.PI * 2);
+        ctx.fill();
+      }
     } else if (p.species === 'hanging_vine') {
       const strands = g > 0.6 ? 3 : 2;
       for (let s = 0; s < strands; s++) {
-        const sx0 = x + (s - 1) * 4;
-        const len = Math.round((14 + g * 28) * (s === 1 ? 1.1 : 0.82));
-        for (let dy = 0; dy < len; dy += 2) {
-          const sway = Math.round(Math.sin(t * 1.4 + dy * 0.14 + s * 1.7 + i) * (0.4 + (dy / len) * 1.1));
+        const sx0 = x + (s - 1) * 4.5;
+        const len = Math.round((15 + g * 30) * (s === 1 ? 1.12 : 0.82));
+        ctx.strokeStyle = '#152e1f';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(sx0, y);
+        for (let dy = 2; dy <= len; dy += 3) {
+          const sway = Math.sin(t * 1.4 + dy * 0.14 + s * 1.7 + i) * (0.4 + (dy / len) * 1.4);
+          ctx.lineTo(sx0 + sway, y + dy);
+        }
+        ctx.stroke();
+
+        for (let dy = 4; dy < len; dy += 4) {
+          const sway = Math.sin(t * 1.4 + dy * 0.14 + s * 1.7 + i) * (0.4 + (dy / len) * 1.4);
           const px = sx0 + sway;
           const py = y + dy;
-          ctx.fillStyle = '#142a1d';
-          ctx.fillRect(px, py, 1, 2);
-          if (dy % 4 === 0 && dy > 2) {
-            const side = (dy / 4 + s) % 2 === 0 ? -1 : 1;
-            ctx.fillStyle = dry ? '#6b753d' : '#2c613c';
-            ctx.fillRect(px + side, py, 2, 2);
-            ctx.fillStyle = dry ? '#8b924e' : '#448252';
-            ctx.fillRect(px + side * 2, py, 1, 1);
-          }
+          const side = (dy / 4 + s) % 2 === 0 ? -1 : 1;
+          ctx.fillStyle = dry ? '#6b753d' : '#2b603b';
+          ctx.beginPath();
+          ctx.ellipse(px + side * 2.1, py, 2.2, 1.3, side * 0.45, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = dry ? '#8b924e' : '#458454';
+          ctx.fillRect(Math.round(px + side * 2.4), Math.round(py - 0.5), 1, 1);
         }
       }
     } else if (p.species === 'wall_fern') {
       const frondCount = g > 0.65 ? 5 : 3;
       for (let f = 0; f < frondCount; f++) {
-        const ang = (f - (frondCount - 1) * 0.5) * 0.48;
-        const flen = Math.round((6 + g * 9) * (f % 2 === 0 ? 1.0 : 0.82));
-        const sway = Math.sin(t * 1.6 + f + i) * 0.6;
+        const ang = (f - (frondCount - 1) * 0.5) * 0.52;
+        const flen = Math.round((7 + g * 10) * (f % 2 === 0 ? 1.0 : 0.84));
+        const sway = Math.sin(t * 1.6 + f + i) * 0.7;
         for (let step = 1; step <= flen; step++) {
           const frac = step / flen;
-          const fx = Math.round(x + Math.sin(ang) * step * 1.35 + sway * frac);
-          const fy = Math.round(y - Math.cos(ang) * step * 0.8 + frac * frac * 3.2);
+          const fx = x + Math.sin(ang) * step * 1.4 + sway * frac;
+          const fy = y - Math.cos(ang) * step * 0.85 + frac * frac * 3.6;
           ctx.fillStyle = dry
             ? frac > 0.6
               ? '#8e9650'
               : '#5c6633'
             : frac > 0.65
-              ? '#448252'
-              : '#275938';
-          ctx.fillRect(fx, fy, step % 2 === 0 ? 2 : 1, 1);
+              ? '#458654'
+              : '#265837';
+          ctx.beginPath();
+          ctx.ellipse(fx, fy, 1.6 - frac * 0.6, 1.0, ang * 0.5, 0, Math.PI * 2);
+          ctx.fill();
         }
       }
     } else {
-      // mini_bromeliad: compact muted rosette with subtle ruby-coral heart
-      const span = Math.round(5 + g * 5);
-      ctx.fillStyle = '#1c422c';
-      ctx.fillRect(x - span, y - 3, span * 2, 3);
-      ctx.fillStyle = '#2e6641';
-      ctx.fillRect(x - Math.max(3, span - 2), y - 6, Math.max(6, (span - 2) * 2), 3);
-      ctx.fillStyle = '#478456';
-      ctx.fillRect(x - 3, y - 8, 6, 2);
-      ctx.fillStyle = dry ? '#8c5347' : '#a84e5e';
-      ctx.fillRect(x - 1, y - 6, 3, 2);
+      // mini_bromeliad: arching rosette leaves with soft coral-ruby heart
+      const leafAngles = [-1.15, -0.68, -0.22, 0.22, 0.68, 1.15];
+      const span = 5.5 + g * 5.5;
+      for (let k = 0; k < leafAngles.length; k++) {
+        const a = leafAngles[k];
+        const tipX = x + Math.sin(a) * span * 1.1;
+        const tipY = y - Math.cos(a) * span * 0.85 + Math.abs(a) * 1.8;
+        ctx.strokeStyle = k === 2 || k === 3 ? '#468656' : '#285e3a';
+        ctx.lineWidth = k === 2 || k === 3 ? 2.2 : 1.8;
+        ctx.beginPath();
+        ctx.moveTo(x, y - 1);
+        ctx.quadraticCurveTo(x + Math.sin(a) * span * 0.45, y - span * 0.85, tipX, tipY);
+        ctx.stroke();
+      }
+      ctx.fillStyle = dry ? '#8c5347' : '#b24e60';
+      ctx.beginPath();
+      ctx.arc(x, y - 4.5, 2.2, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 

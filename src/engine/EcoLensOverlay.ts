@@ -1,4 +1,7 @@
 export type EcoLensMode = 'off' | 'nitrogen' | 'microclimate' | 'shelter';
+export type EcoDashboardMode = 'nitrogen' | 'microclimate';
+export type EcoMetricGrade = 'good' | 'warn' | 'danger';
+export type EcoDashboardActionTarget = 'care' | 'equipment' | 'garden' | 'museum' | null;
 
 export interface EcoLensShelterPoint {
   x: number;
@@ -34,6 +37,278 @@ export interface EcoLensSnapshot {
   shelters: EcoLensShelterPoint[];
   floraPoints?: EcoLensFloraPoint[];
   critterPoints?: EcoLensCritterPoint[];
+  tempC?: number;
+  lidOpenPct?: number;
+  bioLoadU?: number;
+  carryingCapacityU?: number;
+  bioMaturityPct?: number;
+  whiteMold?: number;
+  greenWater?: number;
+  tanninLevel?: number;
+  isNight?: boolean;
+  fanActive?: boolean;
+  hasSpringtail?: boolean;
+  weatherLabel?: string;
+  activeEventTitle?: string | null;
+  backWallLabel?: string;
+  backWallBioBonusPct?: number;
+  upperWaterStyle?: 'high_cascade' | 'seep_curtain' | 'mist_dry';
+  wallFloraCount?: number;
+}
+
+export interface EcoDashboardCardSpec {
+  id: string;
+  title: string;
+  value: string;
+  sub: string;
+  grade: EcoMetricGrade;
+  meterPct?: number; // 0..100
+  sweetMinPct?: number;
+  sweetMaxPct?: number;
+}
+
+export interface EcoDashboardModel {
+  mode: EcoDashboardMode;
+  cards: EcoDashboardCardSpec[];
+  verdict: string;
+  verdictGrade: EcoMetricGrade;
+  actionLabel: string | null;
+  actionTarget: EcoDashboardActionTarget;
+}
+
+export function isDashboardEcoLensMode(mode: EcoLensMode): mode is EcoDashboardMode {
+  return mode === 'nitrogen' || mode === 'microclimate';
+}
+
+function clampPct(v: number): number {
+  if (!Number.isFinite(v)) return 0;
+  return Math.max(0, Math.min(100, Math.round(v)));
+}
+
+/**
+ * Pure domain model builder for the Panorama-Desktop Professional Ecological Dashboard
+ * (positioned cleanly in the empty wall space above the docked tank).
+ */
+export function buildEcoDashboardModel(
+  snapshot: EcoLensSnapshot,
+  mode: EcoDashboardMode
+): EcoDashboardModel {
+  if (mode === 'nitrogen') {
+    const bioLoad = snapshot.bioLoadU ?? 0;
+    const capU = Math.max(1, snapshot.carryingCapacityU ?? 5.5);
+    const loadPct = clampPct((bioLoad / capU) * 100);
+    const loadGrade: EcoMetricGrade =
+      bioLoad > capU ? 'danger' : bioLoad > capU * 0.85 ? 'warn' : 'good';
+
+    const toxPeak = Math.max(snapshot.ammonia, snapshot.nitrite);
+    const matPct = clampPct(snapshot.bioMaturityPct ?? 88);
+    const anaCnt = snapshot.anaerobicXs.length;
+    const bioBonus = snapshot.backWallBioBonusPct ?? 0;
+    const filterGrade: EcoMetricGrade =
+      toxPeak > 0.3 || anaCnt >= 2 ? 'danger' : toxPeak > 0.15 || anaCnt === 1 ? 'warn' : 'good';
+
+    const no3 = snapshot.nitrate;
+    const floraCnt = (snapshot.floraPoints ?? []).length;
+    const wallCnt = snapshot.wallFloraCount ?? 0;
+    const gwPct = Math.round((snapshot.greenWater ?? 0) * 100);
+    const plantGrade: EcoMetricGrade =
+      no3 > 30 || gwPct >= 30 ? 'danger' : no3 > 22 || gwPct >= 15 ? 'warn' : 'good';
+
+    const cards: EcoDashboardCardSpec[] = [
+      {
+        id: 'load',
+        title: '① 生物承载',
+        value: `${bioLoad.toFixed(1)} / ${capU.toFixed(1)}U`,
+        sub:
+          loadGrade === 'danger'
+            ? '已超载 · 排泄产氨偏快'
+            : loadGrade === 'warn'
+              ? '接近上限 · 谨慎添新'
+              : `余量 ${(capU - bioLoad).toFixed(1)}U · 稳态`,
+        grade: loadGrade,
+        meterPct: loadPct,
+        sweetMinPct: 0,
+        sweetMaxPct: 85,
+      },
+      {
+        id: 'filter',
+        title: '② 硝化滤床',
+        value: `NH₃ ${snapshot.ammonia.toFixed(2)} · NO₂ ${snapshot.nitrite.toFixed(2)}`,
+        sub:
+          anaCnt > 0
+            ? `菌床 ${matPct}% · 厌氧黑斑 ${anaCnt} 处`
+            : `菌床 ${matPct}%${bioBonus > 0 ? ` · 背板挂菌+${bioBonus}%` : ''}`,
+        grade: filterGrade,
+        meterPct: clampPct(100 - toxPeak * 140),
+      },
+      {
+        id: 'uptake',
+        title: '③ 植物净吸',
+        value: `NO₃⁻ ${no3.toFixed(0)} ppm`,
+        sub:
+          gwPct >= 15
+            ? `水草${floraCnt}${wallCnt > 0 ? `+壁植${wallCnt}` : ''} · 绿水 ${gwPct}%`
+            : `水草${floraCnt}${wallCnt > 0 ? `+壁植${wallCnt}` : ''} · 吸收平稳`,
+        grade: plantGrade,
+        meterPct: clampPct((no3 / 40) * 100),
+        sweetMinPct: 8,
+        sweetMaxPct: 55,
+      },
+    ];
+
+    let verdict = `✓ 氮循环闭环顺畅 · 余量 ${Math.max(0, capU - bioLoad).toFixed(1)}U`;
+    let verdictGrade: EcoMetricGrade = 'good';
+    let actionLabel: string | null = null;
+    let actionTarget: EcoDashboardActionTarget = null;
+
+    if (toxPeak > 0.25) {
+      verdict = '⚠️ 氨氮/亚盐偏高 ← 硝化超负荷，建议立即轻换水或补菌';
+      verdictGrade = 'danger';
+      actionLabel = '💧 去换水';
+      actionTarget = 'care';
+    } else if (bioLoad > capU) {
+      verdict = '⚠️ 生物承载超限 ← 建议扩种水草提上限或温柔放归减负';
+      verdictGrade = 'danger';
+      actionLabel = '🌱 去种草';
+      actionTarget = 'garden';
+    } else if (anaCnt > 0) {
+      verdict = `⚠️ 底床存在 ${anaCnt} 处薄垫厌氧区，需保持水流与底床透气`;
+      verdictGrade = 'warn';
+      actionLabel = '⚙️ 调水流';
+      actionTarget = 'equipment';
+    } else if (no3 > 25 || gwPct >= 20) {
+      verdict = '💡 肥力偏高易起绿水 ← 建议多插水草或柔光控藻';
+      verdictGrade = 'warn';
+      actionLabel = '🌱 插水草';
+      actionTarget = 'garden';
+    }
+
+    return {
+      mode,
+      cards,
+      verdict,
+      verdictGrade,
+      actionLabel,
+      actionTarget,
+    };
+  }
+
+  // microclimate
+  const hum = Math.round(snapshot.humidityPct);
+  const moldPct = Math.round((snapshot.whiteMold ?? 0) * 100);
+  const moldRisk = hum > 88 || moldPct >= 15;
+  const dryRisk = hum < 58;
+  const humGrade: EcoMetricGrade =
+    hum > 92 || hum < 48 || moldPct >= 30 ? 'danger' : moldRisk || dryRisk ? 'warn' : 'good';
+
+  const o2 = snapshot.dissolvedO2;
+  const flowWeak = snapshot.flowIntensity < 0.55;
+  const o2Grade: EcoMetricGrade =
+    o2 < 4.8 || flowWeak ? 'danger' : o2 < 6.0 ? 'warn' : 'good';
+
+  const temp = snapshot.tempC ?? 24.0;
+  const lidPct = Math.round(snapshot.lidOpenPct ?? 60);
+  const tempGrade: EcoMetricGrade =
+    temp > 28 || temp < 18 ? 'danger' : temp > 26 || temp < 20 ? 'warn' : 'good';
+
+  const hasEvent = Boolean(snapshot.activeEventTitle);
+  const veinText =
+    snapshot.upperWaterStyle === 'high_cascade'
+      ? '高位细瀑+12%氧'
+      : snapshot.upperWaterStyle === 'seep_curtain'
+        ? '渗水帘润壁+10%'
+        : '雾润干壁';
+
+  const cards: EcoDashboardCardSpec[] = [
+    {
+      id: 'humidity',
+      title: '💧 林冠湿度',
+      value: `${hum}%`,
+      sub: moldRisk
+        ? `闷湿易霉${snapshot.hasSpringtail ? '(跳虫压制)' : '(无跳虫!)'}`
+        : dryRisk
+          ? '偏干 · 箭毒蛙倾向躲藏'
+          : '甜点 58–86% · 苔蛙舒适',
+      grade: humGrade,
+      meterPct: clampPct(hum),
+      sweetMinPct: 58,
+      sweetMaxPct: 86,
+    },
+    {
+      id: 'oxygen',
+      title: '🫧 水体溶氧',
+      value: `${o2.toFixed(1)} mg/L`,
+      sub: flowWeak
+        ? '⚠️ 瀑布水流偏弱 · 曝气不足'
+        : snapshot.isNight
+          ? `🌙 夜间水草微耗氧 · ${veinText}`
+          : `☀️ 光合产氧中 · ${veinText}`,
+      grade: o2Grade,
+      meterPct: clampPct((o2 / 10) * 100),
+      sweetMinPct: 60,
+      sweetMaxPct: 95,
+    },
+    {
+      id: 'temp',
+      title: '🌡️ 水温 · 透气',
+      value: `${temp.toFixed(1)}°C`,
+      sub: snapshot.fanActive
+        ? `🍃 风扇除湿降温中 · 顶盖 ${lidPct}%`
+        : `甜点 20–26°C · 顶盖透气 ${lidPct}%`,
+      grade: tempGrade,
+      meterPct: clampPct(((temp - 14) / 20) * 100),
+      sweetMinPct: 30,
+      sweetMaxPct: 60,
+    },
+    {
+      id: 'weather',
+      title: '🌦️ 天象 · 扰动',
+      value: snapshot.activeEventTitle ? snapshot.activeEventTitle : snapshot.weatherLabel || '林间晴雾',
+      sub: snapshot.activeEventTitle
+        ? '正在影响缸内指标 · 建议应对'
+        : '自然气候平稳 · 无偶发危机',
+      grade: hasEvent ? 'warn' : 'good',
+    },
+  ];
+
+  let verdict = '✓ 微气候与溶氧处于雨林甜点区';
+  let verdictGrade: EcoMetricGrade = 'good';
+  let actionLabel: string | null = null;
+  let actionTarget: EcoDashboardActionTarget = null;
+
+  if (flowWeak || o2 < 5.5) {
+    verdict = '⚠️ 溶氧偏低 ← 瀑布曝气不足或滤棉微堵，建议调大水流/清滤棉';
+    verdictGrade = 'danger';
+    actionLabel = '⚙️ 调水流';
+    actionTarget = 'equipment';
+  } else if (moldRisk) {
+    verdict = '⚠️ 湿度偏高易起白霉 ← 建议开大顶盖透气或长按起风除湿';
+    verdictGrade = 'warn';
+    actionLabel = '🍃 去通风';
+    actionTarget = 'care';
+  } else if (dryRisk) {
+    verdict = '💡 林冠偏干 ← 苔藓与箭毒蛙缺湿，建议轻喷雾润林';
+    verdictGrade = 'warn';
+    actionLabel = '💦 去喷雾';
+    actionTarget = 'care';
+  } else if (tempGrade !== 'good') {
+    verdict = `⚠️ 水温 ${temp.toFixed(1)}°C 偏离甜点区，建议调节恒温棒`;
+    verdictGrade = tempGrade;
+    actionLabel = '⚙️ 调温控';
+    actionTarget = 'equipment';
+  } else if (hasEvent) {
+    verdict = `🌦 当前受「${snapshot.activeEventTitle}」扰动，可在底栏一键应对`;
+    verdictGrade = 'warn';
+  }
+
+  return {
+    mode,
+    cards,
+    verdict,
+    verdictGrade,
+    actionLabel,
+    actionTarget,
+  };
 }
 
 export function summarizeEcoLensDiagnostics(snapshot: EcoLensSnapshot): string[] {
@@ -149,6 +424,35 @@ function drawStaggeredTag(
   ctx.fillText(label, lx + padX, ly + Math.round(12 * uiScale));
 }
 
+function drawBreathingGlow(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+  rgb: string,
+  peakAlpha: number
+): void {
+  const r = Math.max(4, radius);
+  if (typeof ctx.createRadialGradient === 'function') {
+    const grad = ctx.createRadialGradient(cx, cy, Math.max(1, r * 0.08), cx, cy, r);
+    grad.addColorStop(0, `rgba(${rgb}, ${peakAlpha.toFixed(3)})`);
+    grad.addColorStop(0.55, `rgba(${rgb}, ${(peakAlpha * 0.42).toFixed(3)})`);
+    grad.addColorStop(1, `rgba(${rgb}, 0)`);
+    ctx.fillStyle = grad;
+  } else {
+    ctx.fillStyle = `rgba(${rgb}, ${(peakAlpha * 0.45).toFixed(3)})`;
+  }
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/**
+ * Renders the in-tank Eco-Lens visual overlay.
+ * - `nitrogen` & `microclimate`: ZERO text, ZERO polylines, ZERO boxes inside the tank —
+ *   pure, restrained breathing glows that correspond 1-to-1 with the Panorama Desktop dashboard above.
+ * - `shelter`: staggered crisp species & shelter nameplates.
+ */
 export function drawEcoLensOverlay(
   ctx: CanvasRenderingContext2D,
   viewX: number,
@@ -164,157 +468,125 @@ export function drawEcoLensOverlay(
 
   const safeScale = scale > 0.05 ? scale : 1;
   const uiScale = Math.max(1, Math.min(2.6, viewW / 350));
-  const fontSize = Math.round(10.5 * uiScale);
+  const fontSize = Math.round(10 * uiScale);
   const toX = (wx: number) => (wx - viewX) * safeScale;
   const toY = (wy: number) => (wy - viewY) * safeScale;
-  const pulse = 0.55 + 0.45 * Math.sin(elapsedSec * 3.2);
-  const topBannerY = viewH >= 320 * uiScale ? Math.round(56 * uiScale) : Math.round(10 * uiScale);
+  const breath = 0.5 + 0.5 * Math.sin(elapsedSec * 2.4);
 
   ctx.save();
-  ctx.fillStyle = 'rgba(6, 14, 18, 0.28)';
-  ctx.fillRect(0, 0, viewW, viewH);
-  ctx.font = `${fontSize}px sans-serif`;
 
   if (mode === 'nitrogen') {
+    // Soft subtle dim so emerald/amber/crimson breathing lights stand out cleanly
+    ctx.fillStyle = 'rgba(4, 12, 14, 0.16)';
+    ctx.fillRect(0, 0, viewW, viewH);
+
+    const waterLineY = toY(snapshot.waterY);
+    const bedY = toY(Math.min(snapshot.worldH - 18, snapshot.waterY + 56));
+    const highTox = snapshot.ammonia > 0.25 || snapshot.nitrite > 0.25;
+    const overloaded =
+      snapshot.carryingCapacityU !== undefined &&
+      snapshot.carryingCapacityU > 0 &&
+      (snapshot.bioLoadU ?? 0) > snapshot.carryingCapacityU;
+
+    // 1) Water-column subtle amber warning tint only when overloaded or ammonia/nitrite spikes
+    if ((highTox || overloaded) && waterLineY < viewH - 6) {
+      const topY = Math.max(0, waterLineY);
+      ctx.fillStyle = `rgba(255, 178, 72, ${(0.08 + breath * 0.07).toFixed(3)})`;
+      ctx.fillRect(0, topY, viewW, Math.max(0, viewH - topY));
+    }
+
+    // 2) Bottom bio-filter substrate breathing domes
+    if (bedY > 6 && bedY < viewH + 24) {
+      const filterRgb = highTox ? '255, 172, 74' : '92, 236, 194';
+      const filterAlpha = highTox ? 0.24 + breath * 0.16 : 0.16 + breath * 0.1;
+      for (let i = 0; i < 4; i++) {
+        const bx = viewW * (0.16 + i * 0.22);
+        drawBreathingGlow(ctx, bx, bedY, (24 + breath * 6) * uiScale, filterRgb, filterAlpha);
+      }
+    }
+
+    // 3) Soft emerald nitrate-uptake breathing glows on visible flora nodes
     const floraPts = snapshot.floraPoints ?? [];
-    const critters = snapshot.critterPoints ?? [];
-    const baseSubY = toY(Math.min(snapshot.worldH - 20, snapshot.waterY + 58));
-
-    const highNutrients = snapshot.ammonia > 0.25 || snapshot.nitrite > 0.25 || snapshot.nitrate > 25;
-    const summaryText = highNutrients
-      ? '养分偏高 · 建议多插水草或轻换一点水'
-      : '水质净吸顺畅 · 水草正吃掉多余肥料';
-    const bannerX = Math.round(12 * uiScale);
-    const bannerY = topBannerY;
-    const bannerW = Math.min(viewW - bannerX * 2, Math.round(238 * uiScale));
-    const bannerH = Math.round(24 * uiScale);
-    ctx.fillStyle = 'rgba(10, 22, 26, 0.86)';
-    ctx.fillRect(bannerX, bannerY, bannerW, bannerH);
-    ctx.strokeStyle = highNutrients ? 'rgba(255, 196, 86, 0.78)' : 'rgba(110, 245, 213, 0.78)';
-    ctx.lineWidth = Math.max(1, uiScale);
-    ctx.strokeRect(bannerX, bannerY, bannerW, bannerH);
-    ctx.fillStyle = highNutrients ? '#ffe28a' : '#b8ffea';
-    ctx.fillText(summaryText, bannerX + Math.round(8 * uiScale), bannerY + Math.round(16 * uiScale));
-
-    // Prefer in-viewport flora targets; never clamp off-screen targets to screen edges
-    const visibleFlora: Array<{ px: number; py: number }> = [];
-    const allProjectedFlora: Array<{ px: number; py: number }> = [];
     for (let i = 0; i < floraPts.length; i++) {
-      const px = toX(floraPts[i].x);
-      const py = toY(floraPts[i].y);
-      const proj = { px, py };
-      allProjectedFlora.push(proj);
-      if (px >= 8 && px <= viewW - 8 && py >= 8 && py <= viewH - 8) {
-        visibleFlora.push(proj);
-      }
-    }
-    const targetFloraPool = visibleFlora.length > 0 ? visibleFlora : allProjectedFlora;
-
-    const sourceXs: number[] = [];
-    for (let i = 0; i < critters.length; i++) {
-      if (critters[i].isAquatic !== false) {
-        const cx = toX(critters[i].x);
-        if (cx > 12 && cx < viewW - 12) sourceXs.push(cx);
-      }
-    }
-    if (sourceXs.length === 0) {
-      sourceXs.push(viewW * 0.36, viewW * 0.64);
+      const fx = toX(floraPts[i].x);
+      const fy = toY(floraPts[i].y);
+      if (fx < 8 || fx > viewW - 8 || fy < 8 || fy > viewH - 8) continue;
+      const localPhase = 0.5 + 0.5 * Math.sin(elapsedSec * 2.2 + i * 1.1);
+      const rad = (13 + localPhase * 6) * uiScale;
+      drawBreathingGlow(ctx, fx, fy, rad, '96, 245, 200', 0.24 + localPhase * 0.16);
+      ctx.strokeStyle = `rgba(128, 255, 218, ${(0.28 + localPhase * 0.32).toFixed(3)})`;
+      ctx.lineWidth = Math.max(1, 1.1 * uiScale);
+      ctx.beginPath();
+      ctx.arc(fx, fy, (6 + localPhase * 3.5) * uiScale, 0, Math.PI * 2);
+      ctx.stroke();
     }
 
-    for (let s = 0; s < sourceXs.length; s++) {
-      const sx = sourceXs[s];
-      for (let p = 0; p < 3; p++) {
-        const prog = (elapsedSec * 0.45 + p * 0.33 + s * 0.17) % 1;
-        const px = sx + Math.sin(elapsedSec * 2 + p + s) * 6 * uiScale;
-        const py = baseSubY - prog * 36 * safeScale;
-        ctx.fillStyle = `rgba(255, 190, 82, ${(1 - prog * 0.55).toFixed(2)})`;
-        ctx.beginPath();
-        ctx.arc(px, py, 2.5 * uiScale, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      if (targetFloraPool.length > 0) {
-        const target = targetFloraPool[s % targetFloraPool.length];
-        const tx = target.px;
-        const ty = target.py;
-        ctx.strokeStyle = `rgba(110, 245, 213, ${(0.55 + pulse * 0.35).toFixed(2)})`;
-        ctx.lineWidth = Math.max(1.5, 1.4 * uiScale);
-        ctx.beginPath();
-        ctx.moveTo(sx, baseSubY - 10 * uiScale);
-        ctx.lineTo((sx + tx) * 0.5, Math.min(baseSubY, ty) - 10 * uiScale);
-        ctx.lineTo(tx, ty);
-        ctx.stroke();
-
-        ctx.fillStyle = '#6ef5d5';
-        ctx.beginPath();
-        ctx.arc(tx, ty, 3 * uiScale, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
+    // 4) Focused pulsing crimson beacons on anaerobic substrate pockets
     for (let i = 0; i < snapshot.anaerobicXs.length; i++) {
       const ax = toX(snapshot.anaerobicXs[i]);
-      if (ax < 12 || ax > viewW - 12) continue;
-      const ay = toY(Math.min(snapshot.worldH - 18, snapshot.waterY + 66));
-      const r = (9 + pulse * 4) * Math.min(1.6, safeScale);
-      ctx.strokeStyle = `rgba(255, 92, 118, ${(0.6 + pulse * 0.35).toFixed(2)})`;
-      ctx.lineWidth = Math.max(1.4, 1.3 * uiScale);
+      if (ax < 8 || ax > viewW - 8) continue;
+      const ay = toY(Math.min(snapshot.worldH - 18, snapshot.waterY + 62));
+      const r = (14 + breath * 6) * Math.min(1.6, safeScale);
+      drawBreathingGlow(ctx, ax, ay, r * 1.4, '255, 84, 112', 0.34 + breath * 0.22);
+      ctx.strokeStyle = `rgba(255, 108, 130, ${(0.55 + breath * 0.35).toFixed(3)})`;
+      ctx.lineWidth = Math.max(1.3, 1.3 * uiScale);
       ctx.beginPath();
-      ctx.arc(ax, ay, r, 0, Math.PI * 2);
+      ctx.arc(ax, ay, r * 0.72, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.fillStyle = 'rgba(255, 198, 92, 0.94)';
-      ctx.fillText('厌氧区', ax - Math.round(16 * uiScale), ay - r - Math.round(5 * uiScale));
     }
   } else if (mode === 'microclimate') {
+    ctx.fillStyle = 'rgba(4, 12, 14, 0.16)';
+    ctx.fillRect(0, 0, viewW, viewH);
+
     const waterLineY = toY(snapshot.waterY);
+    const flowWeak = snapshot.flowIntensity < 0.55;
+    const o2Ratio = Math.max(0.35, Math.min(1.25, snapshot.dissolvedO2 / 7.5));
+    const wfX = Math.max(24 * uiScale, Math.min(viewW - 24 * uiScale, toX(snapshot.waterfallX)));
 
-    // Draw aerial humidity ribbons only when aerial canopy zone is actually visible
-    if (waterLineY > 36 * uiScale) {
-      const canopyStartY = Math.min(waterLineY - 16 * uiScale, topBannerY + Math.round(30 * uiScale));
-      const canopySpan = Math.max(12 * uiScale, waterLineY - 12 * uiScale - canopyStartY);
-      ctx.lineWidth = Math.max(1.6, 1.5 * uiScale);
-      for (let b = 0; b < 3; b++) {
-        const ribbonY = canopyStartY + (b / 3) * canopySpan;
-        const drift = ((elapsedSec * 42 + b * 95) % Math.max(180, viewW)) - 60;
-        ctx.strokeStyle = `rgba(128, 248, 224, ${(0.34 + pulse * 0.25).toFixed(2)})`;
-        ctx.beginPath();
-        ctx.moveTo(drift, ribbonY);
-        ctx.lineTo(drift + 58 * uiScale, ribbonY - 6 * uiScale);
-        ctx.lineTo(drift + 112 * uiScale, ribbonY + 2 * uiScale);
-        ctx.stroke();
-      }
-    }
-
-    const wfX = Math.max(36 * uiScale, Math.min(viewW - 36 * uiScale, toX(snapshot.waterfallX)));
-    for (let k = 0; k < 3; k++) {
-      const waveR = (((elapsedSec * 22 + k * 14) % 42) + 8) * uiScale;
-      ctx.strokeStyle = `rgba(116, 248, 255, ${(0.68 - waveR / (66 * uiScale)).toFixed(2)})`;
-      ctx.lineWidth = Math.max(1.4, 1.4 * uiScale);
+    // 1) Waterfall dissolved-oxygen breathing plume (shrinks & turns warm amber when pump clogged/weak)
+    const plumeRad = (flowWeak ? 26 : 46 * o2Ratio) * uiScale + breath * 8 * uiScale;
+    const plumeRgb = flowWeak ? '255, 168, 86' : '108, 244, 255';
+    drawBreathingGlow(ctx, wfX, waterLineY, plumeRad, plumeRgb, flowWeak ? 0.30 + breath * 0.18 : 0.28 + breath * 0.16);
+    for (let k = 0; k < 2; k++) {
+      const ringProg = (elapsedSec * (flowWeak ? 0.35 : 0.65) + k * 0.5) % 1;
+      const ringR = (8 + ringProg * (flowWeak ? 20 : 38)) * uiScale;
+      ctx.strokeStyle = `rgba(${plumeRgb}, ${((1 - ringProg) * 0.48).toFixed(3)})`;
+      ctx.lineWidth = Math.max(1.2, 1.2 * uiScale);
       ctx.beginPath();
-      ctx.arc(wfX, waterLineY, waveR, 0, Math.PI * 2);
+      ctx.arc(wfX, waterLineY, ringR, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    const bx = Math.round(12 * uiScale);
-    const by = topBannerY;
-    const bw = Math.round(142 * uiScale);
-    const bh = Math.round(22 * uiScale);
-    ctx.fillStyle = 'rgba(10, 24, 28, 0.86)';
-    ctx.fillRect(bx, by, bw, bh);
-    ctx.strokeStyle = 'rgba(128, 248, 224, 0.65)';
-    ctx.strokeRect(bx, by, bw, bh);
-    ctx.fillStyle = '#e8fffb';
-    ctx.fillText(`林冠湿度 ${Math.round(snapshot.humidityPct)}%`, bx + Math.round(8 * uiScale), by + Math.round(15 * uiScale));
+    // 2) Day photosynthesis (aqua) vs. night respiration (soft indigo) glows on underwater plants
+    const floraPts = snapshot.floraPoints ?? [];
+    for (let i = 0; i < floraPts.length; i++) {
+      if (floraPts[i].y <= snapshot.waterY + 4) continue;
+      const fx = toX(floraPts[i].x);
+      const fy = toY(floraPts[i].y);
+      if (fx < 10 || fx > viewW - 10 || fy < waterLineY + 6 || fy > viewH - 10) continue;
+      const lp = 0.5 + 0.5 * Math.sin(elapsedSec * 2.0 + i * 1.4);
+      const rgb = snapshot.isNight ? '146, 174, 255' : '132, 252, 232';
+      drawBreathingGlow(ctx, fx, fy, (12 + lp * 5) * uiScale, rgb, 0.22 + lp * 0.14);
+    }
 
-    const wfW = Math.round(84 * uiScale);
-    const wfH = Math.round(18 * uiScale);
-    const wfLabelX = Math.max(bx, Math.min(viewW - wfW - bx, wfX - wfW * 0.5));
-    const wfLabelY = Math.max(by + bh + Math.round(8 * uiScale), waterLineY - Math.round(26 * uiScale));
-    ctx.fillStyle = 'rgba(10, 24, 28, 0.86)';
-    ctx.fillRect(wfLabelX, wfLabelY, wfW, wfH);
-    ctx.fillStyle = '#9cf8ff';
-    ctx.fillText('瀑布强氧区', wfLabelX + Math.round(8 * uiScale), wfLabelY + Math.round(13 * uiScale));
+    // 3) Aerial canopy humidity / mold breathing cue (only when aerial zone visible)
+    if (waterLineY > 36 * uiScale) {
+      const moldRisk = snapshot.humidityPct > 88 || (snapshot.whiteMold ?? 0) > 0.15;
+      const dryRisk = snapshot.humidityPct < 58;
+      if (moldRisk) {
+        drawBreathingGlow(ctx, viewW * 0.32, waterLineY * 0.55, 34 * uiScale, '255, 186, 84', 0.20 + breath * 0.12);
+        drawBreathingGlow(ctx, viewW * 0.72, waterLineY * 0.58, 34 * uiScale, '255, 186, 84', 0.18 + breath * 0.12);
+      } else if (dryRisk) {
+        drawBreathingGlow(ctx, viewW * 0.5, Math.max(18, waterLineY * 0.32), 48 * uiScale, '255, 212, 112', 0.18 + breath * 0.1);
+      } else if (snapshot.upperWaterStyle === 'high_cascade' || snapshot.upperWaterStyle === 'seep_curtain') {
+        drawBreathingGlow(ctx, wfX, Math.max(16, waterLineY * 0.42), 26 * uiScale, '136, 246, 238', 0.16 + breath * 0.1);
+      }
+    }
   } else if (mode === 'shelter') {
+    ctx.fillStyle = 'rgba(6, 14, 18, 0.26)';
+    ctx.fillRect(0, 0, viewW, viewH);
+    ctx.font = `${fontSize}px sans-serif`;
+
     const placed: PlacedLabelRect[] = [];
     const critters = snapshot.critterPoints ?? [];
     const floraPts = snapshot.floraPoints ?? [];

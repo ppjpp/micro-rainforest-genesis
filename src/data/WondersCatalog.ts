@@ -51,98 +51,98 @@ export const WONDERS_CATALOG: readonly WonderDefinition[] = [
     id: 'W01',
     title: '凌空绝杀',
     category: 'predation',
-    hint: '箭毒蛙吐舌凌空捕食果蝇',
+    hint: '第 3 日起健康度 ≥ 84 时，箭毒蛙累计吐舌凌空捕食果蝇 6 次',
     rarity: 2,
   },
   {
     id: 'W02',
     title: '捕蝇瞬合',
     category: 'predation',
-    hint: '捕蝇草感知果蝇并瞬时合拢夹叶',
+    hint: '第 2 日起，投喂果蝇让捕蝇草累计合拢夹叶 4 次',
     rarity: 1,
   },
   {
     id: 'W03',
     title: '星夜群游',
     category: 'rare',
-    hint: '夜间溶氧 ≥ 7.0 时 8 条以上红绿灯鱼结阵巡游',
+    hint: '第 3 日起夜间，溶氧 ≥ 7.8 且水体清澈 ≥ 85% 时 8 条以上红绿灯鱼结阵巡游',
     rarity: 2,
   },
   {
     id: 'W04',
     title: '生物膜清道夫',
     category: 'predation',
-    hint: '樱花虾累计攀附沉木或石面啄食生物膜 6 次',
+    hint: '第 3 日起水体清澈 ≥ 86%，樱花虾累计攀附沉木石面啄食生物膜 24 次',
     rarity: 1,
   },
   {
     id: 'W05',
     title: '壁面巡礼',
     category: 'micro_climate',
-    hint: '运转至第 2 日以上仍有神秘螺巡检且玻璃藻斑 ≤ 10%',
+    hint: '第 4 日起仍有神秘螺巡检，且玻璃藻斑 ≤ 4%、水雾 ≤ 5%',
     rarity: 1,
   },
   {
     id: 'W06',
     title: '凤梨沐浴',
     category: 'micro_climate',
-    hint: '钴蓝箭毒蛙跃入积水凤梨叶杯泡澡',
+    hint: '第 4 日起保持高湿 ≥ 80%，箭毒蛙累计跃入积水凤梨叶杯泡澡 4 次',
     rarity: 2,
   },
   {
     id: 'W07',
     title: '萤夜菌菇',
     category: 'rare',
-    hint: '夜间点亮夜光菌菇并有 10 只以上萤火虫飞舞',
+    hint: '第 4 日起高湿 ≥ 78% 的夜晚，点亮夜光菌菇并有 12 只以上萤火虫飞舞',
     rarity: 2,
   },
   {
     id: 'W08',
     title: '蓝闪蝶舞',
     category: 'rare',
-    hint: '晴朗高湿白天，蓝闪蝶停落于石斛兰花簇采蜜',
+    hint: '第 6 日起晴昼高湿 ≥ 82%、苔藓覆盖 ≥ 60% 且健康 ≥ 90 时，蓝闪蝶停落石斛兰采蜜',
     rarity: 3,
   },
   {
     id: 'W09',
     title: '翠绿氧泡',
     category: 'micro_climate',
-    hint: '白天水草光合旺盛，同屏升起 12 颗以上水草氧泡',
+    hint: '第 3 日起白天水草光合旺盛，同屏升起 18 颗以上水草氧泡且溶氧 ≥ 8.0',
     rarity: 1,
   },
   {
     id: 'W10',
     title: '鼠妇滚球',
     category: 'predation',
-    hint: '轻触小黄鸭鼠妇使其缩成防御球形',
+    hint: '第 2 日起，轻触小黄鸭鼠妇逗它缩成防御球形累计 5 次',
     rarity: 1,
   },
   {
     id: 'W11',
     title: '琥珀黑水',
     category: 'genesis',
-    hint: '沉木单宁或黑水液充分溶出且水体保持高透亮',
+    hint: '第 4 日起沉木或黑水液使单宁 ≥ 52%，同时保持水体清澈 ≥ 82%、健康 ≥ 84',
     rarity: 2,
   },
   {
     id: 'W12',
     title: '苔藓全覆',
     category: 'micro_climate',
-    hint: '亲手养护苔藓使木石向阳面覆盖率达到 78% 以上',
+    hint: '第 5 日起高湿 ≥ 78%，亲手养护苔藓使木石向阳面覆盖率达到 80% 以上',
     rarity: 2,
   },
   {
     id: 'W13',
     title: '修剪新生',
     category: 'genesis',
-    hint: '使用花艺剪刀累计修剪 3 次水草或垂藤',
+    hint: '第 3 日起健康度 ≥ 84，使用花艺剪刀累计修剪 8 次水草或垂藤',
     rarity: 1,
   },
   {
     id: 'W14',
     title: '急流勇进',
     category: 'micro_climate',
-    hint: '高流速瀑布带动水体溶氧稳定达到 8.5 mg/L 以上',
+    hint: '第 4 日起高氧急流瀑布带动溶氧 ≥ 8.6 mg/L 且水体清澈 ≥ 85%',
     rarity: 2,
   },
   {
@@ -156,7 +156,7 @@ export const WONDERS_CATALOG: readonly WonderDefinition[] = [
     id: 'W16',
     title: '混沌初清',
     category: 'genesis',
-    hint: '完成创世养水且清澈度 ≥ 90%、无霉低藻',
+    hint: '开缸稳态运转至第 5 日起，清澈度 ≥ 92%、白霉 ≤ 2%、藻斑 ≤ 3%、健康 ≥ 88',
     rarity: 2,
   },
   {
@@ -212,37 +212,51 @@ export function createEmptyWonderEvalSnapshot(): WonderEvalSnapshot {
 function matchesWonder(id: string, s: WonderEvalSnapshot): boolean {
   switch (id) {
     case 'W01':
-      return s.tongueCatchCount >= 1;
+      return s.simDay >= 3 && s.tongueCatchCount >= 6 && s.healthScore >= 84;
     case 'W02':
-      return s.trapSnapCount >= 1;
+      return s.simDay >= 2 && s.trapSnapCount >= 4;
     case 'W03':
-      return s.isNight && s.tetraCount >= 8 && s.dissolvedO2 >= 7.0 && s.simDay >= 1;
+      return s.simDay >= 3 && s.isNight && s.tetraCount >= 8 && s.dissolvedO2 >= 7.8 && s.waterClarity >= 0.85;
     case 'W04':
-      return s.shrimpGrazingCount >= 6;
+      return s.simDay >= 3 && s.shrimpGrazingCount >= 24 && s.waterClarity >= 0.86;
     case 'W05':
-      return s.snailCount >= 1 && s.algaePct <= 10 && s.simDay >= 2;
+      return s.simDay >= 4 && s.snailCount >= 1 && s.algaePct <= 4 && s.fogPct <= 5;
     case 'W06':
-      return s.frogBathingCount >= 1;
+      return s.simDay >= 4 && s.frogBathingCount >= 4 && s.humidityPct >= 80;
     case 'W07':
-      return s.isNight && s.biolumSporeActive && s.fireflyCount >= 10;
+      return s.simDay >= 4 && s.isNight && s.biolumSporeActive && s.fireflyCount >= 12 && s.humidityPct >= 78;
     case 'W08':
-      return !s.isNight && s.morphoPerched && s.humidityPct >= 75 && s.simDay >= 1;
+      return (
+        s.simDay >= 6 &&
+        !s.isNight &&
+        s.morphoPerched &&
+        s.humidityPct >= 82 &&
+        s.healthScore >= 90 &&
+        s.mossCoverage >= 0.6
+      );
     case 'W09':
-      return !s.isNight && s.plantBubbleCount >= 12;
+      return s.simDay >= 3 && !s.isNight && s.plantBubbleCount >= 18 && s.dissolvedO2 >= 8.0;
     case 'W10':
-      return s.isopodRollCount >= 1;
+      return s.simDay >= 2 && s.isopodRollCount >= 5;
     case 'W11':
-      return s.tanninLevel >= 0.4 && s.waterClarity >= 0.7;
+      return s.simDay >= 4 && s.tanninLevel >= 0.52 && s.waterClarity >= 0.82 && s.healthScore >= 84;
     case 'W12':
-      return s.mossCoverage >= 0.78 && s.playMossTended;
+      return s.simDay >= 5 && s.mossCoverage >= 0.8 && s.playMossTended && s.humidityPct >= 78;
     case 'W13':
-      return s.prunedCount >= 3;
+      return s.simDay >= 3 && s.prunedCount >= 8 && s.healthScore >= 84;
     case 'W14':
-      return s.flowIntensity >= 1.3 && s.dissolvedO2 >= 8.5 && s.simDay >= 1;
+      return s.simDay >= 4 && s.flowIntensity >= 1.35 && s.dissolvedO2 >= 8.6 && s.waterClarity >= 0.85;
     case 'W15':
       return s.simDay >= 7 && s.algaePct <= 2 && s.fogPct <= 2 && s.healthScore >= 92;
     case 'W16':
-      return s.genesisCompleted && s.waterClarity >= 0.9 && s.whiteMold <= 0.05 && s.algaePct <= 5;
+      return (
+        s.simDay >= 5 &&
+        s.genesisCompleted &&
+        s.waterClarity >= 0.92 &&
+        s.whiteMold <= 0.02 &&
+        s.algaePct <= 3 &&
+        s.healthScore >= 88
+      );
     case 'W17':
       return s.unlockedMutationsCount >= 1;
     case 'W18':
@@ -283,4 +297,40 @@ export function evaluateWonders(
     newlyUnlocked,
     completionPct,
   };
+}
+
+export interface DailyWonderGateInput {
+  candidates: readonly WonderDefinition[];
+  simDay: number;
+  lastUnlockedSimDay: number;
+  playElapsedSec: number;
+  openingGraceSec?: number;
+}
+
+export interface DailyWonderGateResult {
+  picked: WonderDefinition | null;
+  useCutscene: boolean;
+}
+
+/**
+ * Enforces calm pacing for Wonder unlocks:
+ * - At most 1 Wonder per in-game day (simDay floor).
+ * - Respects a 45s calm opening grace window after entering Play.
+ * - Only 3-star epic Wonders (rarity === 3) trigger a short cinematic cutscene;
+ *   1-star & 2-star Wonders unlock quietly with a subtle badge & toast.
+ */
+export function pickDailyWonderUnlock(input: DailyWonderGateInput): DailyWonderGateResult {
+  const grace = input.openingGraceSec ?? 45;
+  if (input.candidates.length === 0) return { picked: null, useCutscene: false };
+  const dayInt = Math.max(1, Math.floor(input.simDay));
+  if (input.lastUnlockedSimDay === dayInt) return { picked: null, useCutscene: false };
+  if (input.playElapsedSec < grace) return { picked: null, useCutscene: false };
+
+  let best = input.candidates[0];
+  for (let i = 1; i < input.candidates.length; i++) {
+    if (input.candidates[i].rarity > best.rarity) {
+      best = input.candidates[i];
+    }
+  }
+  return { picked: best, useCutscene: best.rarity === 3 };
 }
