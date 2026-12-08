@@ -52,7 +52,7 @@ describe('MicroClimateLoop crisis evolution & F2 mutations', () => {
     expect(ventilated.nextCrises.whiteMold).toBeLessThan(stagnant.nextCrises.whiteMold);
   });
 
-  it('caps all crises safely when sanctuaryLock is enabled', () => {
+  it('allows clearly visible crises under sanctuaryLock while capping fatal extremes', () => {
     const locked = stepMicroClimate(
       makeBaseInput({
         sanctuaryLock: true,
@@ -64,10 +64,14 @@ describe('MicroClimateLoop crisis evolution & F2 mutations', () => {
         currentCrises: { whiteMold: 0.7, greenWater: 0.6, duckweedCover: 0.8, planaria: 0.5 },
       })
     );
-    expect(locked.nextCrises.whiteMold).toBeLessThanOrEqual(0.12);
-    expect(locked.nextCrises.greenWater).toBeLessThanOrEqual(0.12);
-    expect(locked.nextCrises.duckweedCover).toBeLessThanOrEqual(0.35);
-    expect(locked.nextCrises.planaria).toBeLessThanOrEqual(0.08);
+    // Crises remain visibly unmissable (> visual render thresholds) rather than hidden at 0.12
+    expect(locked.nextCrises.whiteMold).toBeGreaterThanOrEqual(0.5);
+    expect(locked.nextCrises.whiteMold).toBeLessThanOrEqual(0.78);
+    expect(locked.nextCrises.greenWater).toBeGreaterThanOrEqual(0.5);
+    expect(locked.nextCrises.greenWater).toBeLessThanOrEqual(0.78);
+    expect(locked.nextCrises.duckweedCover).toBeLessThanOrEqual(0.85);
+    expect(locked.nextCrises.planaria).toBeGreaterThanOrEqual(0.2);
+    expect(locked.nextCrises.planaria).toBeLessThanOrEqual(0.48);
   });
 
   it('unlocks F2 rare color-morph mutations when golden sweet-spot conditions are met', () => {

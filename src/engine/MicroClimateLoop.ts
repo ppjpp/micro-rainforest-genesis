@@ -52,29 +52,31 @@ export function stepMicroClimate(input: MicroClimateInput): MicroClimateResult {
     const excess = (input.humidityPct - 88) / 12;
     whiteMold = clamp(whiteMold + (0.012 + excess * 0.025) * dt, 0, 1);
   } else {
-    let clearRate = 0.004;
+    // Lingering mold only clears meaningfully with active ventilation, springtails, or dry air
+    let clearRate = 0.0005;
     if (input.hasSpringtail) clearRate += 0.026;
     if (input.fanActive) clearRate += 0.035;
-    if (input.humidityPct < 78) clearRate += 0.008;
+    if (input.humidityPct < 75) clearRate += 0.008;
     whiteMold = clamp(whiteMold - clearRate * dt, 0, 1);
   }
 
-  // 2. Green water & duckweed bloom: rises under bright light + excess NO3; suppressed by grazers & shade
+  // 2. Green water & duckweed bloom: rises under bright light + excess NO3; grazers only clear it once nutrients are under control
   let greenWater = clamp(c.greenWater, 0, 1);
   let duckweedCover = clamp(c.duckweedCover, 0, 1);
   const brightLight = input.lighting === 'day' ? 1.0 : input.lighting === 'dusk' ? 0.35 : 0.0;
-  const grazerSuppression = Math.min(0.05, input.shrimpCount * 0.004 + input.snailCount * 0.009);
+  const grazerSuppression = Math.min(0.012, input.shrimpCount * 0.0008 + input.snailCount * 0.0018);
 
   if (brightLight > 0.5 && input.no3 > 25) {
-    const nutrientExcess = clamp((input.no3 - 25) / 35, 0.1, 1.0);
-    const shadeFactor = Math.max(0.25, 1 - clamp(input.floatingPlantCover, 0, 0.85));
-    greenWater = clamp(greenWater + (0.014 * nutrientExcess * shadeFactor - grazerSuppression * 0.4) * dt, 0, 1);
+    const nutrientExcess = clamp((input.no3 - 25) / 30, 0.15, 1.0);
+    const shadeFactor = Math.max(0.35, 1 - clamp(input.floatingPlantCover, 0, 0.85) * 0.65);
+    const netGrowth = Math.max(0.002, 0.018 * nutrientExcess * shadeFactor - grazerSuppression * 0.35);
+    greenWater = clamp(greenWater + netGrowth * dt, 0, 1);
     duckweedCover = clamp(duckweedCover + 0.011 * nutrientExcess * dt, 0, 1);
-  } else {
-    const clearGreen = (input.lighting === 'night' ? 0.014 : 0.008) + grazerSuppression;
+  } else if (input.no3 <= 20) {
+    const clearGreen = (input.lighting === 'night' ? 0.004 : 0.001) + grazerSuppression;
     greenWater = clamp(greenWater - clearGreen * dt, 0, 1);
-    if (input.no3 < 15) {
-      duckweedCover = clamp(duckweedCover - 0.005 * dt, 0, 1);
+    if (input.no3 < 14) {
+      duckweedCover = clamp(duckweedCover - 0.002 * dt, 0, 1);
     }
   }
 
@@ -87,12 +89,12 @@ export function stepMicroClimate(input: MicroClimateInput): MicroClimateResult {
     planaria = clamp(planaria - 0.02 * dt, 0, 1);
   }
 
-  // 4. Sanctuary Lock caps all negative crises within harmless visual limits
+  // 4. Sanctuary Lock prevents fatal collapse ONLY — crises stay clearly visible until the player cleans them!
   if (input.sanctuaryLock) {
-    whiteMold = Math.min(whiteMold, 0.12);
-    greenWater = Math.min(greenWater, 0.12);
-    duckweedCover = Math.min(duckweedCover, 0.35);
-    planaria = Math.min(planaria, 0.08);
+    whiteMold = Math.min(whiteMold, 0.78);
+    greenWater = Math.min(greenWater, 0.78);
+    duckweedCover = Math.min(duckweedCover, 0.85);
+    planaria = Math.min(planaria, 0.48);
   }
 
   const nextCrises: MicroClimateCrises = {

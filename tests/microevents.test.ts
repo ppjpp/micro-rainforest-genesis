@@ -43,14 +43,21 @@ describe('MicroEventEngine stochastic environment/biology/equipment events', () 
     expect(r2.justStarted).toBeNull();
   });
 
-  it('immediately clears any active event if Emergency Protection turns on', () => {
+  it('keeps persistent equipment clogs active even under Emergency Protection and escalates when neglected', () => {
     const s0 = createInitialMicroEventState(3.0);
     const r1 = stepMicroEvents(s0, makeCtx({ simDay: 3.5 }), 1);
-    expect(r1.nextState.active).not.toBeNull();
+    expect(r1.nextState.active?.id).toBe('pump_intake_clog');
+    expect(r1.nextState.active?.persistent).toBe(true);
 
-    const r2 = stepMicroEvents(r1.nextState, makeCtx({ simDay: 3.6, isProtected: true }), 1);
-    expect(r2.nextState.active).toBeNull();
-    expect(r2.justExpired).not.toBeNull();
-    expect(r2.effects.flowMultiplier).toBe(1.0);
+    // Must NOT self-clear when Emergency Protection turns on or after 600s of neglect
+    let st = r1.nextState;
+    let lastFlowMult = 1.0;
+    for (let i = 0; i < 60; i++) {
+      const step = stepMicroEvents(st, makeCtx({ simDay: 4.0 + i * 0.1, isProtected: true }), 10);
+      st = step.nextState;
+      lastFlowMult = step.effects.flowMultiplier;
+    }
+    expect(st.active?.id).toBe('pump_intake_clog');
+    expect(lastFlowMult).toBeLessThan(0.2);
   });
 });

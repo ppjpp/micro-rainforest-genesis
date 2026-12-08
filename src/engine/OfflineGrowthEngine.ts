@@ -8,6 +8,8 @@ export interface OfflineInputSnapshot {
   weather: string;
   presentSpecies: readonly string[];
   sanctuaryLock: boolean;
+  activeEventTitle?: string | null;
+  healthScore?: number;
 }
 
 export interface OfflineDigestReport {
@@ -43,10 +45,21 @@ export function computeOfflineGrowthReport(
   const nextHumidityPct = Math.max(52, Math.round(snapshot.humidityPct - humDrop));
   const humidityDelta = nextHumidityPct - Math.round(snapshot.humidityPct);
 
-  const notes: string[] = [];
-  notes.push(`你离开的 ${cappedHours} 小时里，水草与苔藓默默抽出了新芽。`);
+  const hasUnresolvedCrisis = Boolean(snapshot.activeEventTitle);
+  const isNeglected = (snapshot.healthScore ?? 90) < 65;
 
-  if (snapshot.weather === 'tropical_shower') {
+  const notes: string[] = [];
+  if (hasUnresolvedCrisis) {
+    notes.push(`你离开的 ${cappedHours} 小时里，「${snapshot.activeEventTitle}」一直未处理，缸内环境已出现明显恶化迹象。`);
+  } else if (isNeglected) {
+    notes.push(`你离开的 ${cappedHours} 小时里，由于缸内水质与微气候偏弱，植物长势明显放缓。`);
+  } else {
+    notes.push(`你离开的 ${cappedHours} 小时里，水草与苔藓默默抽出了新芽。`);
+  }
+
+  if (hasUnresolvedCrisis || isNeglected) {
+    notes.push('水体有些发浊或藻霉抬头，建议先检查顶部提示并做一次轻换水/疏通。');
+  } else if (snapshot.weather === 'tropical_shower') {
     notes.push('其间落过一阵细密热带雨，林冠叶面凝满清透露珠。');
   } else if (snapshot.weather === 'starry_night') {
     notes.push('静夜里萤光微闪，雨林缸平稳度过了一段安谧时光。');
@@ -55,15 +68,27 @@ export function computeOfflineGrowthReport(
   }
 
   if (snapshot.presentSpecies.length > 0) {
-    notes.push(
-      snapshot.sanctuaryLock
-        ? '缸内小生灵在安稳庇护下全员状态松弛，正等你打招呼。'
-        : '缸内小生灵各自巡游觅食，状态依然活泼安然。'
-    );
+    if (hasUnresolvedCrisis || isNeglected) {
+      notes.push(
+        snapshot.sanctuaryLock
+          ? '安心锁守住了所有生灵的性命，但大家大多躲在暗处，等你打理好再露面。'
+          : '缸内生灵对环境承压明显，请尽快疏通滤棉或改善水质。'
+      );
+    } else {
+      notes.push(
+        snapshot.sanctuaryLock
+          ? '缸内小生灵在安稳庇护下全员状态松弛，正等你打招呼。'
+          : '缸内小生灵各自巡游觅食，状态依然活泼安然。'
+      );
+    }
   }
 
   let recommendedAction = '轻点缸中小青蛙或拨动水面，和它们道声早安';
-  if (nextHumidityPct < 66) {
+  if (hasUnresolvedCrisis) {
+    recommendedAction = `优先处理「${snapshot.activeEventTitle}」，再视情况轻换水或通风`;
+  } else if (isNeglected) {
+    recommendedAction = '先做一次轻换水、刮除缸壁绿藻并喷露，帮生态找回平衡';
+  } else if (nextHumidityPct < 66) {
     recommendedAction = '轻喷晨露唤醒林间，给苔藓补回一点水润感';
   } else if (floraGrowthPoints >= 10) {
     recommendedAction = '水草又茂盛了一圈，可以顺手修剪一枝扦插到空位';

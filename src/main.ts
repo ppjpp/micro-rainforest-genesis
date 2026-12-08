@@ -1520,6 +1520,8 @@ function bootstrap(): void {
       weather: currentWeather,
       presentSpecies: collectPresentSpecies(),
       sanctuaryLock,
+      activeEventTitle: microEventState.active ? microEventState.active.title : null,
+      healthScore: lastSweetSpotScore,
     });
     if (offlineReport) {
       simDay += offlineReport.simDayDelta;

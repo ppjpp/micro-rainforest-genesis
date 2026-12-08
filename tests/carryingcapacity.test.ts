@@ -111,7 +111,7 @@ describe('CarryingCapacity dynamic closed-loop & emergency protection', () => {
     expect(state.overloaded).toBe(false);
   });
 
-  it('auto-triggers sanctuary emergency protection on danger and protects during player mistakes', () => {
+  it('auto-triggers sanctuary life-preservation on danger without auto-cleaning green water or white mold', () => {
     let state = createCarryingCapacityState(4.5, 3.7);
     let nh3 = 0.85;
     let green = 0.6;
@@ -143,8 +143,10 @@ describe('CarryingCapacity dynamic closed-loop & emergency protection', () => {
     expect(state.protected).toBe(true);
     expect(state.protectionSource).toBe('sanctuary');
     expect(state.totalCasualties).toBe(0);
-    expect(state.dissolvedO2).toBeGreaterThanOrEqual(4.2);
-    expect(nh3).toBeLessThan(0.5);
+    expect(state.dissolvedO2).toBeGreaterThanOrEqual(3.8);
+    // Sanctuary preserves life ONLY — it must NOT magically clean green water or white mold!
+    expect(green).toBeGreaterThanOrEqual(0.6);
+    expect(mold).toBeGreaterThanOrEqual(0.5);
   });
 
   it('triggers 1 casualty + 180s grace in Real Challenge mode and expires if player never rescues', () => {

@@ -228,14 +228,14 @@ export function stepCarryingCapacity(
   let casualtyTriggered = false;
   let statusNote: string | null = null;
 
-  // 1. Auto-trigger Emergency Protection in Sanctuary mode when entering danger zone
+  // 1. Auto-trigger Sanctuary life-preservation guard when entering danger zone (prevents deaths ONLY, never auto-cleans)
   if (input.sanctuaryLock && !isProtected) {
     if (nh3 >= 0.8 || state.dissolvedO2 <= 3.8 || input.healthScore < 50) {
       isProtected = true;
       protSource = 'sanctuary';
       protElapsed = 0;
       protectionJustStarted = true;
-      statusNote = '🛡️ 生态应急缓冲已启动：已暂缓恶化，可放心尝试换水、调瀑布或通风挽救';
+      statusNote = '🛡️ 安心锁已守住生命底线：生物不会死亡，但水质与藻霉仍需你亲手清理恢复';
     }
   }
 
@@ -251,9 +251,15 @@ export function stepCarryingCapacity(
   let dDo = kAer * (sat - state.dissolvedO2) + pPhoto - (rBio + rFloraNight + rFauna);
   let nextDo = state.dissolvedO2;
   if (isProtected) {
-    if (dDo < 0 && nextDo <= 4.2) dDo = 0;
-    if (nextDo < 5.8) dDo += (5.8 - nextDo) * 0.015;
-    nextDo = clamp(nextDo + dDo * dt, 4.2, 10.5);
+    if (protSource === 'sanctuary') {
+      // Sanctuary only prevents fatal hypoxia (< 3.8); it does NOT magically aerate a clogged tank back to healthy DO!
+      if (dDo < 0 && nextDo <= 3.8) dDo = 0;
+      nextDo = clamp(nextDo + dDo * dt, 3.8, 10.5);
+    } else {
+      // Post-casualty grace briefly stabilizes lethal hypoxia floor at 4.2
+      if (dDo < 0 && nextDo <= 4.2) dDo = 0;
+      nextDo = clamp(nextDo + dDo * dt, 4.2, 10.5);
+    }
   } else {
     nextDo = clamp(nextDo + dDo * dt, 1.5, 10.5);
   }
@@ -294,16 +300,13 @@ export function stepCarryingCapacity(
 
   if (isProtected) {
     protElapsed += dt;
-    if (nh3 > 0.3) {
-      nh3Delta = -((nh3 - 0.3) * 0.012 * dt);
-    } else if (!overloaded) {
-      nh3Delta = -Math.min(nh3, 0.012 * mBio * dt);
-    }
-    if (green > 0.32) {
-      greenWaterDelta = -((green - 0.32) * 0.01 * dt);
-    }
-    if (mold > 0.32) {
-      whiteMoldDelta = -((mold - 0.32) * 0.01 * dt);
+    // Sanctuary & grace NEVER auto-clean greenWater or whiteMold; only cap runaway NH3 at 1.2 while overloaded
+    if (overloaded) {
+      const drho = Math.max(0, loadRatio - 1.05);
+      nh3Delta = nh3 < 1.2 ? Math.min(1.2 - nh3, 0.012 * drho * dt) : 0;
+      no3Delta = 0.16 * drho * dt;
+    } else {
+      nh3Delta = -Math.min(nh3, 0.015 * Math.max(0.4, mBio) * dt);
     }
     stressSec = Math.max(0, stressSec - dt * 2);
 
