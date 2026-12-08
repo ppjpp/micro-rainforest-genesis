@@ -118,6 +118,23 @@ import {
   type MicroEventState,
 } from './engine/MicroEventEngine';
 import {
+  BACK_WALL_STYLE_META,
+  UPPER_WATER_STYLE_META,
+  WALL_FLORA_META,
+  computeBackWallEcoModifiers,
+  createDefaultStarterWallPlants,
+  plantOnWallAnchor,
+  resolveBackWallStyle,
+  resolveUpperWaterStyle,
+  sanitizeWallPlants,
+  stepWallFloraGrowth,
+  trimWallAnchor,
+  type BackWallStyle,
+  type UpperWaterStyle,
+  type WallFloraSpecies,
+  type WallPlantInstance,
+} from './engine/LivingBackWall';
+import {
   stepRareVisitorsAndLifecycle,
   type LifecycleWorldState,
 } from './engine/RareVisitorsEngine';
@@ -459,6 +476,37 @@ function bootstrap(): void {
   let lastPlayWaterChangeAt = 0;
   let carryingState: CarryingCapacityState = createCarryingCapacityState();
   let microEventState: MicroEventState = createInitialMicroEventState(3.5);
+  let wallPlants: WallPlantInstance[] = createDefaultStarterWallPlants(world.wallAnchors);
+  let wallPlantingMode = false;
+  let selectedWallFlora: WallFloraSpecies | 'trim' = 'wall_fern';
+  renderer.setWallPlants(wallPlants);
+
+  const rebuildBackWallLive = (nextStyle?: BackWallStyle, nextWater?: UpperWaterStyle): void => {
+    const prevMidMoss = world.mossCanvasMid;
+    const prevFrontMoss = world.mossCanvasFront;
+    if (nextStyle) {
+      world.recipe.backWallStyle = nextStyle;
+      genesis.recipe.backWallStyle = nextStyle;
+    }
+    if (nextWater) {
+      world.recipe.upperWaterStyle = nextWater;
+      genesis.recipe.upperWaterStyle = nextWater;
+    }
+    world = bakeWorld(world.recipe, 'complete', 1, 1);
+    mossMidCtx = world.mossCanvasMid.getContext('2d');
+    mossFrontCtx = world.mossCanvasFront.getContext('2d');
+    if (mossMidCtx && mossFrontCtx) {
+      mossMidCtx.drawImage(prevMidMoss, 0, 0);
+      mossFrontCtx.drawImage(prevFrontMoss, 0, 0);
+    }
+    wallPlants = sanitizeWallPlants(wallPlants, world.wallAnchors);
+    renderer.setWorldAndEco(world, eco);
+    renderer.setWallPlants(wallPlants);
+    renderer.setWallPlantingMode(wallPlantingMode);
+    if (genesis.phase === 'play') {
+      persistPlaySlot(activeSaveSlot, true);
+    }
+  };
 
   const mergeGlobalWonders = (localList: readonly string[]): string[] => {
     const globalList = saveManager.getGlobalWondersCaptured();
@@ -1356,6 +1404,7 @@ function bootstrap(): void {
       mutationsUnlocked: mutationsUnlocked.slice(),
       heroBiographies: heroBios.slice(0, 24),
       wondersCaptured: wondersUnlocked.slice(),
+      wallPlants: wallPlants.map((p) => ({ ...p })),
       audio: {
         muted: audio.isMuted(),
         stream: gains.stream,
@@ -1499,6 +1548,10 @@ function bootstrap(): void {
     cutsceneState = createCutsceneDirectorState();
     signatureActionState = createSignatureActionState();
     renderer.setSignatureActionState(signatureActionState);
+    wallPlants = sanitizeWallPlants(payload.wallPlants, world.wallAnchors);
+    wallPlantingMode = false;
+    renderer.setWallPlants(wallPlants);
+    renderer.setWallPlantingMode(false);
     clearCutsceneSubtitleDom();
     dismissOfflineNoteStrip();
     pendingOfflineReportForNote = null;
@@ -1641,6 +1694,10 @@ function bootstrap(): void {
     step7TrialLight = null;
     eco.lighting = lighting;
     renderer.setWorldAndEco(world, eco);
+    wallPlants = createDefaultStarterWallPlants(world.wallAnchors);
+    wallPlantingMode = false;
+    renderer.setWallPlants(wallPlants);
+    renderer.setWallPlantingMode(false);
     renderer.setViewportMode('play');
     renderer.setGenesisOverlay(null);
     renderer.setOverviewDockBottom(false);
@@ -3130,6 +3187,42 @@ function bootstrap(): void {
       bottom.appendChild(ic);
     }
 
+    if (wallPlantingMode) {
+      const wallStrip = document.createElement('div');
+      wallStrip.id = 'wall-planting-strip';
+      wallStrip.className = 'sub-tray';
+      const wallOpts: Array<{ id: WallFloraSpecies | 'trim'; label: string }> = [
+        { id: 'wall_fern', label: `${WALL_FLORA_META.wall_fern.icon} 铁线蕨` },
+        { id: 'hanging_vine', label: `${WALL_FLORA_META.hanging_vine.icon} 垂挂藤` },
+        { id: 'velvet_moss', label: `${WALL_FLORA_META.velvet_moss.icon} 苔藓垫` },
+        { id: 'mini_bromeliad', label: `${WALL_FLORA_META.mini_bromeliad.icon} 小凤梨` },
+        { id: 'trim', label: '✂️ 清除' },
+      ];
+      for (const wo of wallOpts) {
+        const b = document.createElement('button');
+        b.id = `btn-wall-flora-${wo.id}`;
+        b.className = `pill-btn${selectedWallFlora === wo.id ? ' active' : ''}`;
+        b.textContent = wo.label;
+        b.addEventListener('click', () => {
+          selectedWallFlora = wo.id;
+          renderHud();
+        });
+        wallStrip.appendChild(b);
+      }
+      const doneBtn = document.createElement('button');
+      doneBtn.id = 'btn-wall-planting-done';
+      doneBtn.className = 'pill-btn primary-glow';
+      doneBtn.textContent = '✓ 完成';
+      doneBtn.addEventListener('click', () => {
+        wallPlantingMode = false;
+        renderer.setWallPlantingMode(false);
+        showToast('已退出背板岩缝植栽模式');
+        renderHud();
+      });
+      wallStrip.appendChild(doneBtn);
+      bottom.appendChild(wallStrip);
+    }
+
     if (sub.childElementCount > 0) {
       bottom.appendChild(sub);
     }
@@ -3301,6 +3394,54 @@ function bootstrap(): void {
             audioModalOpen = false;
             wondersModalOpen = false;
             eqModalOpen = true;
+            renderHud();
+          },
+        },
+        {
+          id: 'btn-backwall-style',
+          icon: 'sparkles',
+          label: '立体背板',
+          sub: BACK_WALL_STYLE_META[resolveBackWallStyle(world.recipe.hardscape, world.recipe.backWallStyle)].label,
+          active: Boolean(world.recipe.backWallStyle),
+          onTap: () => {
+            const cur = resolveBackWallStyle(world.recipe.hardscape, world.recipe.backWallStyle);
+            const next: BackWallStyle = cur === 'bark_fiber' ? 'slate_cliff' : cur === 'slate_cliff' ? 'volcanic_wall' : 'bark_fiber';
+            rebuildBackWallLive(next, undefined);
+            audio.playHardscapeDrop();
+            showToast(`🪨 已切换立体背板：${BACK_WALL_STYLE_META[next].label}（${BACK_WALL_STYLE_META[next].shortDesc}）`);
+            renderHud();
+          },
+        },
+        {
+          id: 'btn-upper-water',
+          icon: 'drop',
+          label: '高位水脉',
+          sub: UPPER_WATER_STYLE_META[resolveUpperWaterStyle(world.recipe.flowLevel, world.recipe.upperWaterStyle)].label,
+          active: resolveUpperWaterStyle(world.recipe.flowLevel, world.recipe.upperWaterStyle) !== 'mist_dry',
+          onTap: () => {
+            const cur = resolveUpperWaterStyle(world.recipe.flowLevel, world.recipe.upperWaterStyle);
+            const next: UpperWaterStyle = cur === 'high_cascade' ? 'seep_curtain' : cur === 'seep_curtain' ? 'mist_dry' : 'high_cascade';
+            rebuildBackWallLive(undefined, next);
+            audio.playWaterDrop();
+            showToast(`💧 已切换高位水脉：${UPPER_WATER_STYLE_META[next].label}（${UPPER_WATER_STYLE_META[next].shortDesc}）`);
+            renderHud();
+          },
+        },
+        {
+          id: 'btn-wall-planting',
+          icon: 'plant',
+          label: '背板岩缝植栽',
+          sub: wallPlantingMode ? '植栽中 · 点光圈' : `已植 ${wallPlants.length}/${world.wallAnchors.length} 处`,
+          active: wallPlantingMode,
+          onTap: () => {
+            wallPlantingMode = !wallPlantingMode;
+            renderer.setWallPlantingMode(wallPlantingMode);
+            closeControlCenter(true);
+            if (wallPlantingMode) {
+              showToast('✨ 背板岩缝已亮起微光：选底部植物，直接轻点背板发光岩缝即可栽种');
+            } else {
+              showToast('已关闭背板岩缝植栽模式');
+            }
             renderHud();
           },
         },
@@ -4387,6 +4528,38 @@ function bootstrap(): void {
     if (!pointerMoved && activePointers.size === 0) {
       const wPt = renderer.screenToWorld(pt.x, pt.y);
       if (wPt) {
+        if (wallPlantingMode) {
+          const anchor = renderer.findWallAnchorAtWorld(wPt.x, wPt.y, 26);
+          if (anchor) {
+            if (selectedWallFlora === 'trim') {
+              const tr = trimWallAnchor(wallPlants, anchor.id);
+              wallPlants = tr.plants;
+              renderer.setWallPlants(wallPlants);
+              if (tr.removed) {
+                audio.playSnip();
+                showToast('✂️ 已清理该处岩缝背板植物');
+                persistPlaySlot(activeSaveSlot, true);
+              } else {
+                showToast('这处岩缝目前是空的');
+              }
+            } else {
+              const sp = anchor.allowedSpecies.indexOf(selectedWallFlora) !== -1
+                ? selectedWallFlora
+                : (anchor.allowedSpecies[0] ?? selectedWallFlora);
+              const pl = plantOnWallAnchor(wallPlants, anchor.id, sp);
+              wallPlants = pl.plants;
+              renderer.setWallPlants(wallPlants);
+              audio.playPlantSilt();
+              showToast(`${WALL_FLORA_META[sp].icon} ${pl.replaced ? '已更换栽种' : '已在岩缝定植'}「${WALL_FLORA_META[sp].label}」`);
+              persistPlaySlot(activeSaveSlot, true);
+            }
+            renderHud();
+          } else {
+            showToast('请轻点背板上发光的岩缝光圈进行栽种');
+          }
+          lastWorldPt = null;
+          return;
+        }
         if (toolMode === 'observe') {
           let hit = eco.inspectAt(wPt.x, wPt.y);
           if (
@@ -4825,12 +4998,12 @@ function bootstrap(): void {
           },
           evalDt
         );
+        const wallEco = computeBackWallEcoModifiers(world.backWallStyle, world.upperWaterStyle, wallPlants);
         waterTempC = eqEnv.nextState.tempC;
         if (!eco.isMisting && !eco.isFanning) {
-          eco.humidityPct = Math.max(
-            35,
-            Math.min(99, eco.humidityPct + (wMod.humidityDelta * 0.04 + (eqEnv.nextState.humidityPct - eco.humidityPct) * 0.15))
-          );
+          const rawHumDelta = wMod.humidityDelta * 0.04 + (eqEnv.nextState.humidityPct - eco.humidityPct) * 0.15;
+          const adjHumDelta = rawHumDelta < 0 ? rawHumDelta * wallEco.humidityEvapMultiplier : rawHumDelta;
+          eco.humidityPct = Math.max(35, Math.min(99, eco.humidityPct + adjHumDelta));
         }
 
         const isNightNow = lighting === 'night' || eco.lightBlend > 1.4;
@@ -4885,17 +5058,18 @@ function bootstrap(): void {
         });
         const faunaSplit = splitFaunaLoad(eco.getActiveFaunaSpeciesIds());
         const lightFactor = lighting === 'night' ? 0.05 : lighting === 'dusk' ? 0.45 : 1.0;
+        stepWallFloraGrowth(wallPlants, eco.humidityPct, lightFactor, wallEco.wallGrowthMultiplier, evalDt);
         const anaerobicRatio = chemNow.thinDrainageCount / 16;
         const capRes = stepCarryingCapacity(
           carryingState,
           {
             tempC: effTempC,
-            flowIntensity: eco.flowIntensity * evStep.effects.flowMultiplier,
+            flowIntensity: (eco.flowIntensity + wallEco.flowAerationBonus) * evStep.effects.flowMultiplier,
             duckweedCover: microCrises.duckweedCover,
             lightFactor,
-            floraBiomassU: floraU,
+            floraBiomassU: floraU + wallEco.wallFloraBiomassU,
             bioMaturity: eco.cyclingMaturity,
-            mediaBioBonus: chemNow.bioBonus,
+            mediaBioBonus: chemNow.bioBonus + wallEco.mediaBioBonus,
             anaerobicRatio,
             hasSpringtail: eco.hasSpringtail,
             diurnalLoad: faunaSplit.diurnalLoad,
@@ -4919,7 +5093,8 @@ function bootstrap(): void {
           microCrises.greenWater = Math.max(0, Math.min(1, microCrises.greenWater + capRes.greenWaterDelta));
         }
         if (capRes.whiteMoldDelta !== 0) {
-          microCrises.whiteMold = Math.max(0, Math.min(1, microCrises.whiteMold + capRes.whiteMoldDelta));
+          const moldAdj = capRes.whiteMoldDelta > 0 ? capRes.whiteMoldDelta * wallEco.moldMultiplier : capRes.whiteMoldDelta;
+          microCrises.whiteMold = Math.max(0, Math.min(1, microCrises.whiteMold + moldAdj));
         }
         if (capRes.casualtyTriggered) {
           const cas = eco.applyGracefulCasualty();

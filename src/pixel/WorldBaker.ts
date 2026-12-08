@@ -9,6 +9,15 @@ import {
   type HardscapeType,
   type WorldRecipe,
 } from './WorldRecipe';
+import {
+  generateCandidateWallAnchors,
+  resolveBackWallStyle,
+  resolveUpperWaterStyle,
+  type BackWallStyle,
+  type UpperWaterStyle,
+  type WallAnchor,
+} from '../engine/LivingBackWall';
+import { bakeLivingBackWallCanvas } from './BackWallBaker';
 
 export const FAR_PARALLAX_PAD = 20;
 export const MIDBACK_PARALLAX_PAD = 12;
@@ -17,6 +26,10 @@ export type WaterfallDepthMode = 'behind_mid' | 'split_mid' | 'in_front_of_mid';
 
 export interface BakedWorld {
   bgCanopyCanvas: HTMLCanvasElement;
+  backWallCanvas: HTMLCanvasElement;
+  backWallStyle: BackWallStyle;
+  upperWaterStyle: UpperWaterStyle;
+  wallAnchors: WallAnchor[];
   farHardscapeCanvas: HTMLCanvasElement;
   midBackCanvas: HTMLCanvasElement;
   midHardscapeCanvas: HTMLCanvasElement;
@@ -3069,8 +3082,46 @@ export function bakeWorld(
         ? 'split_mid'
         : 'in_front_of_mid';
 
+  const backWallStyle = resolveBackWallStyle(recipe.hardscape, recipe.backWallStyle);
+  const upperWaterStyle = resolveUpperWaterStyle(recipe.flowLevel, recipe.upperWaterStyle);
+  const backWallCanvas = bakeLivingBackWallCanvas(
+    rng,
+    backWallStyle,
+    recipe.backdropMood,
+    waterY,
+    waterfallX,
+    buildStage
+  );
+
+  // Automatically cull wall planting anchors hidden behind mid/front hardscape so every visible anchor is unobstructed
+  const candidateAnchors = generateCandidateWallAnchors(waterY, waterfallX);
+  const wallAnchors: WallAnchor[] = [];
+  for (let ai = 0; ai < candidateAnchors.length; ai++) {
+    const anc = candidateAnchors[ai];
+    let blocked = 0;
+    let samples = 0;
+    if (midData && frontData) {
+      for (let dy = -5; dy <= 5; dy += 5) {
+        const py = Math.max(0, Math.min(WORLD_H - 1, Math.round(anc.y + dy)));
+        for (let dx = -5; dx <= 5; dx += 5) {
+          const px = Math.max(0, Math.min(WORLD_W - 1, Math.round(anc.x + dx)));
+          const idx = (py * WORLD_W + px) * 4 + 3;
+          samples++;
+          if (midData[idx] > 140 || frontData[idx] > 140) blocked++;
+        }
+      }
+    }
+    if (samples === 0 || blocked / samples < 0.5) {
+      wallAnchors.push(anc);
+    }
+  }
+
   return {
     bgCanopyCanvas,
+    backWallCanvas,
+    backWallStyle,
+    upperWaterStyle,
+    wallAnchors,
     farHardscapeCanvas,
     midBackCanvas,
     midHardscapeCanvas,

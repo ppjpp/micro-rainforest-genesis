@@ -1,4 +1,5 @@
 import { TANK_BOTTOM_Y, WATER_Y, WORLD_W } from './palette';
+import type { BackWallStyle, UpperWaterStyle } from '../engine/LivingBackWall';
 
 export type EnclosureType = 'open' | 'semi_closed' | 'deep_stream';
 export type TankDeskStyle = 'oak_desk' | 'stone_plinth' | 'obsidian_tray';
@@ -36,6 +37,8 @@ export interface WorldRecipe {
   enclosure: EnclosureType;
   deskStyle?: TankDeskStyle;
   backdropMood: BackdropMood;
+  backWallStyle?: BackWallStyle;
+  upperWaterStyle?: UpperWaterStyle;
   focalFeature: FocalFeature;
   lidOpenPct: number;
   drainage: DrainageType;

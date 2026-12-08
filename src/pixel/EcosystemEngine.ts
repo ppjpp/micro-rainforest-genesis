@@ -11,7 +11,6 @@ import {
   getRecipeWaterY,
   sampleDrainageAt,
   type FocalFeature,
-  type HardscapeType,
   type StarterFaunaId,
   type StarterFloraId,
   type WaterSourceType,
@@ -472,7 +471,6 @@ export class EcosystemEngine {
   public amphibiousCritters: AmphibiousCritter[] = [];
   public faunaHaloMap: Record<string, boolean> = {};
   public shoreBathPos = { x: 248, y: WATER_Y - 1 };
-  private hardscapeType: HardscapeType = 'azalea_wood';
 
   public bubbles: OxygenBubble[] = [];
   public ripples: WaterRipple[] = [];
@@ -526,7 +524,6 @@ export class EcosystemEngine {
       this.hasSpringtail = options.recipe.microbePioneers.indexOf('springtail') !== -1;
       this.waterSource = options.recipe.waterSource;
       this.focalFeature = options.recipe.focalFeature;
-      this.hardscapeType = options.recipe.hardscape;
       this.drainageProfile = (options.recipe.drainageProfile ?? new Array(16).fill(1)).slice(0, 16);
     }
 

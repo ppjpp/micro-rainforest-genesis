@@ -1,3 +1,4 @@
+import type { WallPlantInstance } from '../engine/LivingBackWall';
 import {
   cloneRecipe,
   createDefaultEmptyRecipe,
@@ -73,6 +74,7 @@ export interface SaveSlotPayload {
   mutationsUnlocked: string[];
   heroBiographies: SaveHeroBio[];
   wondersCaptured: string[];
+  wallPlants?: WallPlantInstance[];
   audio?: SaveAudioPrefs;
 }
 
@@ -412,6 +414,16 @@ export class SaveManager {
       mutationsUnlocked: toStringArray(input.mutationsUnlocked, 32),
       heroBiographies: bios,
       wondersCaptured: toStringArray(input.wondersCaptured, 32),
+      wallPlants: Array.isArray(input.wallPlants)
+        ? input.wallPlants
+            .filter((p) => p && typeof p.anchorId === 'string' && typeof p.species === 'string')
+            .slice(0, 16)
+            .map((p) => ({
+              anchorId: p.anchorId,
+              species: p.species,
+              growth: clamp(toFiniteNumber(p.growth, 0.65), 0.2, 1.0),
+            }))
+        : undefined,
       audio: input.audio
         ? {
             muted: Boolean(input.audio.muted),

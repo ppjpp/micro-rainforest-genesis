@@ -93,6 +93,16 @@ import {
 } from './HiDefFaunaSprites';
 import { FAR_PARALLAX_PAD, MIDBACK_PARALLAX_PAD, type BakedWorld } from './WorldBaker';
 import { syncCritterDepthLayer } from '../engine/AmphibiousCritters';
+import {
+  BACKWALL_PARALLAX_PAD,
+  drawUpperWaterVein,
+  drawWallFloraLayer,
+} from './BackWallBaker';
+import type {
+  WallAnchor,
+  WallFloraSpecies,
+  WallPlantInstance,
+} from '../engine/LivingBackWall';
 import type { GenesisParticle } from '../genesis/GenesisController';
 import {
   drawEcoLensOverlay,
@@ -183,6 +193,10 @@ export class HD2DRenderer {
   private activeCutscene: ActiveCutscene | null = null;
   private macroTrack: { speciesId: string; until: number } | null = null;
   private signatureActionState: SignatureActionState | null = null;
+  private wallPlants: WallPlantInstance[] = [];
+  private wallPlantingMode = false;
+  private wallPlantSpecies: WallFloraSpecies = 'wall_fern';
+  private lastBackWallOffsetX = -BACKWALL_PARALLAX_PAD;
 
   constructor(mountEl: HTMLElement, world: BakedWorld, eco: EcosystemEngine) {
     this.world = world;
@@ -212,6 +226,32 @@ export class HD2DRenderer {
   public setWorldAndEco(world: BakedWorld, eco: EcosystemEngine): void {
     this.world = world;
     this.eco = eco;
+  }
+
+  public setWallPlants(plants: WallPlantInstance[]): void {
+    this.wallPlants = plants;
+  }
+
+  public setWallPlantingMode(active: boolean, species?: WallFloraSpecies): void {
+    this.wallPlantingMode = active;
+    if (species) this.wallPlantSpecies = species;
+  }
+
+  public findWallAnchorAtWorld(wx: number, wy: number, maxDist = 20): WallAnchor | null {
+    const shiftX = Math.round(BACKWALL_PARALLAX_PAD + this.lastBackWallOffsetX);
+    let best: WallAnchor | null = null;
+    let bestDistSq = maxDist * maxDist;
+    for (let i = 0; i < this.world.wallAnchors.length; i++) {
+      const a = this.world.wallAnchors[i];
+      const dx = wx - (a.x + shiftX);
+      const dy = wy - a.y;
+      const dSq = dx * dx + dy * dy;
+      if (dSq <= bestDistSq) {
+        bestDistSq = dSq;
+        best = a;
+      }
+    }
+    return best;
   }
 
   public setGenesisOverlay(overlay: GenesisVisualOverlay | null): void {
@@ -1363,6 +1403,8 @@ export class HD2DRenderer {
     const effPan = Math.max(-1.2, Math.min(1.2, panRatio + this.pointerParallax * 0.35));
     const bgOffsetX = Math.round(-40 - effPan * 28);
     const farOffsetX = Math.round(-FAR_PARALLAX_PAD - effPan * 14);
+    const backWallOffsetX = Math.round(-BACKWALL_PARALLAX_PAD - effPan * 11);
+    this.lastBackWallOffsetX = backWallOffsetX;
     const midBackOffsetX = Math.round(-MIDBACK_PARALLAX_PAD - effPan * 7);
     const frontOffsetX =
       this.zoom > 1.03 ? Math.round(Math.max(-1, Math.min(1, panRatio + this.pointerParallax * 0.25)) * 8) : 0;
@@ -1390,8 +1432,32 @@ export class HD2DRenderer {
     drawWeatherSkyBackdrop(ctx, WORLD_W, activeWaterY, activeWeather, this.eco.lightBlend, t);
     ctx.restore();
 
-    // 2. Plane 0 Far Misty Canyon Cliffs + Distant Branches + Receding Riverbed (0.68x parallax)
+    // 2. Plane 0 Far Misty Canyon Cliffs + Flush 3D Living Back-Wall (0.80x parallax)
     ctx.drawImage(this.world.farHardscapeCanvas, farOffsetX, 0);
+    if (this.world.buildStage !== 'empty') {
+      ctx.drawImage(this.world.backWallCanvas, backWallOffsetX, 0);
+      if (isFlowing || Boolean(this.genesisOverlay?.waterfallPreview)) {
+        drawUpperWaterVein(
+          ctx,
+          this.world.upperWaterStyle,
+          this.world.waterfallX,
+          this.world.waterfallTopY,
+          backWallOffsetX,
+          this.eco.flowIntensity,
+          t
+        );
+      }
+      drawWallFloraLayer(
+        ctx,
+        this.world.wallAnchors,
+        this.wallPlants,
+        backWallOffsetX,
+        this.eco.humidityPct,
+        t,
+        this.wallPlantingMode,
+        this.wallPlantSpecies
+      );
+    }
 
     // 3. Inter-Layer Far Valley Mist Veil + Rear Sandwiched Volumetric Light Shafts
     this.drawInterLayerMist(ctx, activeWaterY, 'far', t);
