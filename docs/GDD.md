@@ -2,7 +2,7 @@
 
 > **版本定位**：Hi-Bit HD-2D 造物主微缩生态模拟箱 · 7 步仪式化开缸 × 立体活体背板 × 闭环食物链 × 世代演化纪元  
 > **目标平台**：独立 Web H5 / 小红书小程序纯前端沙盒工具（`ES2017` / `Chrome 61` / 零后端零外网资源）  
-> **技术基线**：同步代码基线 `v0.6.1+`（`640×380` 多平面 2.5D 像素引擎，含 3D 活体背板、全景联动专业透视仪表盘、柔化超白玻璃光学与 18 项阶梯奇观；`40` 份 Vitest 单测套件与小红书 ES2017/CSP 校验全绿，生产包严控 `< 0.35 MB` 红线）
+> **技术基线**：同步代码基线 `v0.6.1+`（`640×380` 多平面 2.5D 像素引擎，含 3D 活体背板、全景联动专业透视仪表盘、柔化超白玻璃光学与 18 项阶梯奇观；`41` 份 Vitest 单测套件与小红书 ES2017/CSP 校验全绿，生产包护栏 `> 0.75 MB` 告警 / `< 1.20 MB` 硬上限）
 
 ---
 
@@ -334,7 +334,7 @@
 ### 7.2 小红书小程序纯前端沙盒硬性指标
 1. **编译与禁用 API 校验**（由 [vite.config.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/vite.config.ts) 与 [verify-xhs-bundle.mjs](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/scripts/verify-xhs-bundle.mjs) 强拦截）：严格锁定 `es2017 / chrome61`，禁止外网 `fetch()`、`.wasm`、`.map`、内联 `<script>`/`on*=`、`ctx.filter`、`OffscreenCanvas`。
 2. **体积与存储上限预算**：
-   - 全量代码 + 内置像素图集 + 造物主开缸与生态模拟逻辑总打包体积严格控制在 **`< 0.35 MB`**（`40` 份 Vitest 单元测试与小红书打包脚本全绿）。
+   - 全量代码 + 内置像素图集 + 造物主开缸与生态模拟逻辑总打包体积由 `verify-xhs-bundle.mjs` 自动守卫：**`> 0.75 MB`** 触发明显告警、**`> 1.20 MB`** 硬拦截（gzip 目标 `< 250 KB`），确保小红书小程序加载流畅。
    - 全部 3 个世界槽位合并序列化后的存档大小严格控制在 **`< 45 KB`**（单槽位 `< 15 KB`），通过 [PlatformBridge.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/bridge/PlatformBridge.ts) 走原生 `xhs.setStorage/getStorage`（ClientVersion `>= 9460` 绝不悄悄回退 `localStorage`）。
 3. **高倍速数值稳定红线**：`60×` 时间拨盘与 24 小时离线演算一律采用定步长亚步（fixed substep + 安全夹逼），绝不允许单个长帧造成 `NH3` 或种群指数爆炸。
 

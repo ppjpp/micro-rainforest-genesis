@@ -160,6 +160,29 @@ describe('SaveManager 3-slot persistence & validation', () => {
     expect(res.error).toBe('SAVE_SIZE_LIMIT_EXCEEDED');
     expect(mgr.loadSlot(0)).toBeNull();
   });
+
+  it('preserves v0.6 living back-wall fields (backWallStyle, upperWaterStyle, wallPlants) across save/load round-trip', () => {
+    const mgr = new SaveManager(createMemoryStorage());
+    const payload = makeSamplePayload('立体背板测试缸');
+    payload.recipe.backWallStyle = 'volcanic_wall';
+    payload.recipe.upperWaterStyle = 'seep_curtain';
+    payload.wallPlants = [
+      { anchorId: 'top_ledge_1', species: 'wall_fern', growth: 0.92 },
+      { anchorId: 'mid_crevice_2', species: 'mini_bromeliad', growth: 0.75 },
+    ];
+
+    const saved = mgr.saveSlot(1, payload);
+    expect(saved.ok).toBe(true);
+
+    const loaded = mgr.loadSlot(1);
+    expect(loaded).not.toBeNull();
+    expect(loaded?.recipe.backWallStyle).toBe('volcanic_wall');
+    expect(loaded?.recipe.upperWaterStyle).toBe('seep_curtain');
+    expect(loaded?.wallPlants).toEqual([
+      { anchorId: 'top_ledge_1', species: 'wall_fern', growth: 0.92 },
+      { anchorId: 'mid_crevice_2', species: 'mini_bromeliad', growth: 0.75 },
+    ]);
+  });
 });
 
 describe('AudioEngine 4-track mixer & sleep timer in headless Node environment', () => {

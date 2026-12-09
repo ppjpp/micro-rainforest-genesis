@@ -76,12 +76,27 @@ for (const file of files) {
   }
 }
 
+const WARN_BUNDLE_BYTES = 0.75 * 1024 * 1024;
+const MAX_BUNDLE_BYTES = 1.20 * 1024 * 1024;
+const totalBytes = mainBundleBytes + assetsBytes;
 const toMB = (bytes) => (bytes / (1024 * 1024)).toFixed(2);
 console.log(
   `[verify-xhs-bundle] Main bundle: ${toMB(mainBundleBytes)} MB | assets/: ${toMB(assetsBytes)} MB | Total: ${toMB(
-    mainBundleBytes + assetsBytes
+    totalBytes
   )} MB`
 );
+
+if (totalBytes > MAX_BUNDLE_BYTES) {
+  errors.push(
+    `Total bundle size ${toMB(totalBytes)} MB exceeds hard cap (${toMB(MAX_BUNDLE_BYTES)} MB).`
+  );
+} else if (totalBytes > WARN_BUNDLE_BYTES) {
+  console.warn(
+    `[verify-xhs-bundle] WARNING: Total bundle size ${toMB(totalBytes)} MB exceeds ${toMB(
+      WARN_BUNDLE_BYTES
+    )} MB warning threshold.`
+  );
+}
 
 if (errors.length > 0) {
   console.error('[verify-xhs-bundle] Compliance errors:');
