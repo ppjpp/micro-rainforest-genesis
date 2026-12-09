@@ -1593,7 +1593,16 @@ export class EcosystemEngine {
   }
 
   public ensureStep6FloraSeeded(species: StarterFloraId, hasBiolumSpores = true): void {
-    if (this.ferns.length === 0 && this.vines.length === 0) {
+    const hasAnyFlora =
+      this.ferns.length > 0 ||
+      this.vines.length > 0 ||
+      this.stems.length > 0 ||
+      this.hasDendrobium ||
+      this.hasBromeliad ||
+      this.pitcherPlants.length > 0 ||
+      this.monsteraLeaves.length > 0 ||
+      this.flytraps.length > 0;
+    if (!hasAnyFlora) {
       this.applyStarterFlora([species], false, hasBiolumSpores);
       return;
     }

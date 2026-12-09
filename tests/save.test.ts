@@ -162,7 +162,7 @@ describe('SaveManager 3-slot persistence & validation', () => {
   });
 
   it('preserves v0.6 living back-wall fields (backWallStyle, upperWaterStyle, wallPlants) across save/load round-trip', () => {
-    const mgr = new SaveManager(createMemoryStorage());
+    const mgr = new SaveManager(makeMockStorage());
     const payload = makeSamplePayload('立体背板测试缸');
     payload.recipe.backWallStyle = 'volcanic_wall';
     payload.recipe.upperWaterStyle = 'seep_curtain';

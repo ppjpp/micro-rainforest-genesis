@@ -47,7 +47,7 @@ describe('PlaySessionState unified reset', () => {
     expect(state.unseenWondersCount).toBe(0);
     expect(state.hadSevereCrisis).toBe(false);
     expect(state.activeInspectCard).toBeNull();
-    expect(state.microEventState.nextEventDay).toBe(18);
+    expect(state.microEventState.nextEligibleDay).toBe(18);
     // Returning save skips starter checklist
     expect(evaluateStarterChecklist(state.starterChecklist).shouldShow).toBe(false);
   });
