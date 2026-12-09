@@ -106,5 +106,8 @@ describe('OnboardingGuide', () => {
 
     const dismissed = markStarterAction(createStarterChecklistState(), 'dismiss');
     expect(evaluateStarterChecklist(dismissed).shouldShow).toBe(false);
+
+    const returningSave = createStarterChecklistState(true);
+    expect(evaluateStarterChecklist(returningSave).shouldShow).toBe(false);
   });
 });

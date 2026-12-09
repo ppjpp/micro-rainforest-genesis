@@ -215,12 +215,12 @@ export function translateMetricsToPlainStatus(input: PlainMetricSnapshot): Plain
   };
 }
 
-export function createStarterChecklistState(): StarterChecklistState {
+export function createStarterChecklistState(dismissed = false): StarterChecklistState {
   return {
     tappedCritter: false,
     fedOnce: false,
     mistedOnce: false,
-    dismissed: false,
+    dismissed,
   };
 }
 

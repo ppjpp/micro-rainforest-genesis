@@ -1609,18 +1609,21 @@ export class HD2DRenderer {
     }
 
     if (this.eco.hasDendrobium) {
-      midEpiphytes.push({
-        y: this.eco.dendrobiumPos.y + 2,
-        draw: () => {
-          paintFloraShadow(this.eco.dendrobiumPos.x, this.eco.dendrobiumPos.y + 2, 7);
-          const dSprite = renderFloraAsset(ORCHID_BLOOM_DETAILED);
-          if (dSprite) {
-            ctx.drawImage(dSprite, Math.round(this.eco.dendrobiumPos.x - 11), Math.round(this.eco.dendrobiumPos.y - 19));
-          } else {
-            this.drawSprite(ctx, this.atlas.dendrobium, this.eco.dendrobiumPos.x, this.eco.dendrobiumPos.y + 2);
-          }
-        },
-      });
+      const allOrchids = [this.eco.dendrobiumPos, ...this.eco.extraDendrobiums];
+      for (const orch of allOrchids) {
+        midEpiphytes.push({
+          y: orch.y + 2,
+          draw: () => {
+            paintFloraShadow(orch.x, orch.y + 2, 7);
+            const dSprite = renderFloraAsset(ORCHID_BLOOM_DETAILED);
+            if (dSprite) {
+              ctx.drawImage(dSprite, Math.round(orch.x - 11), Math.round(orch.y - 19));
+            } else {
+              this.drawSprite(ctx, this.atlas.dendrobium, orch.x, orch.y + 2);
+            }
+          },
+        });
+      }
     }
 
     for (const m of this.eco.mushroomClusters) {

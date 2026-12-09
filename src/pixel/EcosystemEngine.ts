@@ -387,6 +387,32 @@ function distPointToSegSq(px: number, py: number, ax: number, ay: number, bx: nu
   return dx * dx + dy * dy;
 }
 
+export const STEP6_FLORA_CAPS: Record<StarterFloraId, number> = {
+  orchid: 2,
+  bromeliad: 2,
+  pitcher: 3,
+  monstera: 3,
+  flytrap: 3,
+  rotala: 5,
+  vallisneria: 5,
+  anubias: 5,
+  carpet: 5,
+};
+
+export interface FloraLayoutSnapshot {
+  hasBromeliad: boolean;
+  bromeliadPos: { x: number; y: number };
+  bromeliadMinis: Array<{ x: number; y: number }>;
+  hasDendrobium: boolean;
+  dendrobiumPos: { x: number; y: number };
+  extraDendrobiums: Array<{ x: number; y: number }>;
+  jewelOrchids: Array<{ x: number; y: number }>;
+  pitcherPlants: Array<{ x: number; y: number; phase: number }>;
+  monsteraLeaves: Array<{ x: number; y: number; side: 'left' | 'right' }>;
+  flytraps: Array<{ x: number; y: number }>;
+  stems: Array<{ species: StemSpecies; x: number; baseY: number; depth: 'back' | 'front'; segments: number; maxSegments: number; segLen: number }>;
+}
+
 export class EcosystemEngine {
   public readonly sandProfile: Float32Array;
   public readonly surfaceTopMask: Uint8Array;
@@ -448,6 +474,7 @@ export class EcosystemEngine {
 
   public bromeliadPos = { x: BROMELIAD_POS.x, y: BROMELIAD_POS.y };
   public dendrobiumPos = { x: DENDROBIUM_POS.x, y: DENDROBIUM_POS.y };
+  public extraDendrobiums: Array<{ x: number; y: number }> = [];
   public treeFrogPos = { x: TREE_FROG_POS.x, y: TREE_FROG_POS.y };
   public jewelOrchids: Array<{ x: number; y: number }> = [];
   public fittonias: Array<{ x: number; y: number }> = [];
@@ -643,6 +670,7 @@ export class EcosystemEngine {
     this.floaters = [];
     this.flytraps = [];
     this.jewelOrchids = [];
+    this.extraDendrobiums = [];
     this.fittonias = [];
     this.mushroomClusters = [];
     this.monsteraLeaves = [];
@@ -684,7 +712,9 @@ export class EcosystemEngine {
         { x: 604, y: 68, side: 'right' },
         { x: 598, y: 162, side: 'right' },
       ];
+      const monsteraLimit = maximal ? mSpots.length : STEP6_FLORA_CAPS.monstera;
       for (const ms of mSpots) {
+        if (this.monsteraLeaves.length >= monsteraLimit) break;
         const isRimCorner = ms.x < 36 || ms.x > WORLD_W - 36;
         const pt = this.surfacePointAt(ms.x, ms.y, isRimCorner ? 48 : 88);
         if (pt) {
@@ -702,6 +732,7 @@ export class EcosystemEngine {
         { x: 432, y: 146, phase: 3.1 },
       ];
       for (const ph of pitcherHints) {
+        if (!maximal && this.pitcherPlants.length >= STEP6_FLORA_CAPS.pitcher) break;
         const under = this.undersidePointAt(ph.x, ph.y, 96);
         if (under) {
           this.pitcherPlants.push({ x: under.x, y: under.y + 4, phase: ph.phase });
@@ -710,10 +741,12 @@ export class EcosystemEngine {
     }
 
     if (has('bromeliad')) {
+      const bromMiniLimit = maximal ? 2 : Math.max(0, STEP6_FLORA_CAPS.bromeliad - 1);
       for (const bHint of [
         { x: 186, y: 206 },
         { x: 454, y: 180 },
       ]) {
+        if (this.bromeliadMinis.length >= bromMiniLimit) break;
         const pt = this.surfacePointAt(bHint.x, bHint.y, 92);
         if (pt) this.bromeliadMinis.push(pt);
       }
@@ -1239,6 +1272,11 @@ export class EcosystemEngine {
     if (this.hasDendrobium && Math.hypot(this.dendrobiumPos.x - wx, this.dendrobiumPos.y - wy) < 22) {
       return { targetId: 'orchid', x: this.dendrobiumPos.x, y: this.dendrobiumPos.y, hadHalo: false };
     }
+    for (const ex of this.extraDendrobiums) {
+      if (Math.hypot(ex.x - wx, ex.y - wy) < 22) {
+        return { targetId: 'orchid', x: ex.x, y: ex.y, hadHalo: false };
+      }
+    }
     for (const jo of this.jewelOrchids) {
       if (Math.hypot(jo.x - wx, jo.y - wy) < 15) {
         return { targetId: 'orchid', x: jo.x, y: jo.y, hadHalo: false };
@@ -1536,12 +1574,183 @@ export class EcosystemEngine {
     return true;
   }
 
+  public getStep6FloraCount(species: StarterFloraId): number {
+    if (species === 'orchid') {
+      return (this.hasDendrobium ? 1 : 0) + this.extraDendrobiums.length;
+    }
+    if (species === 'bromeliad') {
+      return (this.hasBromeliad ? 1 : 0) + this.bromeliadMinis.length;
+    }
+    if (species === 'pitcher') return this.pitcherPlants.length;
+    if (species === 'monstera') return this.monsteraLeaves.length;
+    if (species === 'flytrap') return this.flytraps.length;
+    const stemSp: StemSpecies = species === 'carpet' ? 'anubias' : species;
+    let count = 0;
+    for (let i = 0; i < this.stems.length; i++) {
+      if (this.stems[i].species === stemSp) count++;
+    }
+    return count;
+  }
+
+  public ensureStep6FloraSeeded(species: StarterFloraId, hasBiolumSpores = true): void {
+    if (this.ferns.length === 0 && this.vines.length === 0) {
+      this.applyStarterFlora([species], false, hasBiolumSpores);
+      return;
+    }
+    if (this.getStep6FloraCount(species) > 0) return;
+
+    if (species === 'orchid') {
+      this.hasDendrobium = true;
+      const pt = this.surfacePointAt(DENDROBIUM_POS.x, DENDROBIUM_POS.y, 92);
+      if (pt) this.dendrobiumPos = { x: pt.x, y: pt.y };
+      if (!this.morpho) {
+        this.morpho = {
+          x: this.dendrobiumPos.x - 16,
+          y: Math.max(42, this.dendrobiumPos.y - 18),
+          facing: 1,
+          wingPhase: 0,
+          state: 'fly',
+          timer: 4.0,
+          flightTime: 0,
+        };
+      }
+      return;
+    }
+    if (species === 'bromeliad') {
+      this.hasBromeliad = true;
+      const pt = this.surfacePointAt(BROMELIAD_POS.x, BROMELIAD_POS.y, 92);
+      if (pt) this.bromeliadPos = { x: pt.x, y: pt.y };
+      return;
+    }
+    if (species === 'pitcher') {
+      const under = this.undersidePointAt(204, 184, 96) ?? this.undersidePointAt(382, 156, 96);
+      if (under) this.pitcherPlants.push({ x: under.x, y: under.y + 4, phase: 0.4 });
+      return;
+    }
+    if (species === 'monstera') {
+      const pt = this.surfacePointAt(58, 122, 88) ?? this.surfacePointAt(488, 128, 88);
+      if (pt) this.monsteraLeaves.push({ x: pt.x, y: pt.y, side: pt.x < WORLD_W * 0.5 ? 'left' : 'right' });
+      else this.monsteraLeaves.push({ x: 24, y: 66, side: 'left' });
+      return;
+    }
+    if (species === 'flytrap') {
+      const pt = this.surfacePointAt(308, 202, 96) ?? this.surfacePointAt(512, 182, 96);
+      if (pt) this.flytraps.push({ id: this.nextId++, x: pt.x, y: pt.y, state: 'open', stateTimer: 0 });
+      return;
+    }
+    const stemSp: StemSpecies = species === 'carpet' ? 'anubias' : species;
+    const defaultX = stemSp === 'rotala' ? 144 : stemSp === 'vallisneria' ? 256 : 214;
+    this.plantAt(defaultX, this.waterY + 24, stemSp);
+  }
+
+  public removeStep6FloraSpecies(species: StarterFloraId): void {
+    if (species === 'orchid') {
+      this.hasDendrobium = false;
+      this.extraDendrobiums = [];
+      this.jewelOrchids = [];
+      this.morpho = null;
+      return;
+    }
+    if (species === 'bromeliad') {
+      this.hasBromeliad = false;
+      this.bromeliadMinis = [];
+      return;
+    }
+    if (species === 'pitcher') {
+      this.pitcherPlants = [];
+      return;
+    }
+    if (species === 'monstera') {
+      this.monsteraLeaves = [];
+      return;
+    }
+    if (species === 'flytrap') {
+      this.flytraps = [];
+      return;
+    }
+    const stemSp: StemSpecies = species === 'carpet' ? 'anubias' : species;
+    this.stems = this.stems.filter((s) => s.species !== stemSp);
+  }
+
+  public snapshotFloraLayout(): FloraLayoutSnapshot {
+    return {
+      hasBromeliad: this.hasBromeliad,
+      bromeliadPos: { x: this.bromeliadPos.x, y: this.bromeliadPos.y },
+      bromeliadMinis: this.bromeliadMinis.map((b) => ({ x: b.x, y: b.y })),
+      hasDendrobium: this.hasDendrobium,
+      dendrobiumPos: { x: this.dendrobiumPos.x, y: this.dendrobiumPos.y },
+      extraDendrobiums: this.extraDendrobiums.map((d) => ({ x: d.x, y: d.y })),
+      jewelOrchids: this.jewelOrchids.map((j) => ({ x: j.x, y: j.y })),
+      pitcherPlants: this.pitcherPlants.map((p) => ({ x: p.x, y: p.y, phase: p.phase })),
+      monsteraLeaves: this.monsteraLeaves.map((m) => ({ x: m.x, y: m.y, side: m.side })),
+      flytraps: this.flytraps.map((f) => ({ x: f.x, y: f.y })),
+      stems: this.stems.map((s) => ({
+        species: s.species,
+        x: s.x,
+        baseY: s.baseY,
+        depth: s.depth,
+        segments: s.segments,
+        maxSegments: s.maxSegments,
+        segLen: s.segLen,
+      })),
+    };
+  }
+
+  public restoreFloraLayout(snap: FloraLayoutSnapshot): void {
+    this.hasBromeliad = snap.hasBromeliad;
+    this.bromeliadPos = { x: snap.bromeliadPos.x, y: snap.bromeliadPos.y };
+    this.bromeliadMinis = snap.bromeliadMinis.map((b) => ({ x: b.x, y: b.y }));
+    this.hasDendrobium = snap.hasDendrobium;
+    this.dendrobiumPos = { x: snap.dendrobiumPos.x, y: snap.dendrobiumPos.y };
+    this.extraDendrobiums = snap.extraDendrobiums.map((d) => ({ x: d.x, y: d.y }));
+    this.jewelOrchids = snap.jewelOrchids.map((j) => ({ x: j.x, y: j.y }));
+    this.pitcherPlants = snap.pitcherPlants.map((p) => ({ x: p.x, y: p.y, phase: p.phase }));
+    this.monsteraLeaves = snap.monsteraLeaves.map((m) => ({ x: m.x, y: m.y, side: m.side }));
+    this.flytraps = snap.flytraps.map((f) => ({
+      id: this.nextId++,
+      x: f.x,
+      y: f.y,
+      state: 'open',
+      stateTimer: 0,
+    }));
+    if (snap.stems.length > 0) {
+      this.stems = snap.stems.map((s) => ({
+        id: this.nextId++,
+        species: s.species,
+        x: s.x,
+        baseY: s.baseY,
+        depth: s.depth,
+        segments: s.segments,
+        maxSegments: s.maxSegments,
+        segLen: s.segLen,
+        phase: Math.random() * 6.28,
+        regrowTimer: 3.0,
+        oxygenTimer: 1.0,
+      }));
+    }
+    if (this.hasDendrobium && !this.morpho) {
+      this.morpho = {
+        x: this.dendrobiumPos.x - 16,
+        y: Math.max(42, this.dendrobiumPos.y - 18),
+        facing: 1,
+        wingPhase: 0,
+        state: 'fly',
+        timer: 4.0,
+        flightTime: 0,
+      };
+    } else if (!this.hasDendrobium) {
+      this.morpho = null;
+    }
+  }
+
   public placeFloraSeedAt(
     species: StarterFloraId,
     wx: number,
     wy: number
-  ): { ok: boolean; hint: string } {
+  ): { ok: boolean; hint: string; count?: number; cap?: number; replaced?: boolean } {
     const cx = Math.max(26, Math.min(WORLD_W - 26, Math.round(wx)));
+    const cap = STEP6_FLORA_CAPS[species] ?? 3;
+
     if (species === 'rotala' || species === 'vallisneria' || species === 'anubias' || species === 'carpet') {
       if (wy < this.waterY - 6) {
         return {
@@ -1550,8 +1759,33 @@ export class EcosystemEngine {
         };
       }
       const sp: StemSpecies = species === 'carpet' ? 'anubias' : species;
+      const curCount = this.getStep6FloraCount(species);
+      if (curCount >= cap) {
+        for (let i = this.stems.length - 1; i >= 0; i--) {
+          if (this.stems[i].species === sp) {
+            this.stems[i].x = cx;
+            this.stems[i].baseY = this.sandAt(cx);
+            break;
+          }
+        }
+        this.hooks.onPlantSilt?.();
+        return {
+          ok: true,
+          count: cap,
+          cap,
+          replaced: true,
+          hint: `该水草已达美观上限 (${cap}/${cap} 丛)，已为你调整最后一丛的位置`,
+        };
+      }
       this.plantAt(cx, Math.max(this.waterY + 10, wy), sp);
-      return { ok: true, hint: '已亲手将新芽种入水底！' };
+      const nextCount = this.getStep6FloraCount(species);
+      return {
+        ok: true,
+        count: nextCount,
+        cap,
+        replaced: false,
+        hint: `已亲手将新芽种入水底 (${nextCount}/${cap} 丛)！`,
+      };
     }
 
     if (species === 'pitcher') {
@@ -1559,9 +1793,27 @@ export class EcosystemEngine {
       if (!under || under.y >= this.waterY - 14) {
         return { ok: false, hint: '猪笼草喜欢垂挂在沉木或岩檐下方，点上方木石底缘试试' };
       }
-      this.pitcherPlants.push({ x: under.x, y: under.y + 4, phase: Math.random() * 6 });
+      const replaced = this.pitcherPlants.length >= cap;
+      if (replaced) {
+        this.pitcherPlants[this.pitcherPlants.length - 1] = {
+          x: under.x,
+          y: under.y + 4,
+          phase: Math.random() * 6,
+        };
+      } else {
+        this.pitcherPlants.push({ x: under.x, y: under.y + 4, phase: Math.random() * 6 });
+      }
       this.spawnLeafSplash(under.x, under.y + 4);
-      return { ok: true, hint: '已把悬挂猪笼草挂在岩木枝梢！' };
+      const nextCount = this.pitcherPlants.length;
+      return {
+        ok: true,
+        count: nextCount,
+        cap,
+        replaced,
+        hint: replaced
+          ? `悬挂猪笼草已达美观上限 (${cap}/${cap} 株)，已调整最后一株的垂挂位置`
+          : `已把悬挂猪笼草挂在岩木枝梢 (${nextCount}/${cap} 株)！`,
+      };
     }
 
     const pt = this.surfacePointAt(cx, Math.min(wy, this.waterY - 8), 32);
@@ -1572,21 +1824,41 @@ export class EcosystemEngine {
       };
     }
 
+    let replaced = false;
     if (species === 'bromeliad') {
+      const curCount = this.getStep6FloraCount('bromeliad');
       if (!this.hasBromeliad) {
         this.hasBromeliad = true;
         this.bromeliadPos = { x: pt.x, y: pt.y };
-      } else {
+      } else if (curCount < cap) {
         this.bromeliadMinis.push({ x: pt.x, y: pt.y });
+      } else {
+        replaced = true;
+        if (this.bromeliadMinis.length > 0) {
+          this.bromeliadMinis[this.bromeliadMinis.length - 1] = { x: pt.x, y: pt.y };
+        } else {
+          this.bromeliadPos = { x: pt.x, y: pt.y };
+        }
       }
     } else if (species === 'orchid') {
-      this.jewelOrchids.push({ x: pt.x, y: pt.y });
-      this.hasDendrobium = true;
-      this.dendrobiumPos = { x: pt.x, y: pt.y };
+      const curCount = this.getStep6FloraCount('orchid');
+      if (!this.hasDendrobium) {
+        this.hasDendrobium = true;
+        this.dendrobiumPos = { x: pt.x, y: pt.y };
+      } else if (curCount < cap) {
+        this.extraDendrobiums.push({ x: pt.x, y: pt.y });
+      } else {
+        replaced = true;
+        if (this.extraDendrobiums.length > 0) {
+          this.extraDendrobiums[this.extraDendrobiums.length - 1] = { x: pt.x, y: pt.y };
+        } else {
+          this.dendrobiumPos = { x: pt.x, y: pt.y };
+        }
+      }
       if (!this.morpho) {
         this.morpho = {
-          x: pt.x - 16,
-          y: Math.max(42, pt.y - 18),
+          x: this.dendrobiumPos.x - 16,
+          y: Math.max(42, this.dendrobiumPos.y - 18),
           facing: 1,
           wingPhase: 0,
           state: 'fly',
@@ -1595,19 +1867,41 @@ export class EcosystemEngine {
         };
       }
     } else if (species === 'flytrap') {
-      this.flytraps.push({
-        id: this.nextId++,
-        x: pt.x,
-        y: pt.y,
-        state: 'open',
-        stateTimer: 0,
-      });
+      replaced = this.flytraps.length >= cap;
+      if (replaced) {
+        const last = this.flytraps[this.flytraps.length - 1];
+        last.x = pt.x;
+        last.y = pt.y;
+      } else {
+        this.flytraps.push({
+          id: this.nextId++,
+          x: pt.x,
+          y: pt.y,
+          state: 'open',
+          stateTimer: 0,
+        });
+      }
     } else if (species === 'monstera') {
-      this.monsteraLeaves.push({ x: pt.x, y: pt.y, side: pt.x < WORLD_W * 0.5 ? 'left' : 'right' });
+      replaced = this.monsteraLeaves.length >= cap;
+      const leaf = { x: pt.x, y: pt.y, side: (pt.x < WORLD_W * 0.5 ? 'left' : 'right') as 'left' | 'right' };
+      if (replaced) {
+        this.monsteraLeaves[this.monsteraLeaves.length - 1] = leaf;
+      } else {
+        this.monsteraLeaves.push(leaf);
+      }
     }
     this.spawnLeafSplash(pt.x, pt.y);
     this.hooks.onPlantSilt?.();
-    return { ok: true, hint: '新苗已牢牢扎根在你的选位上！' };
+    const nextCount = this.getStep6FloraCount(species);
+    return {
+      ok: true,
+      count: nextCount,
+      cap,
+      replaced,
+      hint: replaced
+        ? `该品种已达美观上限 (${cap}/${cap} 株)，已为你调整最后一株的位置`
+        : `新苗已牢牢扎根在你的选位上 (${nextCount}/${cap} 株)！`,
+    };
   }
 
   private spawnLeafSplash(x: number, y: number): void {

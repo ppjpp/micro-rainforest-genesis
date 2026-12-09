@@ -31,12 +31,12 @@ interface WallPalette {
 function getWallPalette(style: BackWallStyle, mood: BackdropMood): WallPalette {
   const moodVeil =
     mood === 'azure_cavern'
-      ? 'rgba(14, 48, 68, 0.22)'
+      ? 'rgba(14, 48, 68, 0.26)'
       : mood === 'amber_amazon'
-        ? 'rgba(48, 32, 14, 0.20)'
+        ? 'rgba(48, 32, 14, 0.24)'
         : mood === 'starlight_grotto'
-          ? 'rgba(22, 22, 58, 0.24)'
-          : 'rgba(12, 38, 30, 0.19)';
+          ? 'rgba(22, 22, 58, 0.28)'
+          : 'rgba(12, 38, 30, 0.24)';
 
   if (style === 'bark_fiber') {
     return {

@@ -1,4 +1,5 @@
 import { PALETTE, TANK_BOTTOM_Y, WORLD_H, WORLD_W, type LightingPreset } from '../pixel/palette';
+import type { BackWallStyle } from '../engine/LivingBackWall';
 import { CyclingEngine, type CyclingSnapshot, type CyclingTimeScale } from './CyclingEngine';
 import {
   cloneRecipe,
@@ -475,6 +476,11 @@ export class GenesisController {
     this.recipe.hardscape = hardscape;
     this.step4HardscapeSelected = true;
     this.hardscapeDropTimer = 0.55;
+    this.needsRebake = true;
+  }
+
+  public setBackWallStyle(style: BackWallStyle): void {
+    this.recipe.backWallStyle = style;
     this.needsRebake = true;
   }
 

@@ -147,7 +147,7 @@ import {
 } from './engine/RareVisitorsEngine';
 import { GenesisController } from './genesis/GenesisController';
 import { type CyclingHistoryPoint, type CyclingSnapshot, type CyclingTimeScale } from './genesis/CyclingEngine';
-import { EcosystemEngine, type StemSpecies } from './pixel/EcosystemEngine';
+import { EcosystemEngine, STEP6_FLORA_CAPS, type StemSpecies } from './pixel/EcosystemEngine';
 import { HD2DRenderer, type CameraPreset, type PostcardFormat, type PostcardMeta } from './pixel/HD2DRenderer';
 import { WORLD_H, WORLD_W, type LightingPreset } from './pixel/palette';
 import { createFaunaPortraitElement } from './pixel/HiDefFaunaSprites';
@@ -1117,6 +1117,15 @@ function bootstrap(): void {
 
     if (prevWaterY !== world.waterY || stage === 'flora') {
       const wantEmptyFlora = stage !== 'flora' && stage !== 'complete';
+      const hasExistingStep6Flora =
+        stage === 'flora' &&
+        (eco.hasDendrobium ||
+          eco.hasBromeliad ||
+          eco.pitcherPlants.length > 0 ||
+          eco.monsteraLeaves.length > 0 ||
+          eco.flytraps.length > 0 ||
+          eco.stems.length > 0);
+      const prevFloraSnap = hasExistingStep6Flora ? eco.snapshotFloraLayout() : null;
       eco = new EcosystemEngine(world.sandProfile, world.surfaceTopMask, createEcoCallbacks(), {
         recipe: genesis.recipe,
         emptyFlora: wantEmptyFlora,
@@ -1128,6 +1137,9 @@ function bootstrap(): void {
           false,
           genesis.recipe.microbePioneers.indexOf('biolum_spore') !== -1
         );
+        if (prevFloraSnap) {
+          eco.restoreFloraLayout(prevFloraSnap);
+        }
       }
     } else {
       eco.sandProfile.set(world.sandProfile);
@@ -1642,6 +1654,7 @@ function bootstrap(): void {
       nextTadpoleId: 1,
     };
     microDramaState = createInitialDramaState(16);
+    starterChecklist = createStarterChecklistState(true);
     playElapsedSec = 0;
     lastWonderUnlockDay = 0;
     unseenWondersCount = 0;
@@ -1701,6 +1714,7 @@ function bootstrap(): void {
   };
 
   const launchPlayWorld = () => {
+    const step6FloraSnap = eco.snapshotFloraLayout();
     const finalCycleSnap = genesis.getCyclingSnapshot();
     const finalRecipe = genesis.completeGenesis();
     audio.setShowcaseMusic(false);
@@ -1714,6 +1728,7 @@ function bootstrap(): void {
       emptyFlora: false,
       emptyFauna: false,
     });
+    eco.restoreFloraLayout(step6FloraSnap);
     eco.applyCyclingCarryover(finalCycleSnap);
     eco.setWaterChemistry(finalCycleSnap.ammonia, finalCycleSnap.nitrite, finalCycleSnap.dissolvedO2);
     simDay = Math.max(1, finalCycleSnap.day);
@@ -2328,6 +2343,31 @@ function bootstrap(): void {
         });
       }
       sheet.appendChild(focalRow);
+
+      appendGroupLabel(sheet, '④ 选立体背板材质（低饱和景深协调，可随心换搭）');
+      const wallRow = document.createElement('div');
+      wallRow.className = 'genesis-options';
+      const recommendedWall = resolveBackWallStyle(genesis.recipe.hardscape);
+      const activeWall = resolveBackWallStyle(genesis.recipe.hardscape, genesis.recipe.backWallStyle);
+      const wallOpts: Array<{ id: BackWallStyle; label: string }> = [
+        { id: 'bark_fiber', label: '🪵 树皮植纤' },
+        { id: 'slate_cliff', label: '⛰ 溪谷岩壁' },
+        { id: 'volcanic_wall', label: '🌋 火山溶岩' },
+      ];
+      for (const bw of wallOpts) {
+        const tag = bw.id === recommendedWall ? `${bw.label} (推荐)` : bw.label;
+        makeOptInto(
+          wallRow,
+          activeWall === bw.id ? `✓ ${tag}` : tag,
+          activeWall === bw.id,
+          () => {
+            genesis.setBackWallStyle(bw.id);
+            audio.playHardscapeDrop();
+          },
+          `btn-step4-backwall-${bw.id}`
+        );
+      }
+      sheet.appendChild(wallRow);
     } else if (step === 5) {
       desc.textContent =
         genesis.waterFillLevel >= 0.99
@@ -2418,11 +2458,13 @@ function bootstrap(): void {
       sheet.appendChild(flowOpts);
     } else if (step === 6) {
       const floraCount = genesis.recipe.starterFlora.length;
+      const heldCount = activeStep6Seedling ? eco.getStep6FloraCount(activeStep6Seedling) : 0;
+      const heldCap = activeStep6Seedling ? STEP6_FLORA_CAPS[activeStep6Seedling] : 0;
       desc.textContent = activeStep6Seedling
-        ? `👆 已拿起幼苗！直接在缸内水域或木石上轻点，就能亲手种进你心仪的位置（也可划木石涂绿苔）。`
+        ? `👆 正在点种当前幼苗（${heldCount}/${heldCap}）：轻点缸内对应位置添加或挪位，再点下方按钮可移出此品种。`
         : floraCount > 0 || genesis.mossStrokes > 0
-          ? `✓ 已搭配 ${floraCount}/${genesis.maxCuratedFlora} 丛花草、涂抹 ${genesis.mossStrokes} 处绿苔，继续点选或点缸内角落安家。`
-          : `👇 第 6 步从一片空白开始：滴加益生菌、精选至多 ${genesis.maxCuratedFlora} 种花草并在画布点种！`;
+          ? `✓ 已选 ${floraCount}/${genesis.maxCuratedFlora} 种花草、涂抹 ${genesis.mossStrokes} 处绿苔（主景限2株 · 点缀限3株 · 水草限5丛）。`
+          : `👇 第 6 步从一片空白开始：滴加益生菌、精选至多 ${genesis.maxCuratedFlora} 种花草并在画布点种（主景限2株 · 点缀限3株 · 水草限5丛）！`;
       sheet.appendChild(desc);
 
       appendGroupLabel(sheet, '① 滴几份净水小帮手（不加会有浑水或发霉差异）');
@@ -2487,37 +2529,40 @@ function bootstrap(): void {
         for (const f of grp.items) {
           const active = genesis.recipe.starterFlora.indexOf(f.id) !== -1;
           const holding = activeStep6Seedling === f.id;
+          const spCount = eco.getStep6FloraCount(f.id);
+          const spCap = STEP6_FLORA_CAPS[f.id];
+          const shortName = f.label.split(' ')[1];
           const fb = document.createElement('button');
           fb.className = `pill-btn${holding || active ? ' active' : ''}`;
-          fb.textContent = holding ? `🌱 准备种:${f.label.split(' ')[1]}` : active ? `✓ ${f.label}` : f.label;
+          fb.textContent = holding
+            ? `🌱 点缸种:${shortName} (${spCount}/${spCap})`
+            : active
+              ? `✓ ${f.label} (${spCount}/${spCap})`
+              : f.label;
           fb.addEventListener('click', () => {
             audio.initOnGesture();
             if (active && activeStep6Seedling === f.id) {
               genesis.toggleStarterFlora(f.id, true);
               activeStep6Seedling = null;
-              eco.applyStarterFlora(
-                genesis.recipe.starterFlora,
-                false,
-                genesis.recipe.microbePioneers.indexOf('biolum_spore') !== -1
-              );
-              showToast(`已从首发阵容移出「${f.label.split(' ')[1]}」`);
+              eco.removeStep6FloraSpecies(f.id);
+              showToast(`已从首发阵容移出「${shortName}」（其他已种植物保持不变）`);
             } else {
               const res = active
                 ? 'added'
                 : genesis.addStarterFloraIfRoom(f.id, true);
               if (res === 'full') {
-                showToast(`首发苗床限选 ${genesis.maxCuratedFlora} 丛以保美感！再点已选种类可取消腾出位置`);
+                showToast(`首发苗床限选 ${genesis.maxCuratedFlora} 种以保美感！再点已选种类可移出腾位`);
                 return;
               }
               activeStep6Seedling = f.id;
               if (f.id === 'carpet') genesis.needsRebake = true;
-              eco.applyStarterFlora(
-                genesis.recipe.starterFlora,
-                false,
+              eco.ensureStep6FloraSeeded(
+                f.id,
                 genesis.recipe.microbePioneers.indexOf('biolum_spore') !== -1
               );
+              const nowCount = eco.getStep6FloraCount(f.id);
               audio.playPlantSilt();
-              showToast(`已选中「${f.label.split(' ')[1]}」· 轻点缸内对应位置可多点种一株`);
+              showToast(`已拿起「${shortName}」(${nowCount}/${spCap}) · 轻点缸内可继续点种或挪位`);
             }
             renderHud();
           });

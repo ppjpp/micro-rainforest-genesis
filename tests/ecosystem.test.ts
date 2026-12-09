@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EcosystemEngine, GRID_COLS, GRID_ROWS, getStemJoints } from '../src/pixel/EcosystemEngine';
+import { EcosystemEngine, GRID_COLS, GRID_ROWS, STEP6_FLORA_CAPS, getStemJoints } from '../src/pixel/EcosystemEngine';
 import { WATER_Y, WORLD_H, WORLD_W } from '../src/pixel/palette';
 import { computeSandProfile } from '../src/pixel/WorldBaker';
 
@@ -163,5 +163,54 @@ describe('EcosystemEngine v4.0 behaviors', () => {
 
     const secondHit = eco.inspectAt(crab.x, crab.y - 2);
     expect(secondHit?.hadHalo).toBe(false);
+  });
+
+  it('enforces unified Step 6 per-species flora caps (orchid 2, pitcher 3, rotala 5) and preserves hand-placed flora across toggles', () => {
+    const sand = computeSandProfile();
+    const mask = new Uint8Array(WORLD_W * WORLD_H);
+    // Paint a solid rock/wood surface shelf at y=140..160 so land & underside placements succeed
+    for (let y = 140; y <= 160; y++) {
+      for (let x = 100; x <= 540; x++) {
+        mask[y * WORLD_W + x] = 1;
+      }
+    }
+    const eco = new EcosystemEngine(sand, mask, {}, { emptyFlora: true, emptyFauna: true });
+
+    // Orchid: supports 2 distinct orchids, 3rd tap relocates the 2nd
+    expect(STEP6_FLORA_CAPS.orchid).toBe(2);
+    const o1 = eco.placeFloraSeedAt('orchid', 180, 140);
+    const o2 = eco.placeFloraSeedAt('orchid', 260, 140);
+    const o3 = eco.placeFloraSeedAt('orchid', 320, 140);
+    expect(o1.ok && o2.ok && o3.ok).toBe(true);
+    expect(eco.getStep6FloraCount('orchid')).toBe(2);
+    expect(eco.extraDendrobiums).toHaveLength(1);
+    expect(o3.replaced).toBe(true);
+
+    // Pitcher: capped at 3, 4th tap relocates the 3rd
+    expect(STEP6_FLORA_CAPS.pitcher).toBe(3);
+    eco.placeFloraSeedAt('pitcher', 180, 162);
+    eco.placeFloraSeedAt('pitcher', 240, 162);
+    eco.placeFloraSeedAt('pitcher', 300, 162);
+    const p4 = eco.placeFloraSeedAt('pitcher', 360, 162);
+    expect(eco.getStep6FloraCount('pitcher')).toBe(3);
+    expect(p4.replaced).toBe(true);
+
+    // Rotala: capped at 5 clusters
+    expect(STEP6_FLORA_CAPS.rotala).toBe(5);
+    for (let i = 0; i < 6; i++) {
+      eco.placeFloraSeedAt('rotala', 140 + i * 50, WATER_Y + 30);
+    }
+    expect(eco.getStep6FloraCount('rotala')).toBe(5);
+
+    // Non-destructive toggle: adding flytrap does not wipe hand-placed orchids or pitchers
+    eco.ensureStep6FloraSeeded('flytrap', false);
+    expect(eco.getStep6FloraCount('orchid')).toBe(2);
+    expect(eco.getStep6FloraCount('pitcher')).toBe(3);
+    expect(eco.getStep6FloraCount('flytrap')).toBe(1);
+
+    // Removing pitcher only removes pitchers
+    eco.removeStep6FloraSpecies('pitcher');
+    expect(eco.getStep6FloraCount('pitcher')).toBe(0);
+    expect(eco.getStep6FloraCount('orchid')).toBe(2);
   });
 });
