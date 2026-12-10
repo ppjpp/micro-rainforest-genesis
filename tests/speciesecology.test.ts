@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   ECO_DAY_SEC,
+  FEED_REQUIRED_SPECIES,
   HUNGRY_ROLE_EFFICIENCY,
   HUNGRY_SPEED_MULTIPLIER,
   SATIETY_OFFLINE_FLOOR,
   SATIETY_SELF_SUSTAIN_FLOOR,
+  SELF_SUSTAINING_SPECIES,
   applyOfflineSatietyDecay,
   computeDiminishingWeight,
   computeSpeciesRoles,
@@ -16,6 +18,9 @@ import {
   stepSpeciesEcology,
 } from '../src/engine/SpeciesEcology';
 import { stepNitrateBalance } from '../src/engine/MicroClimateLoop';
+import { EcosystemEngine } from '../src/pixel/EcosystemEngine';
+import { WORLD_H, WORLD_W } from '../src/pixel/palette';
+import type { StarterFaunaId } from '../src/pixel/WorldRecipe';
 
 describe('SpeciesEcology diminishing returns & roles', () => {
   it('computes diminishing weight E(n) and caps at 3.0', () => {
@@ -139,5 +144,138 @@ describe('Stateful nitrate balance', () => {
       });
     }
     expect(no3).toBeLessThan(highNo3);
+  });
+});
+
+describe('Species Ecology Closed-Loop Contract', () => {
+  const makeBareEco = () =>
+    new EcosystemEngine(
+      new Float32Array(WORLD_W).fill(290),
+      new Uint8Array(WORLD_W * WORLD_H),
+      {},
+      { waterY: 210, emptyFlora: true, emptyFauna: true }
+    );
+
+  it('every FEED_REQUIRED_SPECIES eats its target food in EcosystemEngine and raises satiety', () => {
+    for (const sp of FEED_REQUIRED_SPECIES) {
+      const eco = makeBareEco();
+      eco.introduceFaunaSpecies(sp as StarterFaunaId);
+      eco.eatenFeedEvents = [];
+
+      if (sp === 'tetra') {
+        const t = eco.tetras[0];
+        eco.pellets.push({ x: t.x + 2, y: t.y, vx: 0, vy: 0, settled: false, eaten: false, age: 0 });
+      } else if (sp === 'vampire_crab') {
+        const c = eco.amphibiousCritters[0];
+        eco.pellets.push({ x: c.x + 4, y: eco.waterY + 4, vx: 0, vy: 0, settled: true, eaten: false, age: 0 });
+      } else if (sp === 'fire_newt') {
+        const n = eco.amphibiousCritters[0];
+        n.state = 'swim';
+        eco.pellets.push({ x: n.x + 6, y: n.y, vx: 0, vy: 0, settled: false, eaten: false, age: 0 });
+      } else if (sp === 'cobalt_frog' || sp === 'golden_frog') {
+        const f = eco.frogs[0];
+        f.state = 'idle';
+        eco.fruitFlies.push({
+          id: 999,
+          x: f.x + 12,
+          y: f.y - 6,
+          vx: 0,
+          vy: 0,
+          anchorX: f.x + 12,
+          anchorY: f.y - 6,
+          phase: 0,
+          caught: false,
+          age: 0,
+        });
+      }
+
+      for (let i = 0; i < 40 && !eco.eatenFeedEvents.some((ev) => ev.species === sp); i++) {
+        eco.step(0.05);
+      }
+
+      const matched = eco.eatenFeedEvents.find((ev) => ev.species === sp);
+      expect(matched, `${sp} must produce an eatenFeedEvent`).toBeDefined();
+      const baseState = createSpeciesEcologyState([sp], 20);
+      const fedState = feedSpeciesSatiety(baseState, matched!.species, matched!.foodType);
+      expect(getSpeciesSatiety(fedState, sp)).toBeGreaterThan(20);
+    }
+  });
+
+  it('every SELF_SUSTAINING_SPECIES survives clean tank with woodBiofilm without starvation', () => {
+    let state = createSpeciesEcologyState([...SELF_SUSTAINING_SPECIES], 50);
+    const counts: Record<string, number> = {};
+    for (const sp of SELF_SUSTAINING_SPECIES) counts[sp] = 2;
+    const steps = Math.ceil((ECO_DAY_SEC * 2) / 10);
+    for (let i = 0; i < steps; i++) {
+      const res = stepSpeciesEcology(
+        state,
+        {
+          counts,
+          algaePct: 0,
+          greenWater: 0,
+          decayingPellets: 0,
+          woodBiofilm: 0.05,
+          dryLeafCount: 0,
+          sanctuaryLock: false,
+        },
+        10
+      );
+      state = res.nextState;
+      expect(res.starvedSpeciesId).toBeNull();
+    }
+    for (const sp of SELF_SUSTAINING_SPECIES) {
+      expect(getSpeciesSatiety(state, sp)).toBeGreaterThanOrEqual(SATIETY_SELF_SUSTAIN_FLOOR);
+    }
+  });
+
+  it('preserves DryLeaf lastAquaticEater attribution even if grazer moves away on final tick', () => {
+    const eco = makeBareEco();
+    eco.introduceFaunaSpecies('shrimp');
+    const sh = eco.shrimps[0];
+    eco.dryLeaves.push({
+      x: sh.x,
+      y: sh.y,
+      vx: 0,
+      vy: 0,
+      inWater: true,
+      settled: true,
+      phase: 0,
+      shade: 0,
+      age: 50,
+      life: 55,
+      tanninReleased: true,
+    });
+    eco.eatenFeedEvents = [];
+    eco.step(0.05);
+    expect(eco.dryLeaves[0].lastAquaticEater).toBe('shrimp');
+
+    // Move shrimp away before the final decomposition tick
+    sh.x += 120;
+    eco.dryLeaves[0].age = eco.dryLeaves[0].life - 0.01;
+    eco.step(0.05);
+    expect(eco.dryLeaves.length).toBe(0);
+    expect(eco.eatenFeedEvents.some((ev) => ev.species === 'shrimp')).toBe(true);
+  });
+
+  it('scales snail movement speed via EcosystemEngine.speciesSpeedMult', () => {
+    const ecoNormal = makeBareEco();
+    const ecoSlow = makeBareEco();
+    ecoNormal.introduceFaunaSpecies('snail');
+    ecoSlow.introduceFaunaSpecies('snail');
+    ecoNormal.snails[0].x = 220;
+    ecoNormal.snails[0].dir = 1;
+    ecoSlow.snails[0].x = 220;
+    ecoSlow.snails[0].dir = 1;
+    ecoNormal.speciesSpeedMult = { snail: 1.0 };
+    ecoSlow.speciesSpeedMult = { snail: 0.5 };
+
+    for (let i = 0; i < 10; i++) {
+      ecoNormal.step(0.05);
+      ecoSlow.step(0.05);
+    }
+    const normalDx = ecoNormal.snails[0].x - 220;
+    const slowDx = ecoSlow.snails[0].x - 220;
+    expect(normalDx).toBeGreaterThan(1.5);
+    expect(slowDx).toBeCloseTo(normalDx * 0.5, 2);
   });
 });

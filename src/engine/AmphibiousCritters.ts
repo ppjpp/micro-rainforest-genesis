@@ -133,8 +133,9 @@ export function stepAmphibiousCritters(
   sandYAt?: (x: number) => number,
   worldWidth = 640,
   pellets?: AmphibiousFoodPellet[],
-  onCrabEatPellet?: (x: number, y: number) => void,
-  nav?: AmphibiousNavHints
+  onCrabEatPellet?: (x: number, y: number, species?: AmphibiousSpecies) => void,
+  nav?: AmphibiousNavHints,
+  speciesSpeedMult?: Record<string, number>
 ): void {
   const dt = Math.max(0, Math.min(2.0, Number.isFinite(dtSec) ? dtSec : 0));
   let minX = clamp(waterfallX - 120, 28, Math.max(28, worldWidth - 140));
@@ -153,7 +154,6 @@ export function stepAmphibiousCritters(
       maxX = Math.max(maxX, clamp(wx + 24, 28, worldWidth - 28));
     }
   }
-  const smoothK = Math.min(1, dt * 6.0);
 
   const floorAt = (x: number): number => {
     const raw = sandYAt ? sandYAt(x) : waterY + 42;
@@ -199,19 +199,21 @@ export function stepAmphibiousCritters(
 
   for (let i = 0; i < critters.length; i++) {
     const c = critters[i];
-    c.phase += dt * 3.2;
-    c.stateTimer -= dt;
+    const cdt = dt * (speciesSpeedMult?.[c.species] ?? 1);
+    const cSmoothK = Math.min(1, cdt * 6.0);
+    c.phase += cdt * 3.2;
+    c.stateTimer -= cdt;
 
     if (c.species === 'vampire_crab') {
       const curRock = queryDirectFoothold(c.x, waterY + 2, waterY - 18, waterY + 10);
 
-      // Check for nearby shrimp pellets dropped in water so crab eagerly forages them
+      // Check for nearby shallow shrimp pellets within vertical reach so shore crabs cannot telekinetically eat deep benthic pellets
       let targetPellet: AmphibiousFoodPellet | null = null;
       if (pellets && pellets.length > 0) {
         let bestDist = 170;
         for (let pi = 0; pi < pellets.length; pi++) {
           const pel = pellets[pi];
-          if (pel.eaten || pel.y < waterY - 2) continue;
+          if (pel.eaten || pel.y < waterY - 2 || Math.abs(pel.y - c.y) > 26) continue;
           const d = Math.abs(pel.x - c.x);
           if (d < bestDist) {
             bestDist = d;
@@ -222,30 +224,30 @@ export function stepAmphibiousCritters(
 
       if (targetPellet) {
         const dx = targetPellet.x - c.x;
-        if (Math.abs(dx) <= 10) {
+        if (Math.abs(dx) <= 10 && Math.abs(targetPellet.y - c.y) <= 26) {
           targetPellet.eaten = true;
           c.state = 'claw_wave';
           c.desiredDepthLayer = 'front';
           c.stateTimer = 2.6;
-          onCrabEatPellet?.(c.x, c.y);
+          onCrabEatPellet?.(c.x, c.y, 'vampire_crab');
           continue;
         }
         c.state = 'shore_patrol';
         c.desiredDepthLayer = 'front';
         c.facing = dx >= 0 ? 1 : -1;
-        const chaseX = clamp(c.x + c.facing * 28 * dt, minX, maxX);
+        const chaseX = clamp(c.x + c.facing * 28 * cdt, minX, maxX);
         const chaseRock = queryDirectFoothold(chaseX, waterY + 2, waterY - 18, waterY + 10);
         c.x = chaseX;
         const targetY = chaseRock
           ? clamp(chaseRock.y, waterY - 18, waterY + 6)
           : waterY + 5;
-        c.y += (targetY - c.y) * smoothK;
+        c.y += (targetY - c.y) * cSmoothK;
         c.y = clamp(c.y, chaseRock ? waterY - 18 : waterY + 2, waterY + 6);
         continue;
       }
 
       if (c.state === 'shore_patrol') {
-        const nextX = c.x + c.facing * 16 * dt;
+        const nextX = c.x + c.facing * 16 * cdt;
         let nextRock: { x: number; y: number } | null = null;
         if (nextX < minX || nextX > maxX) {
           c.facing = nextX < minX ? 1 : -1;
@@ -257,10 +259,10 @@ export function stepAmphibiousCritters(
           c.x = nextX;
           if (stepOk && nextRock) {
             const targetY = clamp(nextRock.y, waterY - 18, waterY + 6);
-            c.y += (targetY - c.y) * smoothK;
+            c.y += (targetY - c.y) * cSmoothK;
           } else {
             // Smoothly wade along the shallow water edge across rock gaps instead of getting pinned at waterfallX
-            c.y += (waterY + 5 - c.y) * smoothK;
+            c.y += (waterY + 5 - c.y) * cSmoothK;
           }
         }
         c.y = clamp(c.y, curRock || nextRock ? waterY - 18 : waterY + 2, waterY + 6);
@@ -279,7 +281,7 @@ export function stepAmphibiousCritters(
         }
       } else if (c.state === 'claw_wave') {
         const targetY = curRock ? clamp(curRock.y, waterY - 18, waterY + 2) : waterY + 4;
-        c.y += (targetY - c.y) * smoothK;
+        c.y += (targetY - c.y) * cSmoothK;
         c.y = clamp(c.y, curRock ? waterY - 18 : waterY + 2, waterY + 6);
         if (c.stateTimer <= 0) {
           c.state = 'shore_patrol';
@@ -287,7 +289,7 @@ export function stepAmphibiousCritters(
         }
       } else {
         // wade_bubble
-        c.y = clamp(c.y + 4 * dt, waterY + 2, waterY + 6);
+        c.y = clamp(c.y + 4 * cdt, waterY + 2, waterY + 6);
         if (c.stateTimer <= 0) {
           const ledgeWp = pickNearestWaypoint(nav?.waterfallLedges, c.x, 8);
           const shoreWp = pickNearestWaypoint(nav?.shoreLandings, c.x, 8);
@@ -305,15 +307,54 @@ export function stepAmphibiousCritters(
     } else if (c.species === 'fire_newt') {
       const floorY = floorAt(c.x);
       const swimMidY = Math.min(floorY - 2, waterY + 22);
+
+      let newtPellet: AmphibiousFoodPellet | null = null;
+      if (pellets && pellets.length > 0) {
+        let bestDist = 175;
+        for (let pi = 0; pi < pellets.length; pi++) {
+          const pel = pellets[pi];
+          if (pel.eaten || pel.y < waterY + 8) continue;
+          const d = Math.hypot(pel.x - c.x, pel.y - c.y);
+          if (d < bestDist) {
+            bestDist = d;
+            newtPellet = pel;
+          }
+        }
+      }
+      if (newtPellet && (c.state === 'swim' || c.state === 'dive_in')) {
+        const dx = newtPellet.x - c.x;
+        const dy = newtPellet.y - c.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= 12) {
+          newtPellet.eaten = true;
+          c.state = 'swim';
+          c.desiredDepthLayer = 'front';
+          c.stateTimer = 2.8;
+          onCrabEatPellet?.(c.x, c.y, 'fire_newt');
+          continue;
+        }
+        c.state = 'swim';
+        c.desiredDepthLayer = 'front';
+        if (Math.abs(dx) > 1.5) c.facing = dx >= 0 ? 1 : -1;
+        const step = Math.min(dist, 30 * cdt);
+        c.x = clamp(c.x + (dx / Math.max(0.001, dist)) * step, minX, maxX);
+        c.y = clamp(c.y + (dy / Math.max(0.001, dist)) * step, waterY + 6, floorAt(c.x));
+        continue;
+      }
+      if (newtPellet && c.state === 'bask') {
+        c.state = 'dive_in';
+        c.stateTimer = Math.min(c.stateTimer, 0.5);
+      }
+
       if (c.state === 'swim') {
-        c.x += c.facing * 20 * dt;
+        c.x += c.facing * 20 * cdt;
         if (c.x < minX || c.x > maxX) {
           c.facing = c.x < minX ? 1 : -1;
           c.x = clamp(c.x, minX, maxX);
           c.desiredDepthLayer = Math.sin(c.phase * 0.65) < -0.15 ? 'back' : 'front';
         }
         const desiredY = clamp(swimMidY + Math.sin(c.phase * 1.4) * 5, waterY + 8, floorY);
-        c.y += (desiredY - c.y) * Math.min(1, dt * 4.5);
+        c.y += (desiredY - c.y) * Math.min(1, cdt * 4.5);
         if (c.stateTimer <= 0) {
           // Only climb out when a solid shoreline rock/wood slope exists directly at c.x
           const shore = queryDirectFoothold(c.x, waterY - 2, waterY - 12, waterY + 4);
@@ -336,9 +377,9 @@ export function stepAmphibiousCritters(
           c.stateTimer = 1.0;
         } else {
           // Crawl along the actual rock surface directly onto shore.x / shore.y
-          c.x += (shore.x - c.x) * Math.min(1, dt * 4.0);
+          c.x += (shore.x - c.x) * Math.min(1, cdt * 4.0);
           const goalY = clamp(shore.y, waterY - 12, waterY - 2);
-          c.y += (goalY - c.y) * Math.min(1, dt * 2.8);
+          c.y += (goalY - c.y) * Math.min(1, cdt * 2.8);
           if (c.stateTimer <= 0) {
             c.x = shore.x;
             c.y = goalY;
@@ -353,7 +394,7 @@ export function stepAmphibiousCritters(
           c.state = 'dive_in';
           c.stateTimer = 1.0;
         } else {
-          c.y += (clamp(shore.y, waterY - 12, waterY - 2) - c.y) * smoothK;
+          c.y += (clamp(shore.y, waterY - 12, waterY - 2) - c.y) * cSmoothK;
           if (c.stateTimer <= 0) {
             c.state = 'dive_in';
             c.stateTimer = 1.4;
@@ -362,7 +403,7 @@ export function stepAmphibiousCritters(
       } else {
         // dive_in
         const goalY = clamp(swimMidY, waterY + 10, floorY);
-        c.y += (goalY - c.y) * Math.min(1, dt * 2.8);
+        c.y += (goalY - c.y) * Math.min(1, cdt * 2.8);
         if (c.stateTimer <= 0) {
           c.y = goalY;
           c.state = 'swim';
@@ -376,6 +417,15 @@ export function stepAmphibiousCritters(
       const resolveGobyY = (qx: number): { y: number; onWetRock: boolean } => {
         const nearWaterfall = Math.abs(qx - waterfallX) <= 78;
         const minAllowedY = nearWaterfall ? waterY - 6 : waterY + 4;
+        const nearRock = queryDirectFoothold(
+          qx,
+          clamp(c.y, minAllowedY, floorY),
+          minAllowedY,
+          floorY
+        );
+        if (nearRock) {
+          return { y: nearRock.y, onWetRock: true };
+        }
         const rock = queryDirectFoothold(qx, waterY + 2, minAllowedY, floorY);
         if (rock) {
           return { y: rock.y, onWetRock: true };
@@ -383,45 +433,92 @@ export function stepAmphibiousCritters(
         return { y: floorY, onWetRock: false };
       };
 
+      const approachY = (targetY: number, rate: number, maxSpeedPxPerSec: number) => {
+        const diff = targetY - c.y;
+        if (Math.abs(diff) <= 0.35) {
+          c.y = targetY;
+          return;
+        }
+        const rawStep = diff * Math.min(1, cdt * rate);
+        const maxStep = maxSpeedPxPerSec * cdt;
+        c.y += clamp(rawStep, -maxStep, maxStep);
+      };
+
+      let gobyPellet: AmphibiousFoodPellet | null = null;
+      if (pellets && pellets.length > 0) {
+        let bestDist = 155;
+        for (let pi = 0; pi < pellets.length; pi++) {
+          const pel = pellets[pi];
+          if (pel.eaten || !pel.settled || pel.y < waterY + 8) continue;
+          const d = Math.abs(pel.x - c.x);
+          if (d < bestDist) {
+            bestDist = d;
+            gobyPellet = pel;
+          }
+        }
+      }
+      if (gobyPellet) {
+        const dx = gobyPellet.x - c.x;
+        const dy = gobyPellet.y - c.y;
+        if (Math.abs(dx) <= 10 && Math.abs(dy) <= 14) {
+          gobyPellet.eaten = true;
+          c.state = 'cling';
+          c.desiredDepthLayer = 'front';
+          c.stateTimer = 2.4;
+          onCrabEatPellet?.(c.x, c.y, 'stiphodon_goby');
+          c.y = clamp(c.y, waterY - 6, floorY);
+          continue;
+        }
+        c.state = 'wet_graze';
+        c.desiredDepthLayer = 'front';
+        if (Math.abs(dx) > 1.0) c.facing = dx >= 0 ? 1 : -1;
+        c.x = clamp(c.x + c.facing * 22 * cdt, minX, maxX);
+        const goalY = clamp(gobyPellet.y, waterY + 6, floorAt(c.x));
+        approachY(goalY, 5.0, 26);
+        c.y = clamp(c.y, waterY - 6, floorAt(c.x));
+        continue;
+      }
+
       if (c.state === 'cling') {
         c.x = clamp(c.x, minX, maxX);
         const target = resolveGobyY(c.x);
-        c.y += (target.y - c.y) * smoothK;
+        approachY(target.y, 4.5, 22);
         if (c.stateTimer <= 0) {
           c.state = 'wet_graze';
           c.stateTimer = 2.6;
         }
       } else if (c.state === 'wet_graze') {
-        c.x += c.facing * 10 * dt;
+        c.x += c.facing * 9 * cdt;
         if (c.x < minX || c.x > maxX) {
           c.facing = c.x < minX ? 1 : -1;
           c.x = clamp(c.x, minX, maxX);
           c.desiredDepthLayer = Math.sin(c.phase * 0.73) < -0.15 ? 'back' : 'front';
         }
         const target = resolveGobyY(c.x);
-        c.y += (target.y - c.y) * smoothK;
+        approachY(target.y, 4.0, 20);
         if (c.stateTimer <= 0) {
           c.state = 'hop';
           c.desiredDepthLayer = Math.sin(c.phase * 0.73) < -0.15 ? 'back' : 'front';
           c.stateTimer = 0.95;
         }
       } else {
-        // Short benthic dart/hop between stones (never leaping into thin air above open water)
-        c.x += c.facing * 24 * dt;
+        // Single smooth parabolic benthic hop between stones (no multi-bounce sine jitter or landing snap)
+        const hopDuration = 0.95;
+        c.x += c.facing * 20 * cdt;
         if (c.x < minX || c.x > maxX) {
           c.facing = c.x < minX ? 1 : -1;
           c.x = clamp(c.x, minX, maxX);
           c.desiredDepthLayer = Math.sin(c.phase * 0.73) < -0.15 ? 'back' : 'front';
         }
         const target = resolveGobyY(c.x);
-        const hopHeight = target.onWetRock ? 3.5 : 5.0;
+        const hopProgress = clamp(1 - Math.max(0, c.stateTimer) / hopDuration, 0, 1);
+        const hopHeight = target.onWetRock ? 3.5 : 4.5;
         const hopY = Math.max(
           target.onWetRock ? waterY - 6 : waterY + 6,
-          target.y - Math.abs(Math.sin(c.phase * 1.6)) * hopHeight
+          target.y - Math.sin(hopProgress * Math.PI) * hopHeight
         );
-        c.y += (hopY - c.y) * Math.min(1, dt * 10);
+        approachY(hopY, 6.5, 32);
         if (c.stateTimer <= 0) {
-          c.y = target.y;
           c.state = 'cling';
           c.stateTimer = 3.8;
         }

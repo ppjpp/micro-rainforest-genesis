@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  CUTSCENE_SKIP_GRACE_SEC,
   MAX_CUTSCENE_QUEUE,
   computeCutsceneEnvelope,
   createCutsceneDirectorState,
@@ -12,13 +13,13 @@ import {
 describe('CutsceneDirector', () => {
   it('verifies durations, zoom boosts, letterbox flags, and ForestReactionCue across all 7 kinds', () => {
     const expectedDurations: Record<CutsceneKind, number> = {
-      genesis_opening: 2.6,
-      wonder_unlock: 2.2,
-      mutation_awaken: 2.4,
-      offspring_born: 2.2,
-      weather_shift: 1.8,
-      rare_visitor: 2.0,
-      offline_timelapse: 2.4,
+      genesis_opening: 4.8,
+      wonder_unlock: 4.6,
+      mutation_awaken: 4.8,
+      offspring_born: 4.5,
+      weather_shift: 3.8,
+      rare_visitor: 4.4,
+      offline_timelapse: 4.6,
     };
 
     const kinds = Object.keys(expectedDurations) as CutsceneKind[];
@@ -92,5 +93,23 @@ describe('CutsceneDirector', () => {
     expect(skipped.skippedKind).toBe('wonder_unlock');
     expect(skipped.nextState.active?.request.kind).toBe('offspring_born');
     expect(skipped.nextState.queue).toHaveLength(1);
+  });
+
+  it('blocks accidental tap-to-skip during the initial grace window when respectGrace is enabled', () => {
+    let st = createCutsceneDirectorState();
+    st = enqueueCutscene(st, { kind: 'wonder_unlock', title: '林间彩虹', subtitle: '晨雾成虹' });
+    st = stepCutsceneDirector(st, 0.3).nextState;
+
+    const blocked = skipActiveCutscene(st, { respectGrace: true });
+    expect(blocked.skippedKind).toBeNull();
+    expect(blocked.nextState.active?.request.kind).toBe('wonder_unlock');
+
+    st = stepCutsceneDirector(st, 0.4).nextState;
+    st = stepCutsceneDirector(st, 0.4).nextState;
+    expect(st.active?.elapsedSec).toBeGreaterThanOrEqual(CUTSCENE_SKIP_GRACE_SEC);
+
+    const allowed = skipActiveCutscene(st, { respectGrace: true });
+    expect(allowed.skippedKind).toBe('wonder_unlock');
+    expect(allowed.nextState.active).toBeNull();
   });
 });

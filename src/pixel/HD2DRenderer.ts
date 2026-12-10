@@ -3275,7 +3275,7 @@ export class HD2DRenderer {
         ctx.fillRect(tailX, dy - 1 + wag, 2, 1);
         ctx.fillStyle = 'rgba(235, 92, 54, 0.78)';
         ctx.fillRect(tailX - c.facing * 2, dy - 1 - wag, 1, 1);
-      } else if (c.species === 'stiphodon_goby' && Math.sin(t * 9 + c.phase) > 0.1) {
+      } else if (c.species === 'stiphodon_goby' && Math.sin(t * 4.5 + c.phase) > 0.35) {
         ctx.fillStyle = 'rgba(136, 232, 245, 0.55)';
         ctx.fillRect(dx - c.facing * 1, dy - 1, 1, 1);
       }

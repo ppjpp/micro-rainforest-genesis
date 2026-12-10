@@ -112,7 +112,14 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
   titleEl.textContent = `开缸准备 · 第 ${step} / 7 步`;
   const subEl = document.createElement('div');
   subEl.className = 'tank-badge-sub';
-  subEl.textContent = step < 7 ? guide.title : `D${Math.floor(ctx.genesis.getCyclingSnapshot().day)} · 养水小观察`;
+  if (step === 7) {
+    const s7 = ctx.genesis.getCyclingSnapshot();
+    const s7DayLabel = s7.isCycled && s7.day >= 14 ? '已完成 · 第 14 日' : `第 ${s7.dayInt}/14 日`;
+    subEl.id = 'step7-header-sub';
+    subEl.textContent = `${s7DayLabel} · 养水小观察`;
+  } else {
+    subEl.textContent = guide.title;
+  }
   badge.appendChild(titleEl);
   badge.appendChild(subEl);
 
@@ -600,7 +607,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
     const upperCount = ctx.genesis.recipe.starterFlora.filter((id) => upperIds.indexOf(id) !== -1).length;
     const lowerCount = floraCount - upperCount;
     appendGroupLabel(
-      sheet,
+      body,
       `② 精选花草 (${floraCount}/${ctx.genesis.maxCuratedFlora}) · 上层冠层 ${upperCount} · 水下/岸边 ${lowerCount}`
     );
     if (floraCount > 0 && upperCount === 0) {
@@ -701,14 +708,15 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
   } else {
     const snap = ctx.genesis.getCyclingSnapshot();
     const actInfo = getStep7EvolutionAct(snap.day, snap.isCycled);
+    const dayBadgeText = snap.isCycled && snap.day >= 14 ? '已完成 · 第 14 日' : `第 ${snap.dayInt}/14 日`;
     ctx.session.step7LastRenderedAct = actInfo.act;
-    ctx.setLastTimelapseDoneRendered(snap.isCycled);
+    ctx.setLastTimelapseDoneRendered(snap.isCycled && snap.day >= 11);
 
     const topRow = document.createElement('div');
     topRow.className = 'cycling-top-row';
     const banner = document.createElement('div');
     banner.className = 'timelapse-banner';
-    banner.textContent = `${actInfo.badge} · 第 ${snap.dayInt}/14 日 · ${actInfo.diary}`;
+    banner.textContent = `${actInfo.badge} · ${dayBadgeText} · ${actInfo.diary}`;
     ctx.cyclingDom.timelapseBannerEl = banner;
 
     const dial = document.createElement('div');
@@ -810,7 +818,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
       body.appendChild(act2Row);
     } else {
       appendGroupLabel(
-        sheet,
+        body,
         actInfo.act === 3
           ? `🦐 第三幕 · 先遣试水（点选后轻点缸内水面亲手放生 · 承载 ${ctx.genesis.getStep7BioLoad().toFixed(1)}/4.5）`
           : `🐸 第四幕 · 群落安家（点选后轻点缸内亲手放生 · 承载 ${ctx.genesis.getStep7BioLoad().toFixed(1)}/4.5）`
@@ -1010,7 +1018,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
 
     body.appendChild(labDrawer);
 
-    if (actInfo.act === 4 || snap.isCycled) {
+    if (actInfo.act === 4 || (snap.isCycled && snap.day >= 11)) {
       const nameInp = document.createElement('input');
       nameInp.className = 'name-input';
       nameInp.type = 'text';
@@ -1057,10 +1065,11 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
     nav.appendChild(nextBtn);
   } else {
     const snapNow = ctx.genesis.getCyclingSnapshot();
+    const readyToLaunch = snapNow.isCycled && snapNow.day >= 11;
     const finishBtn = document.createElement('button');
     finishBtn.id = 'btn-genesis-launch';
-    finishBtn.className = `pill-btn${snapNow.isCycled ? ' primary-glow' : ''}`;
-    finishBtn.textContent = snapNow.isCycled ? '✨ 水清气稳 · 开启造物主纪元' : '⚠️ 提前强行开缸';
+    finishBtn.className = `pill-btn${readyToLaunch ? ' primary-glow' : ''}`;
+    finishBtn.textContent = readyToLaunch ? '✨ 水清气稳 · 开启造物主纪元' : '⚠️ 提前强行开缸';
     finishBtn.addEventListener('click', () => {
       ctx.audio.initOnGesture();
       ctx.launchPlayWorld();

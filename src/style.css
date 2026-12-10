@@ -1174,15 +1174,21 @@ body {
 
 .wonders-card {
   max-height: 82vh;
+  overflow: hidden;
   gap: 8px;
 }
 
 .wonders-grid {
+  flex: 1 1 auto;
+  min-height: 0;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 6px;
   max-height: 360px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   padding-right: 2px;
 }
 
@@ -1264,15 +1270,21 @@ body {
 }
 
 .bio-list {
+  flex: 1 1 auto;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 7px;
   max-height: 360px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   padding-right: 2px;
 }
 
 .bio-summary-bar {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1294,6 +1306,7 @@ body {
 }
 
 .bio-card {
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 5px;

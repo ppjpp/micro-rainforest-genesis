@@ -57,15 +57,16 @@ export interface CutsceneStepResult {
 }
 
 export const MAX_CUTSCENE_QUEUE = 2;
+export const CUTSCENE_SKIP_GRACE_SEC = 0.9;
 
-const CUTSCENE_DURATIONS: Record<CutsceneKind, number> = {
-  genesis_opening: 2.6,
-  wonder_unlock: 2.2,
-  mutation_awaken: 2.4,
-  offspring_born: 2.2,
-  weather_shift: 1.8,
-  rare_visitor: 2.0,
-  offline_timelapse: 2.4,
+export const CUTSCENE_DURATIONS: Record<CutsceneKind, number> = {
+  genesis_opening: 4.8,
+  wonder_unlock: 4.6,
+  mutation_awaken: 4.8,
+  offspring_born: 4.5,
+  weather_shift: 3.8,
+  rare_visitor: 4.4,
+  offline_timelapse: 4.6,
 };
 
 const CUTSCENE_ZOOM_BOOST: Record<CutsceneKind, number> = {
@@ -173,8 +174,8 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
 export function computeCutsceneEnvelope(progress: number): number {
   const p = Math.max(0, Math.min(1, progress));
   if (p <= 0 || p >= 1) return 0;
-  if (p < 0.22) return smoothstep(0, 0.22, p);
-  if (p > 0.78) return 1 - smoothstep(0.78, 1, p);
+  if (p < 0.14) return smoothstep(0, 0.14, p);
+  if (p > 0.86) return 1 - smoothstep(0.86, 1, p);
   return 1;
 }
 
@@ -324,11 +325,21 @@ export function stepCutsceneDirector(
   };
 }
 
-export function skipActiveCutscene(state: CutsceneDirectorState): {
+export function canSkipActiveCutscene(state: CutsceneDirectorState): boolean {
+  return Boolean(state.active && state.active.elapsedSec >= CUTSCENE_SKIP_GRACE_SEC);
+}
+
+export function skipActiveCutscene(
+  state: CutsceneDirectorState,
+  options?: { respectGrace?: boolean }
+): {
   nextState: CutsceneDirectorState;
   skippedKind: CutsceneKind | null;
 } {
   if (!state.active) {
+    return { nextState: state, skippedKind: null };
+  }
+  if (options?.respectGrace && state.active.elapsedSec < CUTSCENE_SKIP_GRACE_SEC) {
     return { nextState: state, skippedKind: null };
   }
   const skippedKind = state.active.request.kind;

@@ -57,6 +57,8 @@ export interface SpeciesEcologyStepInput {
   algaePct: number;
   greenWater: number;
   decayingPellets: number;
+  woodBiofilm?: number;
+  dryLeafCount?: number;
   sanctuaryLock: boolean;
   graceProtected?: boolean;
 }
@@ -235,7 +237,11 @@ export function stepSpeciesEcology(
   let statusNote: string | null = null;
 
   const hasNaturalForage =
-    input.algaePct > 8 || input.greenWater > 0.06 || input.decayingPellets > 0;
+    input.algaePct > 3 ||
+    input.greenWater > 0.04 ||
+    input.decayingPellets > 0 ||
+    (input.woodBiofilm ?? 0) > 0.02 ||
+    (input.dryLeafCount ?? 0) > 0;
 
   const speciesIds = Object.keys(input.counts);
   for (let i = 0; i < speciesIds.length; i++) {

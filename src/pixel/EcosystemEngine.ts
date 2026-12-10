@@ -107,6 +107,7 @@ export interface DryLeaf {
   age: number;
   life: number;
   tanninReleased: boolean;
+  lastAquaticEater?: 'shrimp' | 'snail' | 'stiphodon_goby';
 }
 
 export interface FruitFly {
@@ -2352,20 +2353,8 @@ export class EcosystemEngine {
         (qx) => this.sandAt(qx),
         WORLD_W,
         this.pellets,
-        (cx, cy) => {
-          let nearest = this.amphibiousCritters[0];
-          let bestD = Infinity;
-          for (let ai = 0; ai < this.amphibiousCritters.length; ai++) {
-            const ac = this.amphibiousCritters[ai];
-            const d = Math.hypot(ac.x - cx, ac.y - cy);
-            if (d < bestD) {
-              bestD = d;
-              nearest = ac;
-            }
-          }
-          if (nearest) {
-            this.eatenFeedEvents.push({ species: nearest.species, foodType: 'pellet' });
-          }
+        (cx, cy, species) => {
+          this.eatenFeedEvents.push({ species: species ?? 'vampire_crab', foodType: 'pellet' });
           this.hooks.onWaterDrop?.();
           this.particles.push(
             {
@@ -2393,7 +2382,8 @@ export class EcosystemEngine {
         {
           shoreLandings: this.hooks.getShoreLandings?.(),
           waterfallLedges: this.hooks.getWaterfallLedges?.(),
-        }
+        },
+        this.speciesSpeedMult
       );
     }
     this.updateMorpho(sec);
@@ -2559,7 +2549,7 @@ export class EcosystemEngine {
         leaf.tanninReleased = true;
         this.waterTannin = Math.min(0.65, this.waterTannin + 0.035);
       }
-      let aquaticEater: 'shrimp' | 'snail' | null = null;
+      let aquaticEater: 'shrimp' | 'snail' | 'stiphodon_goby' | null = null;
       if (leaf.settled) {
         if (!leaf.inWater) {
           for (const iso of this.isopods) {
@@ -2585,11 +2575,24 @@ export class EcosystemEngine {
               }
             }
           }
+          if (!aquaticEater) {
+            for (const ac of this.amphibiousCritters) {
+              if (ac.species === 'stiphodon_goby' && Math.hypot(ac.x - leaf.x, ac.y - leaf.y) < 16) {
+                leaf.age += sec * 4.5;
+                aquaticEater = 'stiphodon_goby';
+                break;
+              }
+            }
+          }
         }
       }
+      if (aquaticEater) {
+        leaf.lastAquaticEater = aquaticEater;
+      }
       if (leaf.age >= leaf.life) {
-        if (aquaticEater) {
-          this.eatenFeedEvents.push({ species: aquaticEater, foodType: 'pellet' });
+        const finalEater = aquaticEater ?? leaf.lastAquaticEater;
+        if (finalEater) {
+          this.eatenFeedEvents.push({ species: finalEater, foodType: 'pellet' });
         }
         this.dryLeaves.splice(i, 1);
       }
@@ -2621,6 +2624,25 @@ export class EcosystemEngine {
       f.vy *= Math.pow(0.25, sec);
       f.x = Math.max(24, Math.min(WORLD_W - 24, f.x + f.vx * sec));
       f.y = Math.max(28, Math.min(this.waterY - 10, f.y + f.vy * sec));
+      for (let ai = 0; ai < this.amphibiousCritters.length; ai++) {
+        const ac = this.amphibiousCritters[ai];
+        if (ac.species === 'fire_newt' && ac.y <= this.waterY + 10 && Math.hypot(f.x - ac.x, f.y - (ac.y - 4)) < 32) {
+          f.caught = true;
+          this.eatenFeedEvents.push({ species: 'fire_newt', foodType: 'fly' });
+          this.hooks.onTongueSnap?.();
+          this.particles.push({
+            x: ac.x,
+            y: ac.y - 10,
+            vx: 0,
+            vy: -14,
+            color: '#ff9a6e',
+            age: 0,
+            life: 0.55,
+            gravity: 0,
+          });
+          break;
+        }
+      }
     }
 
     for (const trap of this.flytraps) {
@@ -2735,7 +2757,8 @@ export class EcosystemEngine {
     const shouldHide = isNight || toxicStress > 0.35 || this.humidityPct < 55;
 
     for (const f of this.frogs) {
-      f.blinkTimer -= sec;
+      const fSec = sec * (this.speciesSpeedMult[f.species === 'cobalt' ? 'cobalt_frog' : 'golden_frog'] ?? 1);
+      f.blinkTimer -= fSec;
       if (f.blinkTimer <= -0.15) f.blinkTimer = 2.2 + Math.random() * 3.8;
 
       if (!shouldHide && f.state === 'idle') {
@@ -2765,7 +2788,7 @@ export class EcosystemEngine {
         }
       }
 
-      f.stateTimer -= sec;
+      f.stateTimer -= fSec;
 
       if (f.state === 'idle') {
         if (shouldHide) {
@@ -2815,7 +2838,7 @@ export class EcosystemEngine {
           this.hooks.onTongueSnap?.();
         }
       } else if (f.state === 'tongue') {
-        f.tongueProgress += sec / 0.18;
+        f.tongueProgress += fSec / 0.18;
         if (f.tongueProgress >= 1) {
           f.tongueProgress = 0;
           f.tongueTarget = null;
@@ -2846,7 +2869,7 @@ export class EcosystemEngine {
       } else if (f.state === 'leap') {
         const dist = Math.hypot(f.hopTo.x - f.hopFrom.x, f.hopTo.y - f.hopFrom.y);
         const dur = Math.max(0.32, Math.min(0.56, 0.28 + dist * 0.0022));
-        f.hopProgress += sec / dur;
+        f.hopProgress += fSec / dur;
         if (f.hopProgress >= 1) {
           f.x = f.hopTo.x;
           f.y = f.hopTo.y;
@@ -2879,7 +2902,7 @@ export class EcosystemEngine {
         f.x = lerp(f.hopFrom.x, f.hopTo.x, p);
         f.y = lerp(f.hopFrom.y, f.hopTo.y, p) - 4 * arcH * p * (1 - p);
       } else if (f.state === 'bathing') {
-        if (f.y >= this.waterY - 5 && Math.random() < sec * 1.4) {
+        if (f.y >= this.waterY - 5 && Math.random() < fSec * 1.4) {
           this.ripples.push({ x: f.x, radius: 1.5, age: 0, life: 0.75 });
         }
         if (f.stateTimer <= 0 || isNight) {
@@ -3035,6 +3058,7 @@ export class EcosystemEngine {
   }
 
   private updateShrimps(sec: number): void {
+    sec *= this.speciesSpeedMult.shrimp ?? 1;
     for (const sh of this.shrimps) {
       sh.timer -= sec;
       const floorY = this.sandAt(sh.x) - 2;
@@ -3159,6 +3183,7 @@ export class EcosystemEngine {
   }
 
   private updateSnails(sec: number): void {
+    sec *= this.speciesSpeedMult.snail ?? 1;
     const mineralBoost = this.waterSource === 'spring_mineral' ? 1.25 : 1.0;
     for (const sn of this.snails) {
       if (sn.tuckTimer > 0) {

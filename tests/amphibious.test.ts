@@ -261,4 +261,153 @@ describe('AmphibiousCritters', () => {
     expect(goby.y).toBeGreaterThanOrEqual(waterY + 6);
     expect(goby.y).toBeLessThanOrEqual(waterY + 18);
   });
+
+  it('credits exact eating species for crab, fire newt, and stiphodon goby without misattribution', () => {
+    const waterY = 210;
+    const waterfallX = 120;
+    const critters = createInitialAmphibiousCritters(waterY, waterfallX, 640);
+    const crab = critters[0];
+    const newt = critters[1];
+    const goby = critters[2];
+
+    // Crab eats shallow pellet even when newt is closer horizontally -> must credit vampire_crab
+    crab.x = 200;
+    newt.x = 221;
+    newt.y = waterY + 24;
+    goby.x = 120;
+    const shallowPellets = [{ x: 220, y: waterY + 4, settled: true, eaten: false }];
+    const eatenBy: string[] = [];
+    const querySurface = (x: number, _hintY: number) => ({ x, y: waterY - 1 });
+    for (let i = 0; i < 15; i++) {
+      stepAmphibiousCritters(
+        critters,
+        querySurface,
+        waterY,
+        waterfallX,
+        0.2,
+        () => 260,
+        640,
+        shallowPellets,
+        (_x, _y, sp) => {
+          if (sp) eatenBy.push(sp);
+        }
+      );
+    }
+    expect(shallowPellets[0].eaten).toBe(true);
+    expect(eatenBy).toEqual(['vampire_crab']);
+
+    // Fire newt actively swims to and eats submerged sinking pellet -> credits fire_newt
+    const newtOnly = [critters[1]];
+    newt.x = 260;
+    newt.y = waterY + 28;
+    newt.state = 'swim';
+    const newtPellets = [{ x: 295, y: waterY + 34, settled: false, eaten: false }];
+    const newtEatenBy: string[] = [];
+    for (let i = 0; i < 15; i++) {
+      stepAmphibiousCritters(
+        newtOnly,
+        querySurface,
+        waterY,
+        waterfallX,
+        0.2,
+        () => 260,
+        640,
+        newtPellets,
+        (_x, _y, sp) => {
+          if (sp) newtEatenBy.push(sp);
+        }
+      );
+    }
+    expect(newtPellets[0].eaten).toBe(true);
+    expect(newtEatenBy).toEqual(['fire_newt']);
+
+    // Stiphodon goby grazes over to settled benthic pellet -> credits stiphodon_goby
+    const gobyOnly = [critters[2]];
+    goby.x = 180;
+    goby.y = 255;
+    goby.state = 'cling';
+    const gobyPellets = [{ x: 215, y: 255, settled: true, eaten: false }];
+    const gobyEatenBy: string[] = [];
+    for (let i = 0; i < 20; i++) {
+      stepAmphibiousCritters(
+        gobyOnly,
+        () => null,
+        waterY,
+        waterfallX,
+        0.2,
+        () => 260,
+        640,
+        gobyPellets,
+        (_x, _y, sp) => {
+          if (sp) gobyEatenBy.push(sp);
+        }
+      );
+    }
+    expect(gobyPellets[0].eaten).toBe(true);
+    expect(gobyEatenBy).toEqual(['stiphodon_goby']);
+  });
+
+  it('prevents shore vampire crab from telekinetically eating deep benthic pellets', () => {
+    const waterY = 210;
+    const waterfallX = 120;
+    const crabOnly = [createInitialAmphibiousCritters(waterY, waterfallX, 640)[0]];
+    crabOnly[0].x = 200;
+    crabOnly[0].y = waterY - 1;
+    crabOnly[0].state = 'shore_patrol';
+    crabOnly[0].stateTimer = 4.0;
+
+    const deepPellets = [{ x: 202, y: waterY + 70, settled: true, eaten: false }];
+    const eatenBy: string[] = [];
+    const querySurface = (x: number, _hintY: number) => ({ x, y: waterY - 1 });
+
+    for (let i = 0; i < 15; i++) {
+      stepAmphibiousCritters(
+        crabOnly,
+        querySurface,
+        waterY,
+        waterfallX,
+        0.2,
+        () => waterY + 75,
+        640,
+        deepPellets,
+        (_x, _y, sp) => {
+          if (sp) eatenBy.push(sp);
+        }
+      );
+    }
+
+    expect(deepPellets[0].eaten).toBe(false);
+    expect(eatenBy).toEqual([]);
+  });
+
+  it('scales amphibious critter movement speed with speciesSpeedMult', () => {
+    const waterY = 210;
+    const waterfallX = 120;
+    const normalNewt = createInitialAmphibiousCritters(waterY, waterfallX, 640)[1];
+    const slowNewt = createInitialAmphibiousCritters(waterY, waterfallX, 640)[1];
+    normalNewt.x = 200;
+    normalNewt.y = waterY + 22;
+    normalNewt.facing = 1;
+    normalNewt.state = 'swim';
+    normalNewt.stateTimer = 5;
+    slowNewt.x = 200;
+    slowNewt.y = waterY + 22;
+    slowNewt.facing = 1;
+    slowNewt.state = 'swim';
+    slowNewt.stateTimer = 5;
+
+    for (let i = 0; i < 5; i++) {
+      stepAmphibiousCritters([normalNewt], () => null, waterY, waterfallX, 0.2, () => 260, 640, undefined, undefined, undefined, {
+        fire_newt: 1.0,
+      });
+      stepAmphibiousCritters([slowNewt], () => null, waterY, waterfallX, 0.2, () => 260, 640, undefined, undefined, undefined, {
+        fire_newt: 0.5,
+      });
+    }
+
+    const normalDx = normalNewt.x - 200;
+    const slowDx = slowNewt.x - 200;
+    expect(normalDx).toBeGreaterThan(15);
+    expect(slowDx).toBeCloseTo(normalDx * 0.5, 2);
+  });
 });

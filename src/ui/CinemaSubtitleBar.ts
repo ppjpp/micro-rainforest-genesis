@@ -1,4 +1,8 @@
-import type { ActiveCutscene, CutsceneKind } from '../engine/CutsceneDirector';
+import {
+  CUTSCENE_SKIP_GRACE_SEC,
+  type ActiveCutscene,
+  type CutsceneKind,
+} from '../engine/CutsceneDirector';
 import type { OfflineDigestReport } from '../engine/OfflineGrowthEngine';
 
 export interface CinemaSubtitleCopy {
@@ -54,8 +58,8 @@ export function formatOfflineNoteSummary(report: OfflineDigestReport): OfflineNo
 
 export function computeSubtitleOpacity(progress: number): number {
   const p = Math.max(0, Math.min(1, progress));
-  if (p < 0.15) return p / 0.15;
-  if (p > 0.8) return (1 - p) / 0.2;
+  if (p < 0.1) return p / 0.1;
+  if (p > 0.88) return (1 - p) / 0.12;
   return 1;
 }
 
@@ -66,6 +70,10 @@ export function updateCinemaSubtitleOpacity(
   if (!el) return;
   const op = computeSubtitleOpacity(cutscene.progress);
   el.style.opacity = op.toFixed(3);
+  const hintEl = el.querySelector<HTMLElement>('[data-cutscene-skip-hint="1"]');
+  if (hintEl) {
+    hintEl.style.opacity = cutscene.elapsedSec >= CUTSCENE_SKIP_GRACE_SEC ? '1' : '0';
+  }
 }
 
 export function createCinemaSubtitleOverlay(
@@ -128,10 +136,13 @@ export function createCinemaSubtitleOverlay(
   wrap.appendChild(subEl);
 
   const skipHint = document.createElement('div');
+  skipHint.setAttribute('data-cutscene-skip-hint', '1');
   skipHint.textContent = '轻点画面跳过';
   skipHint.style.fontSize = '9.5px';
   skipHint.style.color = 'rgba(220, 232, 240, 0.56)';
   skipHint.style.marginTop = '5px';
+  skipHint.style.opacity = cutscene.elapsedSec >= CUTSCENE_SKIP_GRACE_SEC ? '1' : '0';
+  skipHint.style.transition = 'opacity 0.2s ease';
   wrap.appendChild(skipHint);
 
   return wrap;

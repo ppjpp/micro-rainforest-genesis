@@ -330,7 +330,8 @@ function bootstrap(): void {
     toast.textContent = msg;
     toast.classList.add('show');
     if (toastTimer) window.clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => toast.classList.remove('show'), 2200);
+    const durationMs = Math.max(3200, Math.min(5000, 2200 + msg.length * 65));
+    toastTimer = window.setTimeout(() => toast.classList.remove('show'), durationMs);
   };
 
   const impactCard = document.createElement('div');
@@ -534,7 +535,10 @@ function bootstrap(): void {
 
   const skipCurrentCutsceneIfAny = (): boolean => {
     if (!session.cutsceneState.active) return false;
-    const res = skipActiveCutscene(session.cutsceneState);
+    const res = skipActiveCutscene(session.cutsceneState, { respectGrace: true });
+    if (!res.skippedKind) {
+      return true;
+    }
     session.cutsceneState = res.nextState;
     clearCutsceneSubtitleDom();
     renderer.setActiveCutscene(session.cutsceneState.active);
@@ -881,8 +885,13 @@ function bootstrap(): void {
 
   const updateCyclingTelemetryDom = (snap: CyclingSnapshot): void => {
     const actInfo = getStep7EvolutionAct(snap.day, snap.isCycled);
+    const dayBadgeText = snap.isCycled && snap.day >= 14 ? '已完成 · 第 14 日' : `第 ${snap.dayInt}/14 日`;
     if (cyclingDom.timelapseBannerEl) {
-      cyclingDom.timelapseBannerEl.textContent = `${actInfo.badge} · 第 ${snap.dayInt}/14 日 · ${actInfo.diary}`;
+      cyclingDom.timelapseBannerEl.textContent = `${actInfo.badge} · ${dayBadgeText} · ${actInfo.diary}`;
+    }
+    const headerSubEl = document.getElementById('step7-header-sub');
+    if (headerSubEl) {
+      headerSubEl.textContent = `${dayBadgeText} · 养水小观察`;
     }
     if (cyclingDom.cyclingChartCanvas) drawNitrogenSparkline(cyclingDom.cyclingChartCanvas, snap.history);
 
@@ -926,8 +935,9 @@ function bootstrap(): void {
       cyclingDom.cyclingBtnCleanupEl.textContent = snap.cleanupCrewDeployed ? '✓ 🦐 虾螺巡检中' : '🦐 先遣虾螺';
     }
     if (cyclingDom.cyclingLaunchBtnEl) {
-      cyclingDom.cyclingLaunchBtnEl.textContent = snap.isCycled ? '✨ 水清气稳 · 开启造物主纪元' : '⚠️ 提前强行开缸';
-      cyclingDom.cyclingLaunchBtnEl.className = `pill-btn ${snap.isCycled ? 'primary-glow' : ''}`;
+      const readyToLaunch = snap.isCycled && snap.day >= 11;
+      cyclingDom.cyclingLaunchBtnEl.textContent = readyToLaunch ? '✨ 水清气稳 · 开启造物主纪元' : '⚠️ 提前强行开缸';
+      cyclingDom.cyclingLaunchBtnEl.className = `pill-btn ${readyToLaunch ? 'primary-glow' : ''}`;
     }
     if (cyclingDom.cyclingCausalEl) {
       if (snap.causalNotes.length === 0) {
@@ -3648,15 +3658,25 @@ function bootstrap(): void {
     clearActivePointers();
   });
 
+  const hasBlockingModalOpen = () =>
+    session.wondersModalOpen ||
+    session.ccModalOpen ||
+    session.worldMenuOpen ||
+    session.audioModalOpen ||
+    session.eqModalOpen ||
+    session.supplyModalOpen ||
+    session.backwallModalOpen ||
+    Boolean(session.postcardDataUrl);
+
   mountEl.addEventListener(
     'wheel',
     (ev: WheelEvent) => {
-      ev.preventDefault();
-      if (genesis.phase !== 'play') return;
+      if (genesis.phase !== 'play' || hasBlockingModalOpen()) return;
       const rect = mountEl.getBoundingClientRect();
       const fx = ev.clientX - rect.left;
       const fy = ev.clientY - rect.top;
       if (renderer.isInsideTank(fx, fy)) {
+        ev.preventDefault();
         if (isDashboardEcoLensMode(session.ecoLensMode)) {
           exitEcoDashboardIfOpen(false);
           renderHud();
@@ -3879,7 +3899,7 @@ function bootstrap(): void {
           cyclingHudAccum = 0;
           updateCyclingTelemetryDom(snap);
         }
-        if (snap.isCycled && !lastTimelapseDoneRendered) {
+        if (snap.isCycled && snap.day >= 11 && !lastTimelapseDoneRendered) {
           lastTimelapseDoneRendered = true;
           audio.playGenesisComplete();
           showToast('✨ 第 14 日 · 生态闭环落成，现在可以亲手请入主角或开启造物主纪元');
@@ -4060,6 +4080,8 @@ function bootstrap(): void {
             algaePct: eco.getAverageAlgaeAndFog().algaePct,
             greenWater: microCrises.greenWater,
             decayingPellets: eco.getDecayingPelletCount(),
+            woodBiofilm: eco.woodBiofilm,
+            dryLeafCount: eco.dryLeaves.length,
             sanctuaryLock,
             graceProtected: session.carryingState.protected,
           },

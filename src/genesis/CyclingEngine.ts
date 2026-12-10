@@ -402,14 +402,14 @@ export class CyclingEngine {
       this.prematureWarning = null;
     }
 
-    // 7. Cycling convergence check
+    // 7. Cycling convergence check (minimum day >= 11.0 so Acts 1-3 are never short-circuited)
     if (
       !this.isCycled &&
       ((this.ammonia <= 0.16 &&
         this.nitrite <= 0.18 &&
         this.nob >= 0.62 &&
         this.bloom <= 0.16 &&
-        this.day >= 6.0) ||
+        this.day >= 11.0) ||
         (this.day >= 14.0 && this.ammonia <= 0.25 && this.nitrite <= 0.28))
     ) {
       this.isCycled = true;
