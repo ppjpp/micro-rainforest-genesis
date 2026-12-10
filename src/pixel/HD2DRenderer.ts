@@ -2231,6 +2231,23 @@ export class HD2DRenderer {
           ctx.fillRect(px, py, 2, 1);
         }
       }
+      for (const leaf of this.eco.dryLeaves) {
+        if (!leaf.inWater) continue;
+        const lx = Math.round(leaf.x);
+        const ly = Math.round(leaf.y);
+        const rem = leaf.life - leaf.age;
+        const alpha = rem < 8 ? Math.max(0.15, rem / 8) : 0.92;
+        const colors = ['#8c5228', '#b57234', '#66391b'];
+        const tilt = leaf.settled ? 0 : Math.round(Math.sin(t * 4.5 + leaf.phase));
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = colors[leaf.shade];
+        ctx.fillRect(lx - 2, ly - 1, 4, 2);
+        ctx.fillRect(lx - 1 + tilt, ly - 2, 2, 1);
+        ctx.fillStyle = '#4a2812';
+        ctx.fillRect(lx - 2, ly, 3, 1);
+        ctx.restore();
+      }
       for (const b of this.eco.bubbles) {
         ctx.fillStyle = b.bright ? '#ebffff' : '#96e4de';
         ctx.fillRect(Math.round(b.x), Math.round(b.y), 1, 1);
@@ -2332,6 +2349,23 @@ export class HD2DRenderer {
       ctx.fillRect(fx - 2, fy, 5, 2);
       ctx.fillStyle = frag.tipColor;
       ctx.fillRect(fx, fy - 1, 2, 1);
+    }
+    for (const leaf of this.eco.dryLeaves) {
+      if (leaf.inWater) continue;
+      const lx = Math.round(leaf.x);
+      const ly = Math.round(leaf.y);
+      const rem = leaf.life - leaf.age;
+      const alpha = rem < 8 ? Math.max(0.15, rem / 8) : 1.0;
+      const colors = ['#8c5228', '#b57234', '#66391b'];
+      const tilt = leaf.settled ? 0 : Math.round(Math.sin(t * 6.5 + leaf.phase));
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = colors[leaf.shade];
+      ctx.fillRect(lx - 2, ly - 1, 4, 2);
+      ctx.fillRect(lx - 1 + tilt, ly - 2, 2, 1);
+      ctx.fillStyle = '#4a2812';
+      ctx.fillRect(lx - 2, ly, 3, 1);
+      ctx.restore();
     }
 
     const isoSig = this.getSignaturePose('rubber_isopod');

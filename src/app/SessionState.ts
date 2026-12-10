@@ -10,7 +10,7 @@ import { createSignatureActionState, type SignatureActionState } from '../engine
 import { createStarterChecklistState, type StarterChecklistState } from '../data/OnboardingGuide';
 import type { CameraPreset } from '../pixel/HD2DRenderer';
 import type { LightingPreset } from '../pixel/palette';
-import type { StarterFloraId } from '../pixel/WorldRecipe';
+import type { StarterFaunaId, StarterFloraId } from '../pixel/WorldRecipe';
 
 export type SessionTransitionMode = 'new_world' | 'load_slot' | 'showcase' | 'genesis';
 
@@ -49,6 +49,11 @@ export interface PlaySessionState {
   // Genesis transient selections
   step7TrialLight: LightingPreset | null;
   activeStep6Seedling: StarterFloraId | null;
+  step7LabOpen: boolean;
+  step7ActiveFaunaBrush: StarterFaunaId | null;
+  step7Act1Done: boolean;
+  step7Act2Done: boolean;
+  step7LastRenderedAct: number;
 
   // Inspection & onboarding
   activeInspectCard: ActiveInspectCardState | null;
@@ -97,6 +102,11 @@ export function createPlaySessionState(): PlaySessionState {
     wallPlantingMode: false,
     step7TrialLight: null,
     activeStep6Seedling: null,
+    step7LabOpen: false,
+    step7ActiveFaunaBrush: null,
+    step7Act1Done: false,
+    step7Act2Done: false,
+    step7LastRenderedAct: 1,
     activeInspectCard: null,
     starterChecklist: createStarterChecklistState(false),
     playElapsedSec: 0,
@@ -149,6 +159,11 @@ export function resetPlaySessionState(
 
   state.step7TrialLight = null;
   state.activeStep6Seedling = null;
+  state.step7LabOpen = false;
+  state.step7ActiveFaunaBrush = null;
+  state.step7Act1Done = false;
+  state.step7Act2Done = false;
+  state.step7LastRenderedAct = 1;
 
   state.activeInspectCard = null;
   state.starterChecklist = createStarterChecklistState(mode !== 'new_world');

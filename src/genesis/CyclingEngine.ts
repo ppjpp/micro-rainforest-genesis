@@ -51,6 +51,48 @@ export interface CyclingSnapshot {
   history: CyclingHistoryPoint[];
 }
 
+export interface Step7EvolutionAct {
+  act: 1 | 2 | 3 | 4;
+  badge: string;
+  title: string;
+  diary: string;
+}
+
+export function getStep7EvolutionAct(day: number, isCycled: boolean): Step7EvolutionAct {
+  if (day < 4.0) {
+    return {
+      act: 1,
+      badge: '第一幕 · 混沌初开',
+      title: '菌群苏醒',
+      diary: '新缸初注泛起微白菌雾，沉木与底床正等待首批微生物苏醒',
+    };
+  }
+  if (day < 7.5) {
+    return {
+      act: 2,
+      badge: '第二幕 · 萌芽氧泡',
+      title: '晨露生发',
+      diary: '菌雾渐散、水色初澄，苔藓沿木石悄悄晕染，水草蓄势吐泡',
+    };
+  }
+  if (day < 11.0) {
+    return {
+      act: 3,
+      badge: '第三幕 · 先遣试水',
+      title: '初见活物',
+      diary: '水清草绿的空缸已备好，亲手请入先遣虾螺，看它们啃净沉木菌膜',
+    };
+  }
+  return {
+    act: 4,
+    badge: isCycled ? '第四幕 · 世界落成' : '第四幕 · 群落安家',
+    title: isCycled ? '微境苏醒' : '亲手迎新',
+    diary: isCycled
+      ? '第 14 日 · 生态闭环已成，微境清透如镜，随时可以开启你的造物主纪元'
+      : '水质趋于晶澈，亲手将鱼、蛙与两栖伙伴逐一请入它们的新家',
+  };
+}
+
 function clamp(v: number, min: number, max: number): number {
   if (!Number.isFinite(v)) return min;
   return Math.max(min, Math.min(max, v));
@@ -72,7 +114,7 @@ export class CyclingEngine {
   private chem = computeRecipeChemistrySummary(createDefaultEmptyRecipe());
 
   public day = 1.0;
-  public timeScale: CyclingTimeScale = 10;
+  public timeScale: CyclingTimeScale = 1;
   public ammonia = 0.42;
   public nitrite = 0.04;
   public nitrate = 1.0;
@@ -116,7 +158,7 @@ export class CyclingEngine {
     const richSoil = recipe.substrate === 'aquasoil' || recipe.substrate === 'humus_akadama';
 
     this.day = 1.0;
-    this.timeScale = 10;
+    this.timeScale = 1;
     this.ammonia = richSoil ? 0.44 : 0.24;
     this.nitrite = 0.04;
     this.nitrate = 1.0;
@@ -225,7 +267,7 @@ export class CyclingEngine {
     this.nitrifierCooldown = Math.max(0, this.nitrifierCooldown - dt);
     this.waterChangeCooldown = Math.max(0, this.waterChangeCooldown - dt);
 
-    const ratePerSec = this.timeScale === 1 ? 0.06 : this.timeScale === 10 ? 0.40 : 1.55;
+    const ratePerSec = this.timeScale === 1 ? 0.145 : this.timeScale === 10 ? 0.45 : 1.55;
     const dayDelta = dt * ratePerSec;
     this.day = Math.min(18.0, this.day + dayDelta);
 

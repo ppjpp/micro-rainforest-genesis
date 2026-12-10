@@ -2,7 +2,7 @@ import type { AudioEngine } from '../audio/AudioEngine';
 import type { PlaySessionState } from '../app/SessionState';
 import { getGenesisStepPlainGuide } from '../data/OnboardingGuide';
 import { resolveBackWallStyle, type BackWallStyle } from '../engine/LivingBackWall';
-import type { CyclingSnapshot, CyclingTimeScale } from '../genesis/CyclingEngine';
+import { getStep7EvolutionAct, type CyclingSnapshot, type CyclingTimeScale } from '../genesis/CyclingEngine';
 import type { GenesisController } from '../genesis/GenesisController';
 import { STEP6_FLORA_CAPS, type EcosystemEngine } from '../pixel/EcosystemEngine';
 import type { LightingPreset } from '../pixel/palette';
@@ -168,7 +168,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
   ctx.hudRoot.appendChild(top);
 
   const sheet = document.createElement('div');
-  sheet.className = `genesis-sheet hud-interactive${step === 7 ? ' ctx.genesis-sheet--cycling' : ''}`;
+  sheet.className = `genesis-sheet hud-interactive${step === 7 ? ' genesis-sheet--cycling' : ''}`;
 
   const head = document.createElement('div');
   head.className = 'genesis-header';
@@ -185,6 +185,10 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
   head.appendChild(stTitle);
   head.appendChild(dots);
   sheet.appendChild(head);
+
+  const body = document.createElement('div');
+  body.className = 'genesis-body';
+  sheet.appendChild(body);
 
   const desc = document.createElement('div');
   desc.className = 'genesis-desc';
@@ -226,9 +230,9 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
 
   if (step === 1) {
     desc.textContent = `${guide.plainSubtitle} ${guide.gestureHint}`;
-    sheet.appendChild(desc);
+    body.appendChild(desc);
 
-    appendGroupLabel(sheet, '① 挑一个玻璃缸（默认开放双灯架）');
+    appendGroupLabel(body, '① 挑一个玻璃缸（默认开放双灯架）');
     const vesselRow = document.createElement('div');
     vesselRow.className = 'genesis-options';
     const vessels: Array<{ id: EnclosureType; label: string }> = [
@@ -242,9 +246,9 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
         ctx.audio.playGlassTap();
       });
     }
-    sheet.appendChild(vesselRow);
+    body.appendChild(vesselRow);
 
-    appendGroupLabel(sheet, '② 选桌面展台风格');
+    appendGroupLabel(body, '② 选桌面展台风格');
     const deskRow = document.createElement('div');
     deskRow.className = 'genesis-options';
     const activeDesk: TankDeskStyle = ctx.genesis.recipe.deskStyle ?? 'oak_desk';
@@ -266,9 +270,9 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
         `btn-desk-${dk.id}`
       );
     }
-    sheet.appendChild(deskRow);
+    body.appendChild(deskRow);
 
-    appendGroupLabel(sheet, '③ 选一片远方森林');
+    appendGroupLabel(body, '③ 选一片远方森林');
     const moodRow = document.createElement('div');
     moodRow.className = 'genesis-options';
     const moods: Array<{ id: BackdropMood; label: string }> = [
@@ -283,7 +287,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
         ctx.audio.playGlassTap();
       });
     }
-    sheet.appendChild(moodRow);
+    body.appendChild(moodRow);
 
     if (ctx.genesis.recipe.enclosure === 'semi_closed') {
       const slRow = document.createElement('div');
@@ -305,7 +309,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
       });
       slRow.appendChild(lbl);
       slRow.appendChild(rng);
-      sheet.appendChild(slRow);
+      body.appendChild(slRow);
     }
   } else if (step === 2) {
     const doneCount = 16 - chem.thinDrainageCount;
@@ -313,8 +317,8 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
       chem.thinDrainageCount > 0
         ? `${guide.plainSubtitle} ${guide.gestureHint}（已铺 ${doneCount}/16，还差 ${chem.thinDrainageCount} 处）`
         : `✓ 缸底透气石层已全部铺满！水根呼吸顺畅。`;
-    sheet.appendChild(desc);
-    appendGroupLabel(sheet, guide.optionGroups[0]?.label || '① 选底层透气石料');
+    body.appendChild(desc);
+    appendGroupLabel(body, guide.optionGroups[0]?.label || '① 选底层透气石料');
     const drs: Array<{ id: DrainageType; label: string }> = [
       { id: 'volcanic_pumice', label: '🌋 火山轻石 (最易养清推荐)' },
       { id: 'ceramsite', label: '🟠 高烧陶粒 (温和稳水)' },
@@ -326,7 +330,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
         ctx.audio.playGravelPour();
       });
     }
-    appendGroupLabel(sheet, '② 选过滤夹层（晶澈净水 vs 原生黑水二选一）');
+    appendGroupLabel(body, '② 选过滤夹层（晶澈净水 vs 原生黑水二选一）');
     const carbonRow = document.createElement('div');
     carbonRow.className = 'genesis-options';
     makeOptInto(
@@ -351,12 +355,12 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
       },
       'btn-carbon-off'
     );
-    sheet.appendChild(carbonRow);
+    body.appendChild(carbonRow);
     makeOpt(ctx.genesis.drainageFill >= 0.99 ? '✓ 已铺满底部' : '🪨 一键帮我铺满', ctx.genesis.drainageFill >= 0.99, () => {
       ctx.genesis.fillDrainageAll();
       ctx.audio.playGravelPour();
     });
-    sheet.appendChild(opts);
+    body.appendChild(opts);
   } else if (step === 3) {
     const isSubstrateFlat = !ctx.genesis.recipe.sculptOffsets.some((v) => Math.abs(v) > 0.2);
     if (!ctx.genesis.step3SubstrateSelected) {
@@ -366,8 +370,8 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
         ? `✓ 已铺好底泥！直接在画布泥床划涂出高坡与小溪谷。`
         : `✓ 已捏出你的溪谷地形，可继续微调或进入下一步。`;
     }
-    sheet.appendChild(desc);
-    appendGroupLabel(sheet, '① 选一层泥土底床（点选看铺沙动画）');
+    body.appendChild(desc);
+    appendGroupLabel(body, '① 选一层泥土底床（点选看铺沙动画）');
     const subs: Array<{ id: SubstrateType; label: string }> = [
       { id: 'river_sand', label: '🏖 纯净溪沙 (水清少长藻)' },
       { id: 'aquasoil', label: '⚫ 火山黑土 (肥沃助长水草)' },
@@ -389,13 +393,13 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
         ctx.showToast('🏔 已将底泥重新拉平');
       });
     }
-    sheet.appendChild(opts);
+    body.appendChild(opts);
   } else if (step === 4) {
     desc.textContent = !ctx.genesis.step4HardscapeSelected
       ? '👇 挑一块木石骨架放进缸里，看看它缓缓落座的造景氛围。'
       : '✓ 骨架已就位！可换不同木石、调整瀑布左右位置，或轻拖画布微移。';
-    sheet.appendChild(desc);
-    appendGroupLabel(sheet, '① 挑一块主心骨木石（点选落座入景）');
+    body.appendChild(desc);
+    appendGroupLabel(body, '① 挑一块主心骨木石（点选落座入景）');
     const hardRow = document.createElement('div');
     hardRow.className = 'genesis-options';
     const hards: Array<{ id: HardscapeType; label: string }> = [
@@ -411,9 +415,9 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
         ctx.audio.playHardscapeDrop();
       });
     }
-    sheet.appendChild(hardRow);
+    body.appendChild(hardRow);
 
-    appendGroupLabel(sheet, '② 选小瀑布从哪边流下来');
+    appendGroupLabel(body, '② 选小瀑布从哪边流下来');
     const layoutRow = document.createElement('div');
     layoutRow.className = 'genesis-options';
     const layouts: Array<{ v: 0 | 1 | 2; label: string }> = [
@@ -428,9 +432,9 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
         ctx.audio.playHardscapeDrop();
       });
     }
-    sheet.appendChild(layoutRow);
+    body.appendChild(layoutRow);
 
-    appendGroupLabel(sheet, '③ 选缸里最吸睛的主景焦点');
+    appendGroupLabel(body, '③ 选缸里最吸睛的主景焦点');
     const focalRow = document.createElement('div');
     focalRow.className = 'genesis-options';
     const focals: Array<{ id: FocalFeature; label: string }> = [
@@ -445,9 +449,9 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
         ctx.audio.playHardscapeDrop();
       });
     }
-    sheet.appendChild(focalRow);
+    body.appendChild(focalRow);
 
-    appendGroupLabel(sheet, '④ 选立体背板材质（低饱和景深协调，可随心换搭）');
+    appendGroupLabel(body, '④ 选立体背板材质（低饱和景深协调，可随心换搭）');
     const wallRow = document.createElement('div');
     wallRow.className = 'genesis-options';
     const recommendedWall = resolveBackWallStyle(ctx.genesis.recipe.hardscape);
@@ -470,14 +474,14 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
         `btn-step4-backwall-${bw.id}`
       );
     }
-    sheet.appendChild(wallRow);
+    body.appendChild(wallRow);
   } else if (step === 5) {
     desc.textContent =
       ctx.genesis.waterFillLevel >= 0.99
         ? `✓ 水位已注满，下面可以切换瀑布水流快慢！`
         : `${guide.plainSubtitle} 当前水位 ${Math.round(ctx.genesis.waterFillLevel * 100)}%。`;
-    sheet.appendChild(desc);
-    appendGroupLabel(sheet, '① 选注入什么样的水');
+    body.appendChild(desc);
+    appendGroupLabel(body, '① 选注入什么样的水');
     const waterSources: Array<{ id: WaterSourceType; label: string }> = [
       { id: 'rainwater', label: '🌧 柔软雨水 (适合灯鱼小青蛙)' },
       { id: 'spring_mineral', label: '💧 矿泉溪水 (清透显螺甲)' },
@@ -498,7 +502,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
       });
       opts.appendChild(wb);
     }
-    sheet.appendChild(opts);
+    body.appendChild(opts);
 
     const valve = document.createElement('button');
     valve.id = 'btn-fill-valve';
@@ -525,7 +529,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
     valve.addEventListener('pointerup', endHold);
     valve.addEventListener('pointerleave', endHold);
     valve.addEventListener('pointercancel', endHold);
-    sheet.appendChild(valve);
+    body.appendChild(valve);
 
     const flowOpts = document.createElement('div');
     flowOpts.className = 'genesis-options';
@@ -558,7 +562,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
       });
       flowOpts.appendChild(fb);
     }
-    sheet.appendChild(flowOpts);
+    body.appendChild(flowOpts);
   } else if (step === 6) {
     const floraCount = ctx.genesis.recipe.starterFlora.length;
     const heldCount = ctx.session.activeStep6Seedling ? ctx.eco.getStep6FloraCount(ctx.session.activeStep6Seedling) : 0;
@@ -568,9 +572,9 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
       : floraCount > 0 || ctx.genesis.mossStrokes > 0
         ? `✓ 已选 ${floraCount}/${ctx.genesis.maxCuratedFlora} 种花草、涂抹 ${ctx.genesis.mossStrokes} 处绿苔（主景限2株 · 点缀限3株 · 水草限5丛）。`
         : `👇 第 6 步从一片空白开始：滴加益生菌、精选至多 ${ctx.genesis.maxCuratedFlora} 种花草并在画布点种（主景限2株 · 点缀限3株 · 水草限5丛）！`;
-    sheet.appendChild(desc);
+    body.appendChild(desc);
 
-    appendGroupLabel(sheet, '① 滴几份净水小帮手（不加会有浑水或发霉差异）');
+    appendGroupLabel(body, '① 滴几份净水小帮手（不加会有浑水或发霉差异）');
     const micRow = document.createElement('div');
     micRow.className = 'genesis-options';
     const mics: Array<{ id: MicrobePioneer; label: string }> = [
@@ -590,7 +594,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
         );
       });
     }
-    sheet.appendChild(micRow);
+    body.appendChild(micRow);
 
     const upperIds: StarterFloraId[] = ['orchid', 'bromeliad', 'monstera', 'pitcher'];
     const upperCount = ctx.genesis.recipe.starterFlora.filter((id) => upperIds.indexOf(id) !== -1).length;
@@ -603,7 +607,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
       const nudge = document.createElement('div');
       nudge.className = 'genesis-desc';
       nudge.textContent = '💡 缸顶暂时空旷，建议至少点选 1 株「顶层冠层」花草让上下层次更饱满';
-      sheet.appendChild(nudge);
+      body.appendChild(nudge);
     }
     const flGroups: Array<{ groupLabel: string; items: Array<{ id: StarterFloraId; label: string }> }> = [
       {
@@ -626,7 +630,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
       },
     ];
     for (const grp of flGroups) {
-      appendGroupLabel(sheet, grp.groupLabel);
+      appendGroupLabel(body, grp.groupLabel);
       const floraRow = document.createElement('div');
       floraRow.className = 'genesis-options';
       for (const f of grp.items) {
@@ -671,7 +675,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
         });
         floraRow.appendChild(fb);
       }
-      sheet.appendChild(floraRow);
+      body.appendChild(floraRow);
     }
     const presetRow = document.createElement('div');
     presetRow.className = 'genesis-options';
@@ -693,16 +697,18 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
       ctx.renderHud();
     });
     presetRow.appendChild(autoBtn);
-    sheet.appendChild(presetRow);
+    body.appendChild(presetRow);
   } else {
     const snap = ctx.genesis.getCyclingSnapshot();
+    const actInfo = getStep7EvolutionAct(snap.day, snap.isCycled);
+    ctx.session.step7LastRenderedAct = actInfo.act;
     ctx.setLastTimelapseDoneRendered(snap.isCycled);
 
     const topRow = document.createElement('div');
     topRow.className = 'cycling-top-row';
     const banner = document.createElement('div');
     banner.className = 'timelapse-banner';
-    banner.textContent = snap.statusHeadline;
+    banner.textContent = `${actInfo.badge} · 第 ${snap.dayInt}/14 日 · ${actInfo.diary}`;
     ctx.cyclingDom.timelapseBannerEl = banner;
 
     const dial = document.createElement('div');
@@ -721,11 +727,163 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
       });
       dial.appendChild(db);
     }
+    const labToggleBtn = document.createElement('button');
+    labToggleBtn.id = 'btn-step7-toggle-lab';
+    labToggleBtn.className = `opt-pill${ctx.session.step7LabOpen ? ' active' : ''}`;
+    labToggleBtn.textContent = ctx.session.step7LabOpen ? '🔬 收起数据' : '🔬 专业数据';
+    labToggleBtn.addEventListener('click', () => {
+      ctx.audio.initOnGesture();
+      ctx.session.step7LabOpen = !ctx.session.step7LabOpen;
+      ctx.audio.playGlassTap();
+      ctx.renderHud();
+    });
+    dial.appendChild(labToggleBtn);
     topRow.appendChild(banner);
     topRow.appendChild(dial);
-    sheet.appendChild(topRow);
+    body.appendChild(topRow);
 
-    // Lab Sparkline Chart + Live NH3/NO2/NO3/O2 Reagent Readout
+    const ritualHint = document.createElement('div');
+    ritualHint.className = 'genesis-desc';
+    if (ctx.session.step7ActiveFaunaBrush) {
+      const brushLabels: Record<StarterFaunaId, string> = {
+        shrimp: '🦐 樱花虾（点水中放生）',
+        snail: '🐌 神秘螺（点水中放生）',
+        tetra: '🐟 红绿灯鱼（点水中放生）',
+        vampire_crab: '🦀 吸血鬼蟹（点湿润苔岸放生）',
+        stiphodon_goby: '🐡 攀岩虾虎（点水中放生）',
+        cobalt_frog: '🐸 钴蓝箭毒蛙（点苔岸放生）',
+        golden_frog: '🐸 黄金箭毒蛙（点苔岸放生）',
+        fire_newt: '🦎 红腹蝾螈（点水陆交界放生）',
+      };
+      ritualHint.textContent = `👆 手中正托着 ${brushLabels[ctx.session.step7ActiveFaunaBrush]}：轻点上方缸内对应区域亲手请入新家！`;
+    } else if (actInfo.act === 1) {
+      ritualHint.textContent = ctx.session.step7Act1Done
+        ? '✓ 硝化菌微粒已随水流定殖，静看水雾在接下来几日慢慢化清。'
+        : '💧 轻点下方仪式按钮或直接轻点缸内水面，播撒第一缕唤醒硝化菌光点。';
+    } else if (actInfo.act === 2) {
+      ritualHint.textContent = ctx.session.step7Act2Done
+        ? '✓ 苔藓与水草已被晨露唤醒，叶尖正吐出细密氧泡。'
+        : '🌿 水雾初散、绿意苏醒，轻点缸内或下方按钮洒下晨露唤醒氧泡。';
+    } else if (actInfo.act === 3) {
+      ritualHint.textContent = '🦐 水质步入温和期：先挑选一只先遣试水小帮手，再轻点缸内水面亲手放进去！';
+    } else {
+      ritualHint.textContent = snap.isCycled
+        ? '✨ 水清气稳！挑选心仪主角轻点缸内亲手安家，随时可开启造物主纪元。'
+        : '🌿 生态闭环即将落成：可挑选主角轻点缸内亲手安家（已放入的再点即可暂放回）。';
+    }
+    body.appendChild(ritualHint);
+
+    if (actInfo.act === 1) {
+      const act1Row = document.createElement('div');
+      act1Row.className = 'genesis-options';
+      const wakeBtn = document.createElement('button');
+      wakeBtn.id = 'btn-step7-act1-wake';
+      wakeBtn.className = `pill-btn${ctx.session.step7Act1Done ? ' active' : ' primary-glow'}`;
+      wakeBtn.textContent = ctx.session.step7Act1Done ? '✓ 菌群已苏醒 · 静候清澈' : '✨ 轻点水面 · 滴入唤醒菌种';
+      wakeBtn.addEventListener('click', () => {
+        ctx.audio.initOnGesture();
+        ctx.session.step7Act1Done = true;
+        ctx.genesis.applyCyclingNitrifier();
+        ctx.eco.triggerStep7MicrobeSparkles();
+        ctx.audio.playMicrobeDrop();
+        ctx.showToast('✨ 菌种随涟漪散开，水底开始悄悄建立硝化屏障');
+        ctx.renderHud();
+      });
+      act1Row.appendChild(wakeBtn);
+      body.appendChild(act1Row);
+    } else if (actInfo.act === 2) {
+      const act2Row = document.createElement('div');
+      act2Row.className = 'genesis-options';
+      const dewBtn = document.createElement('button');
+      dewBtn.id = 'btn-step7-act2-dew';
+      dewBtn.className = `pill-btn${ctx.session.step7Act2Done ? ' active' : ' primary-glow'}`;
+      dewBtn.textContent = ctx.session.step7Act2Done ? '✓ 晨露已润苔 · 氧泡萌芽中' : '💦 轻洒晨露 · 唤醒水草氧泡';
+      dewBtn.addEventListener('click', () => {
+        ctx.audio.initOnGesture();
+        ctx.session.step7Act2Done = true;
+        ctx.eco.triggerStep7OxygenWakeup();
+        ctx.audio.playWaterDrop();
+        ctx.showToast('💦 晨露润湿苔藓，水草叶尖冒出晶亮氧泡');
+        ctx.renderHud();
+      });
+      act2Row.appendChild(dewBtn);
+      body.appendChild(act2Row);
+    } else {
+      appendGroupLabel(
+        sheet,
+        actInfo.act === 3
+          ? `🦐 第三幕 · 先遣试水（点选后轻点缸内水面亲手放生 · 承载 ${ctx.genesis.getStep7BioLoad().toFixed(1)}/4.5）`
+          : `🐸 第四幕 · 群落安家（点选后轻点缸内亲手放生 · 承载 ${ctx.genesis.getStep7BioLoad().toFixed(1)}/4.5）`
+      );
+      const fnOptsAll: Array<{ id: StarterFaunaId; label: string; load: string }> = [
+        { id: 'shrimp', label: '🦐 樱花虾', load: '0.5' },
+        { id: 'snail', label: '🐌 神秘螺', load: '0.5' },
+        { id: 'tetra', label: '🐟 红绿灯鱼', load: '1.0' },
+        { id: 'vampire_crab', label: '🦀 吸血鬼蟹', load: '1.0' },
+        { id: 'stiphodon_goby', label: '🐡 攀岩虾虎', load: '1.0' },
+        { id: 'cobalt_frog', label: '🐸 钴蓝蛙', load: '1.5' },
+        { id: 'golden_frog', label: '🐸 黄金蛙', load: '1.5' },
+        { id: 'fire_newt', label: '🦎 红腹蝾螈', load: '1.5' },
+      ];
+      const fnOpts = actInfo.act === 3 ? fnOptsAll.slice(0, 2) : fnOptsAll;
+      for (const fn of fnOpts) {
+        const placed = ctx.genesis.cycledFaunaUnlocked.indexOf(fn.id) !== -1;
+        const holding = ctx.session.step7ActiveFaunaBrush === fn.id;
+        const fb = document.createElement('button');
+        fb.id = `btn-step7-fauna-${fn.id}`;
+        fb.className = `pill-btn${holding ? ' primary-glow active' : placed ? ' active' : ''}`;
+        fb.textContent = holding
+          ? `👆 点缸放生:${fn.label.split(' ')[1]}`
+          : placed
+            ? `✓ ${fn.label} (${fn.load})`
+            : `${fn.label} (${fn.load})`;
+        fb.addEventListener('click', () => {
+          ctx.audio.initOnGesture();
+          if (holding) {
+            ctx.session.step7ActiveFaunaBrush = null;
+            ctx.renderHud();
+            return;
+          }
+          if (placed) {
+            ctx.genesis.toggleStep7Fauna(fn.id);
+            ctx.eco.applyStarterFauna(
+              ctx.genesis.cycledFaunaUnlocked,
+              false,
+              ctx.genesis.recipe.microbePioneers.indexOf('biolum_spore') !== -1
+            );
+            ctx.audio.playMossTap();
+            ctx.showToast(`已暂将「${fn.label.split(' ')[1]}」请出腾出承载位`);
+            ctx.renderHud();
+            return;
+          }
+          const loadAfter = ctx.genesis.getStep7BioLoad() + Number(fn.load);
+          if (loadAfter > 4.55) {
+            ctx.showToast('⚖️ 初期生态承载已满 (4.5/4.5)！先点已放入的生灵暂请出再换搭吧');
+            return;
+          }
+          ctx.session.step7ActiveFaunaBrush = fn.id;
+          ctx.audio.playGlassTap();
+          ctx.showToast(`已托起「${fn.label.split(' ')[1]}」，请轻点上方缸内合适位置亲手放生`);
+          ctx.renderHud();
+        });
+        opts.appendChild(fb);
+      }
+      body.appendChild(opts);
+    }
+
+    const alertEl = document.createElement('div');
+    alertEl.className = 'cycling-alert';
+    alertEl.style.display = 'none';
+    ctx.cyclingDom.cyclingAlertEl = alertEl;
+    body.appendChild(alertEl);
+
+    // Collapsible Lab Drawer (default collapsed; holds sparkline, NH3/NO2/NO3, 5 interventions & causal notes)
+    const labDrawer = document.createElement('div');
+    labDrawer.id = 'step7-lab-drawer';
+    labDrawer.style.display = ctx.session.step7LabOpen ? 'flex' : 'none';
+    labDrawer.style.flexDirection = 'column';
+    labDrawer.style.gap = '6px';
+
     const labCard = document.createElement('div');
     labCard.className = 'cycling-lab-card';
     const spark = document.createElement('canvas');
@@ -752,9 +910,8 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
 
     labCard.appendChild(spark);
     labCard.appendChild(metrics);
-    sheet.appendChild(labCard);
+    labDrawer.appendChild(labCard);
 
-    // 5 Interactive Creator Interventions
     const actionsBar = document.createElement('div');
     actionsBar.className = 'cycling-actions';
 
@@ -765,7 +922,10 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
     nitBtn.addEventListener('click', () => {
       ctx.audio.initOnGesture();
       const r = ctx.genesis.applyCyclingNitrifier();
-      if (r.ok) ctx.audio.playMicrobeDrop();
+      if (r.ok) {
+        ctx.audio.playMicrobeDrop();
+        ctx.eco.triggerStep7MicrobeSparkles();
+      }
       ctx.showToast(r.message);
       ctx.updateCyclingTelemetryDom(ctx.genesis.getCyclingSnapshot());
     });
@@ -835,70 +995,33 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
     actionsBar.appendChild(crewBtn);
     actionsBar.appendChild(aerBtn);
     actionsBar.appendChild(dimBtn);
-    sheet.appendChild(actionsBar);
-
-    const alertEl = document.createElement('div');
-    alertEl.className = 'cycling-alert';
-    alertEl.style.display = 'none';
-    ctx.cyclingDom.cyclingAlertEl = alertEl;
-    sheet.appendChild(alertEl);
+    labDrawer.appendChild(actionsBar);
 
     const tipEl = document.createElement('div');
     tipEl.className = 'genesis-desc cycling-tip';
     ctx.cyclingDom.cyclingTipEl = tipEl;
-    sheet.appendChild(tipEl);
-
-    appendGroupLabel(
-      sheet,
-      `⚖️ 初期生态承载：${ctx.genesis.getStep7BioLoad().toFixed(1)} / 4.5（按承载点取舍搭配，不能全塞）`
-    );
-    const fnOpts: Array<{ id: StarterFaunaId; label: string; load: string }> = [
-      { id: 'shrimp', label: '🦐 樱花虾', load: '0.5' },
-      { id: 'snail', label: '🐌 神秘螺', load: '0.5' },
-      { id: 'tetra', label: '🐟 红绿灯鱼', load: '1.0' },
-      { id: 'vampire_crab', label: '🦀 吸血鬼蟹', load: '1.0' },
-      { id: 'stiphodon_goby', label: '🐡 攀岩虾虎', load: '1.0' },
-      { id: 'cobalt_frog', label: '🐸 钴蓝蛙', load: '1.5' },
-      { id: 'golden_frog', label: '🐸 黄金蛙', load: '1.5' },
-      { id: 'fire_newt', label: '🦎 红腹蝾螈', load: '1.5' },
-    ];
-    for (const fn of fnOpts) {
-      const active = ctx.genesis.cycledFaunaUnlocked.indexOf(fn.id) !== -1;
-      makeOpt(active ? `✓ ${fn.label} (${fn.load})` : `${fn.label} (${fn.load})`, active, () => {
-        const res = ctx.genesis.toggleStep7Fauna(fn.id);
-        if (res.overCapacity) {
-          ctx.showToast(`⚖️ 初期生态承载已满 (4.5/4.5)！先取消一种生灵再换搭吧`);
-          return;
-        }
-        ctx.eco.applyStarterFauna(
-          ctx.genesis.cycledFaunaUnlocked,
-          false,
-          ctx.genesis.recipe.microbePioneers.indexOf('biolum_spore') !== -1
-        );
-        ctx.audio.playWaterDrop();
-        if (res.toxicRisk) {
-          ctx.showToast('⚠️ 氨氮/亚硝酸盐未归零！已触发应激预警，请换水或等待闭环');
-        }
-      });
-    }
-    sheet.appendChild(opts);
+    labDrawer.appendChild(tipEl);
 
     const causalEl = document.createElement('div');
     causalEl.className = 'causal-review';
     causalEl.style.display = 'none';
     ctx.cyclingDom.cyclingCausalEl = causalEl;
-    sheet.appendChild(causalEl);
+    labDrawer.appendChild(causalEl);
 
-    const nameInp = document.createElement('input');
-    nameInp.className = 'name-input';
-    nameInp.type = 'text';
-    nameInp.maxLength = 18;
-    nameInp.value = ctx.genesis.recipe.name;
-    nameInp.placeholder = '为你的世界命名...';
-    nameInp.addEventListener('input', () => {
-      ctx.genesis.recipe.name = nameInp.value.trim() || '青苔秘境 #01';
-    });
-    sheet.appendChild(nameInp);
+    body.appendChild(labDrawer);
+
+    if (actInfo.act === 4 || snap.isCycled) {
+      const nameInp = document.createElement('input');
+      nameInp.className = 'name-input';
+      nameInp.type = 'text';
+      nameInp.maxLength = 18;
+      nameInp.value = ctx.genesis.recipe.name;
+      nameInp.placeholder = '为你的世界命名...';
+      nameInp.addEventListener('input', () => {
+        ctx.genesis.recipe.name = nameInp.value.trim() || '青苔秘境 #01';
+      });
+      body.appendChild(nameInp);
+    }
 
     ctx.updateCyclingTelemetryDom(snap);
   }

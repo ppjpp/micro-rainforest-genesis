@@ -60,16 +60,61 @@ export class AudioEngine {
     return Boolean(this.started && this.ctx && this.ctx.state === 'running' && !this.muted);
   }
 
+  public isStarted(): boolean {
+    return this.started;
+  }
+
+  private needsResume(): boolean {
+    if (!this.ctx || this.sleepingSuspended) return false;
+    const st = this.ctx.state as string;
+    return st === 'suspended' || st === 'interrupted';
+  }
+
+  private playSilentUnlockPulse(ctx: AudioContext): void {
+    try {
+      const unlockBuf = ctx.createBuffer(1, 1, 22050);
+      const unlockSrc = ctx.createBufferSource();
+      unlockSrc.buffer = unlockBuf;
+      unlockSrc.connect(ctx.destination);
+      unlockSrc.start(0);
+    } catch {
+      // ignore Safari silent-buffer unlock fallback
+    }
+  }
+
+  /**
+   * Safari-safe recovery after app-switch / backgrounding (handles both 'suspended' and
+   * WebKit's non-standard 'interrupted' AudioContext state).
+   */
+  public resumeIfNeeded(): void {
+    if (!this.started || !this.ctx || this.sleepingSuspended) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (this.needsResume()) {
+      const ctx = this.ctx;
+      this.playSilentUnlockPulse(ctx);
+      void ctx
+        .resume()
+        .then(() => {
+          if (this.masterGain && this.ctx === ctx) {
+            this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.7, ctx.currentTime, 0.05);
+          }
+          this.setAmbientBoost(this.ambientActive);
+          this.syncAmbientSchedulers();
+        })
+        .catch(() => {
+          // Safari may defer resume until the next user gesture; global gesture listener will retry
+        });
+    } else if (this.ctx.state === 'running' && !this.muted && this.masterGain) {
+      if (this.masterGain.gain.value < 0.05) {
+        this.masterGain.gain.setTargetAtTime(0.7, this.ctx.currentTime, 0.05);
+      }
+      this.syncAmbientSchedulers();
+    }
+  }
+
   public initOnGesture(): void {
     if (this.started) {
-      if (
-        this.ctx &&
-        this.ctx.state === 'suspended' &&
-        !this.sleepingSuspended &&
-        (typeof document === 'undefined' || !document.hidden)
-      ) {
-        void this.ctx.resume();
-      }
+      this.resumeIfNeeded();
       return;
     }
     if (typeof window === 'undefined') return;
@@ -80,18 +125,25 @@ export class AudioEngine {
 
     const ctx = new AudioCtx();
     this.ctx = ctx;
-    if (ctx.state === 'suspended') {
+    if (typeof ctx.addEventListener === 'function') {
+      ctx.addEventListener('statechange', () => {
+        if (this.ctx !== ctx || this.sleepingSuspended || this.muted) return;
+        if (typeof document !== 'undefined' && document.hidden) return;
+        const st = ctx.state as string;
+        if (st === 'interrupted' || st === 'suspended') {
+          this.resumeIfNeeded();
+        } else if (st === 'running') {
+          if (this.masterGain) {
+            this.masterGain.gain.setTargetAtTime(0.7, ctx.currentTime, 0.05);
+          }
+          this.syncAmbientSchedulers();
+        }
+      });
+    }
+    if ((ctx.state as string) !== 'running') {
       void ctx.resume();
     }
-    try {
-      const unlockBuf = ctx.createBuffer(1, 1, 22050);
-      const unlockSrc = ctx.createBufferSource();
-      unlockSrc.buffer = unlockBuf;
-      unlockSrc.connect(ctx.destination);
-      unlockSrc.start(0);
-    } catch {
-      // ignore Safari silent-buffer unlock fallback
-    }
+    this.playSilentUnlockPulse(ctx);
 
     const master = ctx.createGain();
     master.gain.value = this.muted ? 0 : 0.7;
@@ -246,7 +298,7 @@ export class AudioEngine {
 
   private triggerShowcaseMelodyNote(): void {
     if (!this.ctx || !this.masterGain || this.muted || this.sleepingSuspended || !this.showcaseMusicActive) return;
-    if (this.ctx.state === 'suspended') return;
+    if (this.ctx.state !== 'running') return;
     const scale = [392.0, 440.0, 493.88, 587.33, 659.25, 783.99, 880.0];
     const pattern = [0, 3, 4, 2, 5, 4, 1, 3];
     const freq = scale[pattern[this.showcaseNoteStep % pattern.length]];
@@ -292,7 +344,7 @@ export class AudioEngine {
 
   private triggerNocturnePulse(): void {
     if (!this.ctx || !this.nocturneGain || this.muted || this.sleepingSuspended) return;
-    if (this.trackGains.nocturne <= 0.02 || this.ctx.state === 'suspended') return;
+    if (this.trackGains.nocturne <= 0.02 || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
     const isCricket = Math.random() < 0.72;
 
@@ -344,7 +396,7 @@ export class AudioEngine {
 
   private triggerRainDroplet(): void {
     if (!this.ctx || !this.rainGain || this.muted || this.sleepingSuspended) return;
-    if (this.trackGains.rain <= 0.05 || this.ctx.state === 'suspended') return;
+    if (this.trackGains.rain <= 0.05 || this.ctx.state !== 'running') return;
     if (Math.random() > 0.55) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
@@ -435,9 +487,7 @@ export class AudioEngine {
     this.sleepEndsAt = 0;
     if (this.sleepingSuspended) {
       this.sleepingSuspended = false;
-      if (this.ctx && this.ctx.state === 'suspended' && (typeof document === 'undefined' || !document.hidden)) {
-        void this.ctx.resume();
-      }
+      this.resumeIfNeeded();
       this.syncAmbientSchedulers();
     }
     if (this.masterGain && this.ctx) {
@@ -452,6 +502,9 @@ export class AudioEngine {
 
   public setMuted(muted: boolean): void {
     this.muted = muted;
+    if (!muted) {
+      this.resumeIfNeeded();
+    }
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(muted ? 0 : 0.7, this.ctx.currentTime, 0.06);
     }
@@ -796,9 +849,9 @@ export class AudioEngine {
     if (document.hidden) {
       this.setMisting(false);
       this.setFanning(false);
-      void this.ctx.suspend();
+      void this.ctx.suspend().catch(() => {});
     } else if (!this.muted && !this.sleepingSuspended) {
-      void this.ctx.resume();
+      this.resumeIfNeeded();
       this.setAmbientBoost(this.ambientActive);
     }
   }

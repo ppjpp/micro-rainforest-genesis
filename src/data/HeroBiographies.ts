@@ -296,3 +296,31 @@ export function formatFieldCardSummary(
 
   return lines;
 }
+
+export type HeroMoodTone = 'thriving' | 'calm' | 'sleep' | 'hungry' | 'stressed' | 'away';
+
+export interface HeroLiveStatus {
+  inTank: boolean;
+  count: number;
+  berriedCount: number;
+  moodLabel: string;
+  moodTone: HeroMoodTone;
+  activityText: string;
+  satietyPct: number | null;
+  isHungry: boolean;
+  recommendedFeed: 'pellet' | 'fly' | 'leaf' | null;
+  roleLabel: string;
+  dietLabel: string;
+  careAlert: string | null;
+}
+
+export function getHeroMoodPriority(tone: HeroMoodTone): number {
+  switch (tone) {
+    case 'stressed': return 0;
+    case 'hungry': return 1;
+    case 'thriving': return 2;
+    case 'calm': return 3;
+    case 'sleep': return 4;
+    case 'away': return 5;
+  }
+}

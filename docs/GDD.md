@@ -208,7 +208,7 @@
   4. `plant`（扦插种植：把育苗篮断枝或新物种插回沙地与岩缝，无需重复消费购买）
   5. `care & reagent`（物理擦藻磁力刷 + 喷雾补湿 + 微风换气 + 滴管添加**硝化菌液 / 单宁黑水液 / 水草微量液肥**）
 - **UI 美学与收纳规范（v5.1 轻奢博物风重构）**：
-  - 顶栏与底栏保持极简留白：顶部新增单钮 `🔬 透视` 切换 `EcoLens` 矢量透视层；`📖 博物志` 弹窗采用三标签切换（`18 项奇观 / 活体小传 / 植物百科与插条篮`）；设备调控与四大生态压测集中收入单一 `⚙️ 调控台` 抽屉。
+  - 顶栏与底栏保持极简留白：左上角状态徽章点击直达生态仪表台与 `EcoLens` 透视镜，顶栏右侧精简为 4 个快捷图标（光影轮切、静音、拍照、控制中心）；`📖 博物志` 弹窗采用四页签切换（`18 项奇观 / 活体小传 / 生态编年史 / 插条与图鉴`），并拆分出独立的「生态补给与生灵迎新」弹窗；右上角 8 宫格控制中心收纳设备调控、立体背板造景工坊、声场混音、多世界存档与生态压测。
   - 视觉材质统一采用**黑曜苔玉半透磨砂玻璃（Obsidian Jade Glass）+ 微亮青金细描边 + 分层进度指示条**，淘汰早期粗糙的素框按钮质感。
 - **主动照料闭环、工具化解微事件与日常微愿望胶囊**：
   - 接入 [CareMomentum.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/engine/CareMomentum.ts) 与 [SpeciesEcology.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/engine/SpeciesEcology.ts)：修剪/扦插输出 `S/A/B/C` 四级趣味评级，连续照料积攒照料动量并触发「生态高光」脉冲与樱花虾抱卵繁殖；投喂与清理直接影响各物种实时饱食度（`satietyBySpecies`）。
@@ -359,4 +359,4 @@
 | **M4 + Phase 14–15** | 设备调控台与四大生态压测、罕见自然访客（玻璃蛙/凤梨蝌蚪/小精灵/大和藻虾）、`F2+` 基因调色板重映射、生态日报、[HiDefFaunaSprites.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/pixel/HiDefFaunaSprites.ts) 高清生物与 [SignatureActionEngine.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/engine/SignatureActionEngine.ts) 13 物种招牌动作 | ✅ 已全量上线 |
 | **v0.5.8–v0.5.9** | 统一 2.5D 景深架构与两栖生物无缝岩缝穿梭、动态生态承载力（[CarryingCapacity.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/engine/CarryingCapacity.ts)）、微境偶发意外（[MicroEventEngine.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/engine/MicroEventEngine.ts)）、纯生命安心庇护锁与 30 日自测套件（`ecology30day.test.ts`） | ✅ 已上线并全量验收 |
 | **v0.6.0–v0.6.1** | 3D 活体立体背板、3 种高位水脉与 10 锚点壁生植物、全景联动生态仪表盘（[EcoDashboardPanel.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/ui/EcoDashboardPanel.ts)）、柔化超白玻璃反光、18 项奇观 Day 2–7+ 重校准、Step 4 立体背板选型 | ✅ 已上线并全量验收 |
-| **v0.7.0** | 主动照料闭环（[CareMomentum.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/engine/CareMomentum.ts) / [SpeciesEcology.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/engine/SpeciesEcology.ts) / 工具化解微事件）、**动物美术 1–4 层精绘与水下阴影修复**、底部微愿望胶囊点击消隐与轮换、**Play 模式 6 项菜单交互重构**（顶栏一键光影、状态徽章直达仪表台、投喂枯叶、修剪插条真按钮、8 宫格控制中心 + 独立「生态补给」与「背板造景」弹窗） | ✅ 已实装（待 WorkBuddy 验证与发布） |
+| **v0.7.0** | 主动照料闭环（[CareMomentum.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/engine/CareMomentum.ts) / [SpeciesEcology.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/engine/SpeciesEcology.ts) / 工具化解微事件）、**动物美术 1–4 层精绘与水下阴影修复**、底部微愿望胶囊点击消隐与轮换、**Play 模式 6 项菜单交互重构**（顶栏一键光影、状态徽章直达仪表台、投喂枯叶、修剪插条真按钮、8 宫格控制中心 + 独立「生态补给」与「背板造景」弹窗）、**第 7 步 90 秒四幕治愈演化与亲手放生重构**（默认 1× 约 90 秒自然演进、画布点放生灵、折叠式「🔬 专业数据」实验舱） | ✅ 已实装（待 WorkBuddy 验证与发布） |

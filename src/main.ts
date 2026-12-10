@@ -64,6 +64,8 @@ import {
   markHeroInteracted,
   translateMutationTag,
   translateSpeciesName,
+  type HeroLiveStatus,
+  type HeroMoodTone,
   type HeroRecord,
 } from './data/HeroBiographies';
 import { formatTapInspectCard, getInspectProfile } from './data/InspectCatalog';
@@ -141,7 +143,7 @@ import {
   type LifecycleWorldState,
 } from './engine/RareVisitorsEngine';
 import { GenesisController } from './genesis/GenesisController';
-import { type CyclingHistoryPoint, type CyclingSnapshot } from './genesis/CyclingEngine';
+import { getStep7EvolutionAct, type CyclingHistoryPoint, type CyclingSnapshot } from './genesis/CyclingEngine';
 import { EcosystemEngine, type StemSpecies } from './pixel/EcosystemEngine';
 import { HD2DRenderer, type CameraPreset, type PostcardFormat, type PostcardMeta } from './pixel/HD2DRenderer';
 import { WORLD_H, WORLD_W, type LightingPreset } from './pixel/palette';
@@ -164,7 +166,7 @@ import {
 } from './save/SaveManager';
 
 type ToolMode = 'observe' | 'feed' | 'prune' | 'plant' | 'care';
-type FeedType = 'pellet' | 'fly';
+type FeedType = 'pellet' | 'fly' | 'leaf';
 type PlantChoice = StemSpecies | 'fern_vine' | 'moss';
 
 function createBridgedSaveStorage(): { storage: StorageLike; syncFromBridge: () => Promise<boolean> } {
@@ -878,7 +880,10 @@ function bootstrap(): void {
   };
 
   const updateCyclingTelemetryDom = (snap: CyclingSnapshot): void => {
-    if (cyclingDom.timelapseBannerEl) cyclingDom.timelapseBannerEl.textContent = snap.statusHeadline;
+    const actInfo = getStep7EvolutionAct(snap.day, snap.isCycled);
+    if (cyclingDom.timelapseBannerEl) {
+      cyclingDom.timelapseBannerEl.textContent = `${actInfo.badge} · 第 ${snap.dayInt}/14 日 · ${actInfo.diary}`;
+    }
     if (cyclingDom.cyclingChartCanvas) drawNitrogenSparkline(cyclingDom.cyclingChartCanvas, snap.history);
 
     if (cyclingDom.cyclingMetricNh3El) {
@@ -1091,6 +1096,330 @@ function bootstrap(): void {
     if (targetId === 'golden_dart' || targetId === 'golden_frog') return 'golden_frog';
     if (targetId === 'vampire_crab' || targetId === 'fire_newt' || targetId === 'stiphodon_goby') return targetId;
     return null;
+  };
+
+  const getHeroLiveStatus = (species: string): HeroLiveStatus => {
+    const canonSp = canonicalEcoSpeciesId(species);
+    const toxStress = eco.getEffectiveToxicStress();
+    const lowO2 = eco.dissolvedO2 < 5.5;
+    const lowHum = eco.humidityPct < 58;
+    const isNight = lighting === 'night' || eco.lightBlend > 1.4;
+
+    if (canonSp) {
+      const roleInfo = getSpeciesRoleInfo(canonSp);
+      const satietyPct = Math.round(getSpeciesSatiety(session.speciesEcoState, canonSp));
+      const isHungry = satietyPct < 30;
+      const recommendedFeed: 'pellet' | 'fly' | 'leaf' =
+        canonSp === 'cobalt_frog' || canonSp === 'golden_frog' ? 'fly' : 'pellet';
+
+      let count = 0;
+      let berriedCount = 0;
+      let activityText = '安稳栖息中';
+      let moodLabel = '惬意安适';
+      let moodTone: HeroMoodTone = 'calm';
+      let careAlert: string | null = null;
+
+      if (canonSp === 'tetra') {
+        count = eco.tetras.length;
+        const gasping = eco.tetras.some((t) => Boolean(t.gasping));
+        if (count > 0) {
+          if (gasping || toxStress > 0.25 || lowO2) {
+            moodTone = 'stressed';
+            moodLabel = '水面浮头';
+            activityText = '贴近水面急促呼吸，水质或溶氧承压';
+            careAlert = '建议轻换水 25% 或调大瀑布增氧';
+          } else if (isHungry) {
+            moodTone = 'hungry';
+            moodLabel = '偏饿觅食';
+            activityText = '徘徊水面等待投喂鱼粮';
+            careAlert = '饱食度偏低，点击去投喂撒鱼虾粮';
+          } else if (session.careMomentumState.activeHighlight) {
+            moodTone = 'thriving';
+            moodLabel = '流光群游';
+            activityText = '结队穿梭水草间，体色晶亮活跃';
+          } else {
+            moodTone = satietyPct >= 70 ? 'thriving' : 'calm';
+            moodLabel = satietyPct >= 70 ? '活力群游' : '悠闲巡游';
+            activityText = isNight ? '夜色下放缓游速贴近草丛静歇' : '在中层水体列队巡游搅动微流';
+          }
+        }
+      } else if (canonSp === 'shrimp') {
+        count = eco.shrimps.length;
+        for (let i = 0; i < eco.shrimps.length; i++) {
+          if (eco.shrimps[i].berried) berriedCount += 1;
+        }
+        const grazing = eco.shrimps.some((s) => s.mode === 'graze');
+        if (count > 0) {
+          if (toxStress > 0.25 || lowO2) {
+            moodTone = 'stressed';
+            moodLabel = '水质承压';
+            activityText = '缩在草根深处减少活动';
+            careAlert = '氨氮偏高或溶氧不足，建议换水缓冲';
+          } else if (berriedCount > 0) {
+            moodTone = 'thriving';
+            moodLabel = '抱卵育幼';
+            activityText = `${berriedCount} 只母虾正轻扇腹足守护金卵`;
+          } else if (isHungry) {
+            moodTone = 'hungry';
+            moodLabel = '四处寻饵';
+            activityText = '在河沙间翻找微藻与残饵';
+            careAlert = '可撒少量鱼虾粮或枯叶补充营养';
+          } else {
+            moodTone = grazing ? 'thriving' : 'calm';
+            moodLabel = grazing ? '勤快除膜' : '自在觅食';
+            activityText = grazing ? '正攀附沉木石面细心啃食菌膜' : '在底沙与水草间轻步巡检';
+          }
+        }
+      } else if (canonSp === 'snail') {
+        count = eco.snails.length;
+        const tucked = eco.snails.length > 0 && eco.snails.every((s) => s.tuckTimer > 0);
+        if (count > 0) {
+          if (toxStress > 0.3) {
+            moodTone = 'stressed';
+            moodLabel = '缩壳避险';
+            activityText = '紧闭厣盖暂避水质波动';
+            careAlert = '水质承压，建议轻换水稳住环境';
+          } else if (tucked) {
+            moodTone = 'sleep';
+            moodLabel = '缩壳小憩';
+            activityText = '害羞地缩在金壳里静歇';
+          } else if (isHungry) {
+            moodTone = 'hungry';
+            moodLabel = '慢行寻藻';
+            activityText = '沿缸底与石面缓缓搜寻藻膜';
+            careAlert = '可投喂沉底粮或枯叶补充钙质营养';
+          } else {
+            moodTone = 'calm';
+            moodLabel = '慢爬净壁';
+            activityText = '伸展触角缓缓滑行刮除缸壁绿藻';
+          }
+        }
+      } else if (canonSp === 'cobalt_frog' || canonSp === 'golden_frog') {
+        const targetKey = canonSp === 'cobalt_frog' ? 'cobalt' : 'golden';
+        const matched = eco.frogs.filter((f) => f.species === targetKey);
+        count = matched.length;
+        if (count > 0) {
+          const lead = matched[0];
+          if (lowHum || toxStress > 0.35) {
+            moodTone = 'stressed';
+            moodLabel = lowHum ? '林冠偏干' : '躲藏避险';
+            activityText = lowHum ? '空气偏干，正躲在阴湿岩缝保湿' : '退回庇护岩洞暂避环境波动';
+            careAlert = lowHum ? '湿度偏低，切照料工具长按喷雾补湿' : '建议检查水质与通风保湿';
+          } else if (lead.state === 'sleep') {
+            moodTone = 'sleep';
+            moodLabel = '夜栖安眠';
+            activityText = '收拢四肢在岩缝庇护所静静沉睡';
+          } else if (lead.state === 'bathing') {
+            moodTone = 'thriving';
+            moodLabel = '浸浴润肤';
+            activityText = '正惬意泡在凤梨积水或浅岸溪水中润肤';
+          } else if (lead.state === 'tongue' || lead.state === 'stalk') {
+            moodTone = 'thriving';
+            moodLabel = '弹舌捕食';
+            activityText = '全神贯注锁定果蝇，瞬间出击';
+          } else if (isHungry) {
+            moodTone = 'hungry';
+            moodLabel = '翘首觅蝇';
+            activityText = '蹲在沉木高处张望，期待活体果蝇';
+            careAlert = '饱食度偏低，点击去投喂释放果蝇';
+          } else if (lead.state === 'leap' || lead.state === 'crouch') {
+            moodTone = 'thriving';
+            moodLabel = '林间轻跃';
+            activityText = '正踩着湿润苔阶在沉木间敏捷巡游';
+          } else {
+            moodTone = lead.isHiding ? 'sleep' : 'calm';
+            moodLabel = lead.isHiding ? '岩缝避息' : '昂首栖木';
+            activityText = lead.isHiding ? '在遮荫处静静歇息' : '端坐苔木高处轻鸣呼应林间微风';
+          }
+        }
+      } else if (canonSp === 'vampire_crab' || canonSp === 'fire_newt' || canonSp === 'stiphodon_goby') {
+        const matched = eco.amphibiousCritters.filter((c) => c.species === canonSp);
+        count = matched.length;
+        if (count > 0) {
+          const lead = matched[0];
+          if (toxStress > 0.28 || lowO2 || (canonSp === 'vampire_crab' && lowHum)) {
+            moodTone = 'stressed';
+            moodLabel = '环境承压';
+            activityText = '紧贴阴暗石缝暂避不适';
+            careAlert = lowHum && canonSp === 'vampire_crab' ? '陆岸偏干，建议长按喷雾增湿' : '建议轻换水或调大瀑布增氧';
+          } else if (isHungry) {
+            moodTone = 'hungry';
+            moodLabel = '巡岸觅食';
+            activityText = canonSp === 'stiphodon_goby' ? '贴石啃藻仍觉不足' : '沿水陆交界搜寻沉底饵料';
+            careAlert = '饱食度偏低，点击去投喂补充饵料';
+          } else if (canonSp === 'vampire_crab') {
+            moodTone = lead.state === 'claw_wave' ? 'thriving' : 'calm';
+            moodLabel = lead.state === 'claw_wave' ? '挥螯示好' : '岸边巡逻';
+            activityText =
+              lead.state === 'claw_wave'
+                ? '高举紫螯朝外挥舞，精神饱满'
+                : lead.y >= world.waterY - 2
+                  ? '正在浅水砾石间清扫腐殖残饵'
+                  : '在湿润岸缘石阶上稳步巡逻';
+          } else if (canonSp === 'fire_newt') {
+            const inWater = lead.y >= world.waterY - 2 || lead.state === 'swim' || lead.state === 'dive_in';
+            moodTone = inWater ? 'thriving' : 'calm';
+            moodLabel = inWater ? '入水潜巡' : '登岸歇息';
+            activityText = inWater ? '优雅摆尾潜游水底，搜寻细小涡虫' : '攀上湿滑苔石惬意呼吸林雾';
+          } else {
+            moodTone = 'thriving';
+            moodLabel = '攀岩啃藻';
+            activityText = '腹鳍紧吸瀑布石壁，专心清理石面青苔';
+          }
+        }
+      }
+
+      if (count === 0) {
+        return {
+          inTank: false,
+          count: 0,
+          berriedCount: 0,
+          moodLabel: '已放归',
+          moodTone: 'away',
+          activityText: '当前不在缸内，可在「生态补给」中再次迎入',
+          satietyPct: null,
+          isHungry: false,
+          recommendedFeed: null,
+          roleLabel: roleInfo.roleLabel,
+          dietLabel: roleInfo.dietLabel,
+          careAlert: null,
+        };
+      }
+
+      return {
+        inTank: true,
+        count,
+        berriedCount,
+        moodLabel,
+        moodTone,
+        activityText,
+        satietyPct,
+        isHungry,
+        recommendedFeed,
+        roleLabel: roleInfo.roleLabel,
+        dietLabel: roleInfo.dietLabel,
+        careAlert,
+      };
+    }
+
+    if (species === 'rubber_isopod' || species === 'isopod') {
+      const count = eco.isopods.length;
+      if (count === 0) {
+        return {
+          inTank: false,
+          count: 0,
+          berriedCount: 0,
+          moodLabel: '暂未定居',
+          moodTone: 'away',
+          activityText: '当前陆面暂未发现等足虫足迹',
+          satietyPct: null,
+          isHungry: false,
+          recommendedFeed: null,
+          roleLabel: '陆地清道夫 · 分解枯叶',
+          dietLabel: '枯叶腐殖质',
+          careAlert: null,
+        };
+      }
+      const rolling = eco.isopods.some((iso) => iso.rollTimer > 0);
+      const hasLeaves = eco.dryLeaves.length > 0;
+      const needLeaves = !hasLeaves;
+      return {
+        inTank: true,
+        count,
+        berriedCount: 0,
+        moodLabel: lowHum ? '寻找湿荫' : rolling ? '缩球滚行' : hasLeaves ? '啃食枯叶' : '苔面巡检',
+        moodTone: lowHum ? 'stressed' : needLeaves ? 'hungry' : 'thriving',
+        activityText: lowHum
+          ? '表层湿度偏低，正钻向苔藓背阴处'
+          : rolling
+            ? '圆滚滚缩成小球在木脊上滚动'
+            : hasLeaves
+              ? '正细细分解散落的落叶腐殖质'
+              : '沿着湿润沉木慢爬，期待几片落叶加餐',
+        satietyPct: null,
+        isHungry: needLeaves,
+        recommendedFeed: 'leaf',
+        roleLabel: '陆地清道夫 · 分解枯叶',
+        dietLabel: '枯叶腐殖质（可撒枯叶）',
+        careAlert: lowHum ? '林冠偏干，建议长按喷雾补湿' : needLeaves ? '缸内暂无枯叶，点击去投喂撒几片落叶' : null,
+      };
+    }
+
+    if (species === 'glass_frog') {
+      const vis = lifecycleState.glassFrog.visible;
+      return {
+        inTank: vis,
+        count: vis ? 1 : 0,
+        berriedCount: 0,
+        moodLabel: vis ? '夜露现身' : '隐于林深',
+        moodTone: vis ? 'thriving' : 'away',
+        activityText: vis ? '通透碧绿的身躯静贴叶背，隐约可见微光心跳' : '仅在夜间高湿清澈的静谧环境中悄然现身',
+        satietyPct: null,
+        isHungry: false,
+        recommendedFeed: null,
+        roleLabel: '稀有访客 · 生态晴雨表',
+        dietLabel: '林间微小飞虫',
+        careAlert: null,
+      };
+    }
+
+    if (species === 'morpho') {
+      const present = Boolean(eco.morpho);
+      const perched = Boolean(eco.morpho && eco.morpho.state === 'perched');
+      return {
+        inTank: present,
+        count: present ? 1 : 0,
+        berriedCount: 0,
+        moodLabel: !present ? '暂别兰枝' : perched ? '合翼停栖' : '翩跹巡飞',
+        moodTone: !present ? 'away' : perched ? (isNight ? 'sleep' : 'calm') : 'thriving',
+        activityText: !present
+          ? '补种石斛兰后将再度吸引蓝闪蝶到访'
+          : perched
+            ? isNight
+              ? '夜色降临，合拢蓝翼静栖于石斛兰枝头'
+              : '轻停在兰花枝梢微微颤动虹彩双翼'
+            : '正掠过林冠日光，划出梦幻幽蓝弧线',
+        satietyPct: null,
+        isHungry: false,
+        recommendedFeed: null,
+        roleLabel: '林冠灵蝶 · 花蜜访客',
+        dietLabel: '石斛兰花蜜与晨露',
+        careAlert: null,
+      };
+    }
+
+    if (species === 'treefrog') {
+      const present = eco.hasTreeFrog;
+      return {
+        inTank: present,
+        count: present ? 1 : 0,
+        berriedCount: 0,
+        moodLabel: !present ? '暂隐林梢' : isNight ? '夜鸣守林' : '贴叶昼眠',
+        moodTone: !present ? 'away' : isNight ? 'thriving' : 'sleep',
+        activityText: !present ? '尚未栖息于高枝叶面' : isNight ? '夜幕下睁开红眸轻鸣守望整座微境' : '昼间贴伏于高位宽叶上安然浅眠',
+        satietyPct: null,
+        isHungry: false,
+        recommendedFeed: null,
+        roleLabel: '树冠守望者 · 昼伏夜出',
+        dietLabel: '夜间细小飞虫',
+        careAlert: null,
+      };
+    }
+
+    return {
+      inTank: true,
+      count: 1,
+      berriedCount: 0,
+      moodLabel: '安稳栖息',
+      moodTone: 'calm',
+      activityText: '在微境雨林中静静生长',
+      satietyPct: null,
+      isHungry: false,
+      recommendedFeed: null,
+      roleLabel: '微境共生生灵',
+      dietLabel: '自然觅食',
+      careAlert: null,
+    };
   };
 
   const countHungrySpecies = (): number => {
@@ -2028,6 +2357,7 @@ function bootstrap(): void {
       );
       if (badge) {
         badge.classList.add('hud-interactive');
+        badge.title = '点击展开生态仪表台 / 透视镜';
         const subEl = badge.querySelector('.tank-badge-sub');
         if (subEl) subEl.id = 'eco-subline';
         const chipEl = badge.querySelector('.comfort-chip');
@@ -2052,15 +2382,6 @@ function bootstrap(): void {
         }
         showToast(lighting === 'day' ? '☀️ 已切至日光漫射' : lighting === 'dusk' ? '🌅 已切至暮色柔光' : '🌙 已切至萤夜荧光');
         renderHud();
-      });
-
-      const lensBtn = document.createElement('button');
-      lensBtn.id = 'btn-ecolens';
-      lensBtn.className = `icon-pill${session.ecoLensMode !== 'off' ? ' active' : ''}`;
-      lensBtn.title = '生态透视镜 / 专业仪表台';
-      setIconLabel(lensBtn, 'lens', undefined, 17);
-      lensBtn.addEventListener('click', () => {
-        setEcoLensModeWithToast(session.ecoLensMode === 'off' ? lastActiveEcoLensMode : 'off');
       });
 
       const muteBtn = document.createElement('button');
@@ -2098,7 +2419,6 @@ function bootstrap(): void {
       });
 
       actions.appendChild(lightQuickBtn);
-      actions.appendChild(lensBtn);
       actions.appendChild(muteBtn);
       actions.appendChild(snapBtn);
       actions.appendChild(ccBtn);
@@ -2132,15 +2452,11 @@ function bootstrap(): void {
 
       const leafBtn = document.createElement('button');
       leafBtn.id = 'btn-feed-leaf';
-      leafBtn.className = 'pill-btn';
-      leafBtn.textContent = '🍂 撒枯叶 (鼠妇/黑水)';
+      leafBtn.className = `pill-btn${feedType === 'leaf' ? ' active' : ''}`;
+      leafBtn.textContent = '🍂 撒枯叶 (点缸喂鼠妇/黑水)';
       leafBtn.addEventListener('click', () => {
-        audio.initOnGesture();
-        const msg = eco.applyPlayMicrobeOrReagent('tannin');
-        audio.playMicrobeDrop();
-        recordStarter('feed');
-        showToast(`🍂 ${msg}`);
-        persistPlaySlot(activeSaveSlot, true);
+        feedType = 'leaf';
+        showToast('轻点缸内陆地或水面撒落枯叶：喂鼠妇与虾螺、入水缓释黑水单宁');
         renderHud();
       });
       sub.appendChild(pBtn);
@@ -2665,7 +2981,7 @@ function bootstrap(): void {
       eco.releaseBrush();
       const tipMap: Record<'observe' | 'feed' | 'care', string> = {
         observe: '再点「观赏」可循环切换标准/全景/微距；点缸内万物可识别名片',
-        feed: '点水撒鱼粮，点陆地放果蝇引蛙吐舌',
+        feed: '点水撒鱼粮，点陆地放果蝇，或选枯叶点缸撒落',
         care: '拖磁力刷擦藻除雾，或长按喷雾起风',
       };
       showToast(tipMap[tab]);
@@ -2747,6 +3063,22 @@ function bootstrap(): void {
       normalizePortraitSpeciesId,
       triggerLocateTrack,
       buildPostcardMeta,
+      getHeroLiveStatus,
+      onQuickFeedSpecies: (nextFeed, speciesLabel) => {
+        session.wondersModalOpen = false;
+        toolMode = 'feed';
+        feedType = nextFeed;
+        dismissInspectAndReturnCamera();
+        eco.releaseBrush();
+        const hint =
+          nextFeed === 'fly'
+            ? '轻点陆地放果蝇'
+            : nextFeed === 'leaf'
+              ? '轻点缸内撒枯叶'
+              : '轻点水面撒鱼虾粮';
+        showToast(`🍽 已切至投喂「${speciesLabel}」：${hint}`);
+        renderHud();
+      },
       onEquipmentToolAction: (action, careType) => handleMicroEventToolAction(action, careType),
       showToast,
       renderHud,
@@ -3031,8 +3363,51 @@ function bootstrap(): void {
       } else if (genesis.stepIndex === 7 && !pointerMoved && activePointers.size === 0) {
         const wPt = renderer.screenToWorld(pt.x, pt.y);
         if (wPt) {
-          const msg = eco.tapInteract(wPt.x, wPt.y);
-          if (msg) showToast(msg);
+          const snapNow = genesis.getCyclingSnapshot();
+          const actNow = getStep7EvolutionAct(snapNow.day, snapNow.isCycled).act;
+          if (session.step7ActiveFaunaBrush) {
+            const brushId = session.step7ActiveFaunaBrush;
+            const res = genesis.toggleStep7Fauna(brushId);
+            if (res.overCapacity) {
+              showToast('⚖️ 初期生态承载已满 (4.5/4.5)！先轻点已放入的生灵暂放回再换搭吧');
+              session.step7ActiveFaunaBrush = null;
+              renderHud();
+            } else {
+              if (brushId === 'shrimp' || brushId === 'snail') {
+                genesis.applyCyclingCleanupCrew();
+              }
+              eco.applyStarterFauna(
+                genesis.cycledFaunaUnlocked,
+                false,
+                genesis.recipe.microbePioneers.indexOf('biolum_spore') !== -1
+              );
+              eco.releaseStep7SpeciesAt(brushId, wPt.x, wPt.y);
+              audio.playWaterDrop();
+              session.step7ActiveFaunaBrush = null;
+              showToast(
+                res.toxicRisk
+                  ? '⚠️ 已亲手请入新家，但当前氨氮/亚盐略高，可展开「🔬专业数据」轻换水'
+                  : '✨ 已亲手请入新家，看它开始探索你的微境吧'
+              );
+              renderHud();
+            }
+          } else if (actNow === 1 && !session.step7Act1Done) {
+            session.step7Act1Done = true;
+            genesis.applyCyclingNitrifier();
+            eco.triggerStep7MicrobeSparkles(wPt.x, wPt.y);
+            audio.playMicrobeDrop();
+            showToast('✨ 菌种随指尖涟漪散开，硝化生态开始苏醒');
+            renderHud();
+          } else if (actNow === 2 && !session.step7Act2Done) {
+            session.step7Act2Done = true;
+            eco.triggerStep7OxygenWakeup();
+            audio.playWaterDrop();
+            showToast('💦 晨露润湿苔藓，水草叶尖冒出第一串翠绿氧泡');
+            renderHud();
+          } else {
+            const msg = eco.tapInteract(wPt.x, wPt.y);
+            if (msg) showToast(msg);
+          }
         }
       }
       lastWorldPt = null;
@@ -3136,17 +3511,44 @@ function bootstrap(): void {
             }
             const formatted = formatTapInspectCard(profile, matchedHero);
             const canonSp = canonicalEcoSpeciesId(hit.targetId);
+            const liveSt =
+              canonSp ||
+              matchedHero ||
+              hit.targetId === 'glass_frog' ||
+              hit.targetId === 'morpho' ||
+              hit.targetId === 'isopod' ||
+              hit.targetId === 'rubber_isopod' ||
+              hit.targetId === 'treefrog'
+                ? getHeroLiveStatus(hit.targetId)
+                : null;
+            const liveSubtitle = liveSt
+              ? `当前状态：${liveSt.moodLabel} · ${liveSt.activityText}。${formatted.subtitle}`
+              : formatted.subtitle;
+            const liveBadge = hit.hadHalo
+              ? '✨ 初次相识'
+              : matchedHero?.mutationTag
+                ? formatted.badge
+                : liveSt
+                  ? liveSt.moodLabel
+                  : formatted.badge;
+            const liveCareTip =
+              liveSt && liveSt.careAlert ? `${liveSt.careAlert} · ${profile.careTip}` : profile.careTip;
             session.activeInspectCard = {
               targetId: hit.targetId,
               title: formatted.title,
-              subtitle: formatted.subtitle,
-              badge: hit.hadHalo ? '✨ 初次相识' : formatted.badge,
-              careTip: profile.careTip,
+              subtitle: liveSubtitle,
+              badge: liveBadge,
+              careTip: liveCareTip,
               heroUid: matchedHero?.uid,
               isMutated: Boolean(matchedHero?.mutationTag),
               mutationTag: matchedHero?.mutationTag,
-              roleLine: canonSp ? getSpeciesRoleInfo(canonSp).roleLabel : undefined,
-              satietyPct: canonSp ? Math.round(getSpeciesSatiety(session.speciesEcoState, canonSp)) : undefined,
+              roleLine: liveSt ? liveSt.roleLabel : canonSp ? getSpeciesRoleInfo(canonSp).roleLabel : undefined,
+              satietyPct:
+                liveSt && liveSt.satietyPct !== null
+                  ? liveSt.satietyPct
+                  : canonSp
+                    ? Math.round(getSpeciesSatiety(session.speciesEcoState, canonSp))
+                    : undefined,
             };
             renderer.setInspectFocus(hit.x, hit.y);
             const sigCaption = fireSignatureAction(hit.targetId, false);
@@ -3168,6 +3570,9 @@ function bootstrap(): void {
         } else if (toolMode === 'feed') {
           if (feedType === 'pellet') {
             eco.dropFood(wPt.x, wPt.y);
+          } else if (feedType === 'leaf') {
+            eco.scatterDryLeaves(wPt.x, wPt.y);
+            persistPlaySlot(activeSaveSlot, true);
           } else {
             eco.releaseFruitFlies(wPt.x, wPt.y);
           }
@@ -3289,6 +3694,20 @@ function bootstrap(): void {
       persistPlaySlot(activeSaveSlot, true);
     }
   });
+
+  // Safari macOS/iOS recovery: app-switching often fires focus/pageshow without visibilitychange
+  // or leaves AudioContext in 'interrupted' until the next user gesture.
+  const recoverSafariAudio = () => {
+    if (audio.isStarted()) {
+      audio.resumeIfNeeded();
+    }
+  };
+  window.addEventListener('focus', recoverSafariAudio);
+  window.addEventListener('pageshow', recoverSafariAudio);
+  document.addEventListener('pointerdown', recoverSafariAudio, { capture: true, passive: true });
+  document.addEventListener('touchstart', recoverSafariAudio, { capture: true, passive: true });
+  document.addEventListener('click', recoverSafariAudio, { capture: true, passive: true });
+  document.addEventListener('keydown', recoverSafariAudio, { capture: true, passive: true });
 
   platformBridge.setBeforeSocialHook(() => {
     showToast('正在准备保存到相册...');
@@ -3438,6 +3857,22 @@ function bootstrap(): void {
           genesis.recipe.flowLevel === 'rapids' ? 1.45 : genesis.recipe.flowLevel === 'waterfall_mid' ? 1.0 : 0.35;
         eco.flowIntensity = snap.aerationBoosted ? Math.max(1.5, baseFlow * 1.35) : baseFlow;
         eco.lighting = session.step7TrialLight ?? (snap.lightDimmed ? 'dusk' : 'day');
+        if (snap.day >= 4.5 && Math.random() < dtSec * 1.4 && eco.stems.length > 0 && eco.bubbles.length < 48) {
+          const st = eco.stems[Math.floor(Math.random() * eco.stems.length)];
+          eco.bubbles.push({
+            x: st.x + (Math.random() - 0.5) * 4,
+            y: Math.max(eco.waterY + 10, st.baseY - st.segments * st.segLen * 0.8),
+            vy: 12 + Math.random() * 6,
+            phase: Math.random() * 6.28,
+            bright: true,
+          });
+        }
+
+        const curAct = getStep7EvolutionAct(snap.day, snap.isCycled).act;
+        if (curAct !== session.step7LastRenderedAct) {
+          session.step7LastRenderedAct = curAct;
+          renderHud();
+        }
 
         cyclingHudAccum += dtSec;
         if (cyclingHudAccum >= 0.12) {
@@ -3447,8 +3882,8 @@ function bootstrap(): void {
         if (snap.isCycled && !lastTimelapseDoneRendered) {
           lastTimelapseDoneRendered = true;
           audio.playGenesisComplete();
-          showToast('✨ 硝化闭环已成！水体晶澈，现在迎入鱼蛙最稳妥');
-          updateCyclingTelemetryDom(snap);
+          showToast('✨ 第 14 日 · 生态闭环落成，现在可以亲手请入主角或开启造物主纪元');
+          renderHud();
         }
       }
       const revMetrics = genesis.getRevealMetrics();

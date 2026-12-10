@@ -45,7 +45,7 @@ export function formatCompactPlaySubline(input: {
   clarityShort: string;
   humidityPct: number;
 }): string {
-  const day = Math.max(1, Math.round(input.simDay));
+  const day = Math.max(1, Math.floor(input.simDay));
   const temp = Math.round(input.tempC);
   const hum = Math.max(0, Math.min(100, Math.round(input.humidityPct)));
   const clarity = (input.clarityShort || '水清').trim().slice(0, 4);

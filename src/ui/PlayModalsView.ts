@@ -11,9 +11,11 @@ import {
 import {
   createStarterHeroBios,
   formatMutationStory,
+  getHeroMoodPriority,
   markHeroInteracted,
   translateMutationTag,
   translateSpeciesName,
+  type HeroLiveStatus,
   type HeroRecord,
 } from '../data/HeroBiographies';
 import { WONDERS_CATALOG } from '../data/WondersCatalog';
@@ -252,6 +254,8 @@ export interface PlayModalsContext {
   normalizePortraitSpeciesId: (id: string) => string;
   triggerLocateTrack: (speciesId: string, labelCn?: string) => void;
   buildPostcardMeta: () => PostcardMeta;
+  getHeroLiveStatus: (species: string) => HeroLiveStatus;
+  onQuickFeedSpecies?: (feedType: 'pellet' | 'fly' | 'leaf', speciesLabel: string) => void;
   onEquipmentToolAction?: (action: MicroEventToolAction, careType: CareActionType) => void;
   showToast: (msg: string) => void;
   renderHud: () => void;
@@ -827,32 +831,108 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
     } else if (ctx.getWondersTab() === 'bios') {
       const list = document.createElement('div');
       list.className = 'bio-list';
-      if (ctx.getHeroBios().length === 0) {
+      const rawBios = ctx.getHeroBios();
+      if (rawBios.length === 0) {
         const empty = document.createElement('div');
         empty.className = 'genesis-desc';
         empty.textContent = '当前缸内暂未迎入首批生灵，开启开缸或放入鱼虾蛙后将自动生成个体小传。';
         list.appendChild(empty);
       } else {
-        for (const b of ctx.getHeroBios()) {
+        const enriched = rawBios.map((b, idx) => ({
+          b,
+          idx,
+          status: ctx.getHeroLiveStatus(b.species),
+        }));
+
+        const activeSpeciesSet = new Set<string>();
+        const countedSpeciesSet = new Set<string>();
+        let totalIndividuals = 0;
+        let stressedCount = 0;
+        let hungryCount = 0;
+        let berriedTotal = 0;
+        for (let i = 0; i < enriched.length; i++) {
+          const item = enriched[i];
+          const normSp = ctx.normalizePortraitSpeciesId(item.b.species);
+          if (item.status.inTank) {
+            activeSpeciesSet.add(normSp);
+            if (!countedSpeciesSet.has(normSp)) {
+              countedSpeciesSet.add(normSp);
+              totalIndividuals += item.status.count;
+              berriedTotal += item.status.berriedCount;
+              if (item.status.moodTone === 'stressed') stressedCount += 1;
+              else if (item.status.isHungry) hungryCount += 1;
+            }
+          }
+        }
+
+        const summaryBar = document.createElement('div');
+        summaryBar.className = 'bio-summary-bar';
+        const sumLeft = document.createElement('span');
+        sumLeft.textContent = `在缸 ${activeSpeciesSet.size} 类 · 共 ${totalIndividuals} 只`;
+        const sumBadges = document.createElement('div');
+        sumBadges.className = 'bio-summary-badges';
+        if (stressedCount > 0) {
+          const sb = document.createElement('span');
+          sb.className = 'bio-status-pill tone-stressed';
+          sb.textContent = `⚠️ 需照料 ×${stressedCount}`;
+          sumBadges.appendChild(sb);
+        }
+        if (hungryCount > 0) {
+          const hb = document.createElement('span');
+          hb.className = 'bio-status-pill tone-hungry';
+          hb.textContent = `🍽 偏饿 ×${hungryCount}`;
+          sumBadges.appendChild(hb);
+        }
+        if (berriedTotal > 0) {
+          const bb = document.createElement('span');
+          bb.className = 'bio-status-pill tone-thriving';
+          bb.textContent = `🥚 抱卵 ×${berriedTotal}`;
+          sumBadges.appendChild(bb);
+        }
+        if (stressedCount === 0 && hungryCount === 0 && berriedTotal === 0) {
+          const okb = document.createElement('span');
+          okb.className = 'bio-status-pill tone-calm';
+          okb.textContent = '✨ 全员状态安稳';
+          sumBadges.appendChild(okb);
+        }
+        summaryBar.appendChild(sumLeft);
+        summaryBar.appendChild(sumBadges);
+        list.appendChild(summaryBar);
+
+        enriched.sort((a, bItem) => {
+          const pDiff = getHeroMoodPriority(a.status.moodTone) - getHeroMoodPriority(bItem.status.moodTone);
+          if (pDiff !== 0) return pDiff;
+          const aUnseen = a.b.seenByUser === false ? 0 : 1;
+          const bUnseen = bItem.b.seenByUser === false ? 0 : 1;
+          if (aUnseen !== bUnseen) return aUnseen - bUnseen;
+          return a.idx - bItem.idx;
+        });
+
+        for (const item of enriched) {
+          const { b, status } = item;
           const hasMut = Boolean(b.mutationTag);
           const isUnseen = b.seenByUser === false;
+          const toneCardCls =
+            status.moodTone === 'stressed'
+              ? ' tone-stressed'
+              : status.moodTone === 'hungry'
+                ? ' tone-hungry'
+                : status.moodTone === 'away'
+                  ? ' tone-away'
+                  : '';
+
           const row = document.createElement('div');
-          row.className = `wonder-item unlocked${hasMut ? ' mutated-gold' : ''}${isUnseen ? ' unseen-arrival' : ''}`;
-          row.style.display = 'flex';
-          row.style.alignItems = 'center';
-          row.style.justifyContent = 'space-between';
-          row.style.gap = '8px';
+          row.className = `wonder-item unlocked bio-card${toneCardCls}${hasMut ? ' mutated-gold' : ''}${isUnseen ? ' unseen-arrival' : ''}`;
+
+          const mainLine = document.createElement('div');
+          mainLine.className = 'bio-card-main';
 
           const leftGroup = document.createElement('div');
-          leftGroup.style.display = 'flex';
-          leftGroup.style.alignItems = 'center';
-          leftGroup.style.gap = '9px';
-          leftGroup.style.minWidth = '0';
-          leftGroup.style.flex = '1';
+          leftGroup.className = 'bio-card-left';
 
           const portraitEl = createFaunaPortraitElement(
             ctx.normalizePortraitSpeciesId(b.species),
-            40,
+            42,
             b.mutationTag
           );
           if (portraitEl) {
@@ -862,48 +942,138 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
             if (emblemEl) leftGroup.appendChild(emblemEl);
           }
 
-          const textCol = document.createElement('div');
-          textCol.style.minWidth = '0';
-          textCol.style.flex = '1';
+          const infoCol = document.createElement('div');
+          infoCol.className = 'bio-card-info';
 
-          const topRow = document.createElement('div');
-          topRow.className = 'wonder-title';
+          const titleRow = document.createElement('div');
+          titleRow.className = 'bio-title-row';
+
+          const nameSpan = document.createElement('span');
+          nameSpan.className = 'wonder-title';
           const mutLabel = b.mutationTag ? ` · ${translateMutationTag(b.mutationTag)}` : '';
-          const unseenLabel = isUnseen ? ' · ✨ 待认识' : '';
-          topRow.textContent = `${b.name} · 第${b.gen + 1}代(F${b.gen})${mutLabel}${unseenLabel}`;
+          const unseenLabel = isUnseen ? ' · ✨新' : '';
+          nameSpan.textContent = `${b.name} F${b.gen}${mutLabel}${unseenLabel}`;
+          titleRow.appendChild(nameSpan);
 
-          const subRow = document.createElement('div');
-          subRow.className = 'wonder-hint';
+          const statusPill = document.createElement('span');
+          statusPill.className = `bio-status-pill tone-${status.moodTone}`;
+          statusPill.textContent = status.moodLabel;
+          titleRow.appendChild(statusPill);
+
+          if (status.inTank && status.count > 0) {
+            const cntChip = document.createElement('span');
+            cntChip.className = 'bio-count-chip';
+            cntChip.textContent =
+              status.berriedCount > 0 ? `×${status.count} · 抱卵×${status.berriedCount}` : `×${status.count}`;
+            titleRow.appendChild(cntChip);
+          }
+          infoCol.appendChild(titleRow);
+
           const speciesCn = translateSpeciesName(b.species);
-          const storyOrEvent = b.mutationTag
-            ? formatMutationStory(b.mutationTag)
-            : b.events[b.events.length - 1] || '安稳栖息中';
-          subRow.textContent = `${speciesCn} · 生于第 ${b.bornDay} 天 · ${storyOrEvent}`;
+          const actLine = document.createElement('div');
+          actLine.className = 'bio-activity-line';
+          actLine.textContent = `${speciesCn} · ${status.activityText}`;
+          infoCol.appendChild(actLine);
 
-          textCol.appendChild(topRow);
-          textCol.appendChild(subRow);
-          leftGroup.appendChild(textCol);
+          const metaRow = document.createElement('div');
+          metaRow.className = 'bio-meta-row';
+          if (status.satietyPct !== null) {
+            const satWrap = document.createElement('div');
+            satWrap.className = 'bio-sat-wrap';
+            const satBar = document.createElement('div');
+            satBar.className = 'bio-sat-bar';
+            const satFill = document.createElement('div');
+            const satCls = status.satietyPct < 30 ? ' danger' : status.satietyPct < 55 ? ' warn' : '';
+            satFill.className = `bio-sat-fill${satCls}`;
+            satFill.style.width = `${Math.max(4, Math.min(100, status.satietyPct))}%`;
+            satBar.appendChild(satFill);
+            const satTxt = document.createElement('span');
+            satTxt.textContent = `饱食 ${status.satietyPct}%`;
+            satWrap.appendChild(satBar);
+            satWrap.appendChild(satTxt);
+            metaRow.appendChild(satWrap);
+          }
+          const roleTag = document.createElement('span');
+          roleTag.className = 'bio-role-tag';
+          roleTag.textContent = status.roleLabel;
+          metaRow.appendChild(roleTag);
+          infoCol.appendChild(metaRow);
 
-          const trackBtn = document.createElement('button');
-          trackBtn.className = 'locate-track-btn';
-          trackBtn.textContent = '🎯 定位追踪';
-          trackBtn.addEventListener('click', (ev) => {
-            ev.stopPropagation();
-            if (b.seenByUser === false) {
-              ctx.setHeroBios(markHeroInteracted(ctx.getHeroBios(), b.uid));
-              ctx.eco.dismissSpeciesHalo(b.species);
+          if (status.careAlert) {
+            const alertLine = document.createElement('div');
+            alertLine.className = 'bio-alert-line';
+            alertLine.textContent = `💡 ${status.careAlert}`;
+            infoCol.appendChild(alertLine);
+          } else {
+            const hintLine = document.createElement('div');
+            hintLine.className = 'wonder-hint';
+            const storyOrEvent = b.mutationTag
+              ? formatMutationStory(b.mutationTag)
+              : b.events[b.events.length - 1] || '安稳栖息中';
+            hintLine.textContent = `D${b.bornDay}入缸 · ${storyOrEvent}`;
+            infoCol.appendChild(hintLine);
+          }
+
+          leftGroup.appendChild(infoCol);
+          mainLine.appendChild(leftGroup);
+
+          if (status.inTank) {
+            const actionsCol = document.createElement('div');
+            actionsCol.className = 'bio-actions-col';
+
+            const trackBtn = document.createElement('button');
+            trackBtn.className = 'locate-track-btn';
+            trackBtn.textContent = '🎯 定位';
+            trackBtn.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              if (b.seenByUser === false) {
+                ctx.setHeroBios(markHeroInteracted(ctx.getHeroBios(), b.uid));
+                ctx.eco.dismissSpeciesHalo(b.species);
+              }
+              ctx.triggerLocateTrack(b.species, b.name);
+            });
+            actionsCol.appendChild(trackBtn);
+
+            if (status.isHungry && status.recommendedFeed && ctx.onQuickFeedSpecies) {
+              const feedBtn = document.createElement('button');
+              feedBtn.className = 'bio-feed-btn';
+              feedBtn.textContent = '🍽 去投喂';
+              feedBtn.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                if (b.seenByUser === false) {
+                  ctx.setHeroBios(markHeroInteracted(ctx.getHeroBios(), b.uid));
+                  ctx.eco.dismissSpeciesHalo(b.species);
+                }
+                ctx.onQuickFeedSpecies!(status.recommendedFeed!, speciesCn);
+              });
+              actionsCol.appendChild(feedBtn);
             }
-            ctx.triggerLocateTrack(b.species, b.name);
-          });
+            mainLine.appendChild(actionsCol);
+          }
 
-          row.appendChild(leftGroup);
-          row.appendChild(trackBtn);
+          row.appendChild(mainLine);
+
+          const drawer = document.createElement('div');
+          drawer.className = 'bio-events-drawer';
+          drawer.style.display = 'none';
+          const dietLine = document.createElement('div');
+          dietLine.textContent = `食性：${status.dietLabel} · 第${b.gen + 1}代(F${b.gen}) · 生于第 ${b.bornDay} 天`;
+          drawer.appendChild(dietLine);
+          for (let ei = b.events.length - 1; ei >= 0; ei--) {
+            const evLine = document.createElement('div');
+            evLine.textContent = `• ${b.events[ei]}`;
+            drawer.appendChild(evLine);
+          }
+          row.appendChild(drawer);
+
           row.addEventListener('click', () => {
             if (b.seenByUser === false) {
               ctx.setHeroBios(markHeroInteracted(ctx.getHeroBios(), b.uid));
               ctx.eco.dismissSpeciesHalo(b.species);
               ctx.renderHud();
+              return;
             }
+            drawer.style.display = drawer.style.display === 'none' ? 'flex' : 'none';
           });
           list.appendChild(row);
         }
