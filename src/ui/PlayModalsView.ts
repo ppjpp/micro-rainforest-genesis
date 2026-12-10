@@ -54,7 +54,6 @@ import { WORLD_W, type LightingPreset } from '../pixel/palette';
 import type { BakedWorld } from '../pixel/WorldBaker';
 import type { StarterFaunaId, StarterFloraId } from '../pixel/WorldRecipe';
 import type { SaveManager, SaveSlotIndex } from '../save/SaveManager';
-import type { IosIconName } from './IosIcons';
 import {
   createMuseumBadgeElement,
   getSpeciesEmblemSvg,
@@ -260,28 +259,12 @@ export interface PlayModalsContext {
 
 export function renderPlayModalsView(ctx: PlayModalsContext): void {
   if (ctx.session.ccModalOpen) {
-    const lightIcon: IosIconName = ctx.getLighting() === 'day' ? 'sun' : ctx.getLighting() === 'dusk' ? 'sunset' : 'moon';
-    const lightSub = ctx.getLighting() === 'day' ? '日光漫射' : ctx.getLighting() === 'dusk' ? '暮色柔光' : '萤夜荧光';
     const camSub = ctx.getCamPreset() === 'overview' ? '全景桌面' : ctx.getCamPreset() === 'macro' ? '微距特写' : '标准视角';
     const sleepRem = ctx.audio.getSleepTimerRemainingSec();
+    const bwStyle = resolveBackWallStyle(ctx.world.recipe.hardscape, ctx.world.recipe.backWallStyle);
+    const uwStyle = resolveUpperWaterStyle(ctx.world.recipe.flowLevel, ctx.world.recipe.upperWaterStyle);
 
     const tiles: ControlCenterTileSpec[] = [
-      {
-        id: 'btn-lighting',
-        icon: lightIcon,
-        label: '光影氛围',
-        sub: lightSub,
-        active: ctx.getLighting() !== 'day',
-        onTap: () => {
-          ctx.setLighting(ctx.getLighting() === 'day' ? 'dusk' : ctx.getLighting() === 'dusk' ? 'night' : 'day');
-          ctx.eco.lighting = ctx.getLighting();
-          ctx.eqController.setLightPct(ctx.getLighting() === 'night' ? 8 : ctx.getLighting() === 'dusk' ? 40 : 75);
-          if (ctx.getLighting() !== 'day') {
-            ctx.onEquipmentToolAction?.('light_dim', 'equipment');
-          }
-          ctx.renderHud();
-        },
-      },
       {
         id: 'btn-cam-preset',
         icon: 'view',
@@ -293,6 +276,75 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
           ctx.setCamPreset(ctx.getCamPreset() === 'overview' ? 'macro' : ctx.getCamPreset() === 'macro' ? 'standard' : 'overview');
           ctx.renderer.setOverviewDockBottom(ctx.getCamPreset() === 'overview');
           ctx.renderer.setCameraPreset(ctx.getCamPreset());
+          ctx.renderHud();
+        },
+      },
+      {
+        id: 'btn-backwall-studio',
+        icon: 'sparkles',
+        label: '背板造景',
+        sub: `${BACK_WALL_STYLE_META[bwStyle].label.slice(0, 4)} · ${ctx.wallPlants.length}/${ctx.world.wallAnchors.length}`,
+        active: ctx.session.wallPlantingMode || uwStyle !== 'mist_dry',
+        onTap: () => {
+          ctx.closeControlCenter(true);
+          ctx.session.worldMenuOpen = false;
+          ctx.session.audioModalOpen = false;
+          ctx.session.wondersModalOpen = false;
+          ctx.session.eqModalOpen = false;
+          ctx.session.supplyModalOpen = false;
+          ctx.session.backwallModalOpen = true;
+          ctx.renderHud();
+        },
+      },
+      {
+        id: 'btn-eco-supply',
+        icon: 'plant',
+        label: '生态补给',
+        sub: '迎新 · 菌剂 · 补种',
+        active: false,
+        onTap: () => {
+          ctx.closeControlCenter(true);
+          ctx.session.worldMenuOpen = false;
+          ctx.session.audioModalOpen = false;
+          ctx.session.wondersModalOpen = false;
+          ctx.session.eqModalOpen = false;
+          ctx.session.backwallModalOpen = false;
+          ctx.session.supplyModalOpen = true;
+          ctx.renderHud();
+        },
+      },
+      {
+        id: 'btn-equipment-modal',
+        icon: 'sliders',
+        label: '设备与压测',
+        sub: `${Math.round(ctx.getWaterTempC())}°C · 透气${Math.round(ctx.eqController.getState().lidOpenPct)}%`,
+        active: false,
+        onTap: () => {
+          ctx.closeControlCenter(true);
+          ctx.session.worldMenuOpen = false;
+          ctx.session.audioModalOpen = false;
+          ctx.session.wondersModalOpen = false;
+          ctx.session.supplyModalOpen = false;
+          ctx.session.backwallModalOpen = false;
+          ctx.session.eqModalOpen = true;
+          ctx.renderHud();
+        },
+      },
+      {
+        id: 'btn-audio-mixer',
+        icon: 'audio',
+        label: '助眠音场',
+        sub: sleepRem > 0 ? `剩余 ${ctx.formatRemainingTime(sleepRem)}` : '四轨雨林声景',
+        active: sleepRem > 0,
+        onTap: () => {
+          ctx.audio.initOnGesture();
+          ctx.closeControlCenter(true);
+          ctx.session.worldMenuOpen = false;
+          ctx.session.wondersModalOpen = false;
+          ctx.session.eqModalOpen = false;
+          ctx.session.supplyModalOpen = false;
+          ctx.session.backwallModalOpen = false;
+          ctx.session.audioModalOpen = true;
           ctx.renderHud();
         },
       },
@@ -315,85 +367,6 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
         },
       },
       {
-        id: 'btn-equipment-modal',
-        icon: 'sliders',
-        label: '设备与换水',
-        sub: `${Math.round(ctx.getWaterTempC())}°C · 透气${Math.round(ctx.eqController.getState().lidOpenPct)}%`,
-        active: false,
-        onTap: () => {
-          ctx.closeControlCenter(true);
-          ctx.session.worldMenuOpen = false;
-          ctx.session.audioModalOpen = false;
-          ctx.session.wondersModalOpen = false;
-          ctx.session.eqModalOpen = true;
-          ctx.renderHud();
-        },
-      },
-      {
-        id: 'btn-backwall-style',
-        icon: 'sparkles',
-        label: '立体背板',
-        sub: BACK_WALL_STYLE_META[resolveBackWallStyle(ctx.world.recipe.hardscape, ctx.world.recipe.backWallStyle)].label,
-        active: Boolean(ctx.world.recipe.backWallStyle),
-        onTap: () => {
-          const cur = resolveBackWallStyle(ctx.world.recipe.hardscape, ctx.world.recipe.backWallStyle);
-          const next: BackWallStyle = cur === 'bark_fiber' ? 'slate_cliff' : cur === 'slate_cliff' ? 'volcanic_wall' : 'bark_fiber';
-          ctx.rebuildBackWallLive(next, undefined);
-          ctx.audio.playHardscapeDrop();
-          ctx.showToast(`🪨 已切换立体背板：${BACK_WALL_STYLE_META[next].label}（${BACK_WALL_STYLE_META[next].shortDesc}）`);
-          ctx.renderHud();
-        },
-      },
-      {
-        id: 'btn-upper-water',
-        icon: 'drop',
-        label: '高位水脉',
-        sub: UPPER_WATER_STYLE_META[resolveUpperWaterStyle(ctx.world.recipe.flowLevel, ctx.world.recipe.upperWaterStyle)].label,
-        active: resolveUpperWaterStyle(ctx.world.recipe.flowLevel, ctx.world.recipe.upperWaterStyle) !== 'mist_dry',
-        onTap: () => {
-          const cur = resolveUpperWaterStyle(ctx.world.recipe.flowLevel, ctx.world.recipe.upperWaterStyle);
-          const next: UpperWaterStyle = cur === 'high_cascade' ? 'seep_curtain' : cur === 'seep_curtain' ? 'mist_dry' : 'high_cascade';
-          ctx.rebuildBackWallLive(undefined, next);
-          ctx.audio.playWaterDrop();
-          ctx.showToast(`💧 已切换高位水脉：${UPPER_WATER_STYLE_META[next].label}（${UPPER_WATER_STYLE_META[next].shortDesc}）`);
-          ctx.renderHud();
-        },
-      },
-      {
-        id: 'btn-wall-planting',
-        icon: 'plant',
-        label: '背板岩缝植栽',
-        sub: ctx.session.wallPlantingMode ? '植栽中 · 点光圈' : `已植 ${ctx.wallPlants.length}/${ctx.world.wallAnchors.length} 处`,
-        active: ctx.session.wallPlantingMode,
-        onTap: () => {
-          ctx.session.wallPlantingMode = !ctx.session.wallPlantingMode;
-          ctx.renderer.setWallPlantingMode(ctx.session.wallPlantingMode);
-          ctx.closeControlCenter(true);
-          if (ctx.session.wallPlantingMode) {
-            ctx.showToast('✨ 背板岩缝已亮起微光：选底部植物，直接轻点背板发光岩缝即可栽种');
-          } else {
-            ctx.showToast('已关闭背板岩缝植栽模式');
-          }
-          ctx.renderHud();
-        },
-      },
-      {
-        id: 'btn-audio-mixer',
-        icon: 'audio',
-        label: '助眠音场',
-        sub: sleepRem > 0 ? `剩余 ${ctx.formatRemainingTime(sleepRem)}` : '四轨雨林声景',
-        active: sleepRem > 0,
-        onTap: () => {
-          ctx.audio.initOnGesture();
-          ctx.closeControlCenter(true);
-          ctx.session.worldMenuOpen = false;
-          ctx.session.wondersModalOpen = false;
-          ctx.session.eqModalOpen = false;
-          ctx.session.audioModalOpen = true;
-          ctx.renderHud();
-        },
-      },
-      {
         id: 'btn-world-menu',
         icon: 'archive',
         label: '世界存档',
@@ -404,6 +377,8 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
           ctx.session.audioModalOpen = false;
           ctx.session.wondersModalOpen = false;
           ctx.session.eqModalOpen = false;
+          ctx.session.supplyModalOpen = false;
+          ctx.session.backwallModalOpen = false;
           ctx.session.worldMenuOpen = true;
           ctx.renderHud();
         },
@@ -711,7 +686,7 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
     const siphonBtn = document.createElement('button');
     siphonBtn.id = 'btn-eq-siphon';
     siphonBtn.className = 'opt-pill active';
-    siphonBtn.textContent = '🧹 虹吸30%';
+    siphonBtn.textContent = '🧹 深度虹吸30%';
     siphonBtn.addEventListener('click', () => {
       const wc = ctx.eqController.siphonWaterChange(makeEqWorldSnapshot(), 0.3);
       applyEqWorldSnapshot(wc.nextState);
@@ -935,121 +910,17 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
       }
       card.appendChild(list);
     } else if (ctx.getWondersTab() === 'flora') {
-      const activeFaunaIds = ctx.eco.getActiveFaunaSpeciesIds();
-      const loadSplit = splitFaunaLoad(activeFaunaIds);
-      const capChip = document.createElement('div');
-      capChip.className = 'chem-chip';
-      capChip.textContent = `⚖️ 动态承载 ${loadSplit.totalLoad.toFixed(1)} / ${ctx.session.carryingState.carryingCapacity.toFixed(1)} · 溶氧 ${ctx.session.carryingState.dissolvedO2.toFixed(1)} mg/L${ctx.session.carryingState.protected ? ' · 🛡️应急缓冲' : ''}`;
-      card.appendChild(capChip);
-
-      const adoptRow = document.createElement('div');
-      adoptRow.className = 'genesis-options';
-      const playFaunaDefs: Array<{ id: StarterFaunaId; label: string }> = [
-        { id: 'shrimp', label: '🦐樱花虾' },
-        { id: 'snail', label: '🐌神秘螺' },
-        { id: 'tetra', label: '🐟灯鱼' },
-        { id: 'vampire_crab', label: '🦀吸血蟹' },
-        { id: 'stiphodon_goby', label: '🐡虾虎' },
-        { id: 'cobalt_frog', label: '🐸钴蓝蛙' },
-        { id: 'golden_frog', label: '🐸黄金蛙' },
-        { id: 'fire_newt', label: '🦎蝾螈' },
-      ];
-      for (const fn of playFaunaDefs) {
-        const inTank = activeFaunaIds.indexOf(fn.id) !== -1;
-        const wVal = FAUNA_LOAD_WEIGHTS[fn.id] ?? 1.0;
-        const fb = document.createElement('button');
-        fb.id = `btn-play-fauna-${fn.id}`;
-        fb.className = `opt-pill${inTank ? ' active' : ''}`;
-        fb.textContent = inTank ? `✓ ${fn.label}·放归` : `+ ${fn.label}(${wVal.toFixed(1)})`;
-        fb.addEventListener('click', () => {
-          ctx.audio.initOnGesture();
-          if (inTank) {
-            if (ctx.eco.releaseFaunaSpecies(fn.id)) {
-              ctx.world.recipe.starterFauna = ctx.world.recipe.starterFauna.filter((x) => x !== fn.id);
-              ctx.audio.playWaterDrop();
-              ctx.showToast(`🌿 已温柔放归「${fn.label}」，为生态缸腾出 ${wVal.toFixed(1)} 承载余量`);
-              ctx.persistPlaySlot(ctx.activeSaveSlot, true);
-              ctx.renderHud();
-            }
-          } else {
-            const chk = canIntroduceFauna(ctx.session.carryingState, loadSplit.totalLoad, wVal, true);
-            if (!chk.ok) {
-              ctx.showToast(`⚖️ ${chk.reason}`);
-              return;
-            }
-            if (ctx.eco.introduceFaunaSpecies(fn.id)) {
-              if (ctx.world.recipe.starterFauna.indexOf(fn.id) === -1) {
-                ctx.world.recipe.starterFauna.push(fn.id);
-              }
-              const newBios = createStarterHeroBios([fn.id], ctx.simDay);
-              for (const nb of newBios) {
-                if (!ctx.getHeroBios().some((b) => b.species === nb.species)) {
-                  ctx.setHeroBios([nb].concat(ctx.getHeroBios()).slice(0, 24));
-                }
-              }
-              ctx.audio.playWaterDrop();
-              ctx.showToast(`✨ 新伙伴「${fn.label}」已安家微境`);
-              ctx.persistPlaySlot(ctx.activeSaveSlot, true);
-              ctx.renderHud();
-            }
-          }
-        });
-        adoptRow.appendChild(fb);
-      }
-      card.appendChild(adoptRow);
-
-      const reagentRow = document.createElement('div');
-      reagentRow.className = 'genesis-options';
-      const reagents: Array<{ kind: 'nitrifier' | 'springtail' | 'biolum_spore' | 'tannin'; label: string }> = [
-        { kind: 'nitrifier', label: '🧪补硝化菌' },
-        { kind: 'springtail', label: '🪲补白跳虫' },
-        { kind: 'biolum_spore', label: '🍄夜光菌菇' },
-        { kind: 'tannin', label: '🍂黑水单宁' },
-      ];
-      for (const rg of reagents) {
-        const rb = document.createElement('button');
-        rb.id = `btn-play-reagent-${rg.kind}`;
-        rb.className = 'opt-pill';
-        rb.textContent = rg.label;
-        rb.addEventListener('click', () => {
-          ctx.audio.initOnGesture();
-          const msg = ctx.eco.applyPlayMicrobeOrReagent(rg.kind);
-          if (rg.kind !== 'tannin' && ctx.world.recipe.microbePioneers.indexOf(rg.kind) === -1) {
-            ctx.world.recipe.microbePioneers.push(rg.kind);
-          }
-          ctx.audio.playMicrobeDrop();
-          ctx.showToast(msg);
-          ctx.persistPlaySlot(ctx.activeSaveSlot, true);
-          ctx.renderHud();
-        });
-        reagentRow.appendChild(rb);
-      }
-      const lateFloras: Array<{ id: StarterFloraId; label: string; wx: number; wy: number }> = [
-        { id: 'orchid', label: '🦋补石斛兰', wx: 188, wy: 122 },
-        { id: 'bromeliad', label: '🌺补积水凤梨', wx: 360, wy: 146 },
-        { id: 'flytrap', label: '🪲补捕蝇草', wx: 264, wy: 186 },
-      ];
-      for (const lf of lateFloras) {
-        if (ctx.world.recipe.starterFlora.indexOf(lf.id) === -1) {
-          const lb = document.createElement('button');
-          lb.id = `btn-play-flora-${lf.id}`;
-          lb.className = 'opt-pill';
-          lb.textContent = lf.label;
-          lb.addEventListener('click', () => {
-            ctx.audio.initOnGesture();
-            const res = ctx.eco.placeFloraSeedAt(lf.id, lf.wx, lf.wy);
-            if (res.ok) {
-              ctx.world.recipe.starterFlora.push(lf.id);
-              ctx.audio.playPlantSilt();
-              ctx.persistPlaySlot(ctx.activeSaveSlot, true);
-            }
-            ctx.showToast(res.hint);
-            ctx.renderHud();
-          });
-          reagentRow.appendChild(lb);
-        }
-      }
-      card.appendChild(reagentRow);
+      const jumpSupply = document.createElement('button');
+      jumpSupply.id = 'btn-museum-open-supply';
+      jumpSupply.className = 'opt-pill active';
+      jumpSupply.style.marginBottom = '8px';
+      jumpSupply.textContent = '🌿 需要迎新鱼虾蛙、补菌剂或补种石斛兰？点此打开「生态补给」 →';
+      jumpSupply.addEventListener('click', () => {
+        ctx.session.wondersModalOpen = false;
+        ctx.session.supplyModalOpen = true;
+        ctx.renderHud();
+      });
+      card.appendChild(jumpSupply);
 
       const list = document.createElement('div');
       list.className = 'wonders-grid';
@@ -1103,6 +974,275 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
       ctx.renderHud();
     });
     card.appendChild(closeWBtn);
+    backdrop.appendChild(card);
+    ctx.hudRoot.appendChild(backdrop);
+  }
+
+  if (ctx.session.supplyModalOpen) {
+    const backdrop = document.createElement('div');
+    backdrop.className = 'modal-backdrop hud-interactive';
+    backdrop.addEventListener('click', (ev) => {
+      if (ev.target === backdrop) {
+        ctx.session.supplyModalOpen = false;
+        ctx.renderHud();
+      }
+    });
+    const card = document.createElement('div');
+    card.className = 'modal-card';
+    card.style.maxWidth = '560px';
+
+    const title = document.createElement('div');
+    title.className = 'modal-title';
+    title.textContent = '🌿 生态补给与生灵迎新';
+    card.appendChild(title);
+
+    const activeFaunaIds = ctx.eco.getActiveFaunaSpeciesIds();
+    const loadSplit = splitFaunaLoad(activeFaunaIds);
+    const capChip = document.createElement('div');
+    capChip.className = 'chem-chip';
+    capChip.textContent = `⚖️ 动态承载 ${loadSplit.totalLoad.toFixed(1)} / ${ctx.session.carryingState.carryingCapacity.toFixed(1)} · 溶氧 ${ctx.session.carryingState.dissolvedO2.toFixed(1)} mg/L${ctx.session.carryingState.protected ? ' · 🛡️应急缓冲' : ''}`;
+    card.appendChild(capChip);
+
+    const faunaLabel = document.createElement('div');
+    faunaLabel.style.fontSize = '11.5px';
+    faunaLabel.style.fontWeight = '700';
+    faunaLabel.style.margin = '10px 0 6px';
+    faunaLabel.textContent = '🐾 生灵迎新与放归';
+    card.appendChild(faunaLabel);
+
+    const adoptRow = document.createElement('div');
+    adoptRow.className = 'genesis-options';
+    const playFaunaDefs: Array<{ id: StarterFaunaId; label: string }> = [
+      { id: 'shrimp', label: '🦐樱花虾' },
+      { id: 'snail', label: '🐌神秘螺' },
+      { id: 'tetra', label: '🐟灯鱼' },
+      { id: 'vampire_crab', label: '🦀吸血蟹' },
+      { id: 'stiphodon_goby', label: '🐡虾虎' },
+      { id: 'cobalt_frog', label: '🐸钴蓝蛙' },
+      { id: 'golden_frog', label: '🐸黄金蛙' },
+      { id: 'fire_newt', label: '🦎蝾螈' },
+    ];
+    for (const fn of playFaunaDefs) {
+      const inTank = activeFaunaIds.indexOf(fn.id) !== -1;
+      const wVal = FAUNA_LOAD_WEIGHTS[fn.id] ?? 1.0;
+      const fb = document.createElement('button');
+      fb.id = `btn-play-fauna-${fn.id}`;
+      fb.className = `opt-pill${inTank ? ' active' : ''}`;
+      fb.textContent = inTank ? `✓ ${fn.label}·放归` : `+ ${fn.label}(${wVal.toFixed(1)})`;
+      fb.addEventListener('click', () => {
+        ctx.audio.initOnGesture();
+        if (inTank) {
+          if (ctx.eco.releaseFaunaSpecies(fn.id)) {
+            ctx.world.recipe.starterFauna = ctx.world.recipe.starterFauna.filter((x) => x !== fn.id);
+            ctx.audio.playWaterDrop();
+            ctx.showToast(`🌿 已温柔放归「${fn.label}」，为生态缸腾出 ${wVal.toFixed(1)} 承载余量`);
+            ctx.persistPlaySlot(ctx.activeSaveSlot, true);
+            ctx.renderHud();
+          }
+        } else {
+          const chk = canIntroduceFauna(ctx.session.carryingState, loadSplit.totalLoad, wVal, true);
+          if (!chk.ok) {
+            ctx.showToast(`⚖️ ${chk.reason}`);
+            return;
+          }
+          if (ctx.eco.introduceFaunaSpecies(fn.id)) {
+            if (ctx.world.recipe.starterFauna.indexOf(fn.id) === -1) {
+              ctx.world.recipe.starterFauna.push(fn.id);
+            }
+            const newBios = createStarterHeroBios([fn.id], ctx.simDay);
+            for (const nb of newBios) {
+              if (!ctx.getHeroBios().some((b) => b.species === nb.species)) {
+                ctx.setHeroBios([nb].concat(ctx.getHeroBios()).slice(0, 24));
+              }
+            }
+            ctx.audio.playWaterDrop();
+            ctx.showToast(`✨ 新伙伴「${fn.label}」已安家微境`);
+            ctx.persistPlaySlot(ctx.activeSaveSlot, true);
+            ctx.renderHud();
+          }
+        }
+      });
+      adoptRow.appendChild(fb);
+    }
+    card.appendChild(adoptRow);
+
+    const reagentLabel = document.createElement('div');
+    reagentLabel.style.fontSize = '11.5px';
+    reagentLabel.style.fontWeight = '700';
+    reagentLabel.style.margin = '12px 0 6px';
+    reagentLabel.textContent = '🧪 菌剂、黑水与特色补种';
+    card.appendChild(reagentLabel);
+
+    const reagentRow = document.createElement('div');
+    reagentRow.className = 'genesis-options';
+    const reagents: Array<{ kind: 'nitrifier' | 'springtail' | 'biolum_spore' | 'tannin'; label: string }> = [
+      { kind: 'nitrifier', label: '🧪补硝化菌' },
+      { kind: 'springtail', label: '🪲补白跳虫' },
+      { kind: 'biolum_spore', label: '🍄夜光菌菇' },
+      { kind: 'tannin', label: '🍂黑水单宁' },
+    ];
+    for (const rg of reagents) {
+      const rb = document.createElement('button');
+      rb.id = `btn-play-reagent-${rg.kind}`;
+      rb.className = 'opt-pill';
+      rb.textContent = rg.label;
+      rb.addEventListener('click', () => {
+        ctx.audio.initOnGesture();
+        const msg = ctx.eco.applyPlayMicrobeOrReagent(rg.kind);
+        if (rg.kind !== 'tannin' && ctx.world.recipe.microbePioneers.indexOf(rg.kind) === -1) {
+          ctx.world.recipe.microbePioneers.push(rg.kind);
+        }
+        ctx.audio.playMicrobeDrop();
+        ctx.showToast(msg);
+        ctx.persistPlaySlot(ctx.activeSaveSlot, true);
+        ctx.renderHud();
+      });
+      reagentRow.appendChild(rb);
+    }
+    const lateFloras: Array<{ id: StarterFloraId; label: string; wx: number; wy: number }> = [
+      { id: 'orchid', label: '🦋补石斛兰', wx: 188, wy: 122 },
+      { id: 'bromeliad', label: '🌺补积水凤梨', wx: 360, wy: 146 },
+      { id: 'flytrap', label: '🪲补捕蝇草', wx: 264, wy: 186 },
+    ];
+    for (const lf of lateFloras) {
+      if (ctx.world.recipe.starterFlora.indexOf(lf.id) === -1) {
+        const lb = document.createElement('button');
+        lb.id = `btn-play-flora-${lf.id}`;
+        lb.className = 'opt-pill';
+        lb.textContent = lf.label;
+        lb.addEventListener('click', () => {
+          ctx.audio.initOnGesture();
+          const res = ctx.eco.placeFloraSeedAt(lf.id, lf.wx, lf.wy);
+          if (res.ok) {
+            ctx.world.recipe.starterFlora.push(lf.id);
+            ctx.audio.playPlantSilt();
+            ctx.persistPlaySlot(ctx.activeSaveSlot, true);
+          }
+          ctx.showToast(res.hint);
+          ctx.renderHud();
+        });
+        reagentRow.appendChild(lb);
+      }
+    }
+    card.appendChild(reagentRow);
+
+    const closeSupply = document.createElement('button');
+    closeSupply.className = 'pill-btn';
+    closeSupply.style.marginTop = '12px';
+    closeSupply.textContent = '关闭生态补给';
+    closeSupply.addEventListener('click', () => {
+      ctx.session.supplyModalOpen = false;
+      ctx.renderHud();
+    });
+    card.appendChild(closeSupply);
+    backdrop.appendChild(card);
+    ctx.hudRoot.appendChild(backdrop);
+  }
+
+  if (ctx.session.backwallModalOpen) {
+    const backdrop = document.createElement('div');
+    backdrop.className = 'modal-backdrop hud-interactive';
+    backdrop.addEventListener('click', (ev) => {
+      if (ev.target === backdrop) {
+        ctx.session.backwallModalOpen = false;
+        ctx.renderHud();
+      }
+    });
+    const card = document.createElement('div');
+    card.className = 'modal-card';
+    card.style.maxWidth = '500px';
+
+    const title = document.createElement('div');
+    title.className = 'modal-title';
+    title.textContent = '🏔 立体背板与岩缝造景';
+    card.appendChild(title);
+
+    const curBw = resolveBackWallStyle(ctx.world.recipe.hardscape, ctx.world.recipe.backWallStyle);
+    const curUw = resolveUpperWaterStyle(ctx.world.recipe.flowLevel, ctx.world.recipe.upperWaterStyle);
+
+    const bwLabel = document.createElement('div');
+    bwLabel.style.fontSize = '11.5px';
+    bwLabel.style.fontWeight = '700';
+    bwLabel.style.margin = '8px 0 6px';
+    bwLabel.textContent = '🪨 背板材质';
+    card.appendChild(bwLabel);
+
+    const bwRow = document.createElement('div');
+    bwRow.className = 'genesis-options';
+    const bwStyles: BackWallStyle[] = ['bark_fiber', 'slate_cliff', 'volcanic_wall'];
+    for (const st of bwStyles) {
+      const btn = document.createElement('button');
+      btn.id = `btn-backwall-style-${st}`;
+      btn.className = `opt-pill${curBw === st ? ' active' : ''}`;
+      btn.textContent = BACK_WALL_STYLE_META[st].label;
+      btn.addEventListener('click', () => {
+        ctx.rebuildBackWallLive(st, undefined);
+        ctx.audio.playHardscapeDrop();
+        ctx.showToast(`🪨 已切换立体背板：${BACK_WALL_STYLE_META[st].label}（${BACK_WALL_STYLE_META[st].shortDesc}）`);
+        ctx.renderHud();
+      });
+      bwRow.appendChild(btn);
+    }
+    card.appendChild(bwRow);
+
+    const uwLabel = document.createElement('div');
+    uwLabel.style.fontSize = '11.5px';
+    uwLabel.style.fontWeight = '700';
+    uwLabel.style.margin = '12px 0 6px';
+    uwLabel.textContent = '💧 高位水脉样式';
+    card.appendChild(uwLabel);
+
+    const uwRow = document.createElement('div');
+    uwRow.className = 'genesis-options';
+    const uwStyles: UpperWaterStyle[] = ['high_cascade', 'seep_curtain', 'mist_dry'];
+    for (const st of uwStyles) {
+      const btn = document.createElement('button');
+      btn.id = `btn-upper-water-${st}`;
+      btn.className = `opt-pill${curUw === st ? ' active' : ''}`;
+      btn.textContent = UPPER_WATER_STYLE_META[st].label;
+      btn.addEventListener('click', () => {
+        ctx.rebuildBackWallLive(undefined, st);
+        ctx.audio.playWaterDrop();
+        ctx.showToast(`💧 已切换高位水脉：${UPPER_WATER_STYLE_META[st].label}（${UPPER_WATER_STYLE_META[st].shortDesc}）`);
+        ctx.renderHud();
+      });
+      uwRow.appendChild(btn);
+    }
+    card.appendChild(uwRow);
+
+    const plantLabel = document.createElement('div');
+    plantLabel.style.fontSize = '11.5px';
+    plantLabel.style.fontWeight = '700';
+    plantLabel.style.margin = '12px 0 6px';
+    plantLabel.textContent = `🌿 背板岩缝植栽（已植 ${ctx.wallPlants.length}/${ctx.world.wallAnchors.length} 处）`;
+    card.appendChild(plantLabel);
+
+    const plantToggleBtn = document.createElement('button');
+    plantToggleBtn.id = 'btn-wall-planting';
+    plantToggleBtn.className = `opt-pill${ctx.session.wallPlantingMode ? ' active' : ''}`;
+    plantToggleBtn.textContent = ctx.session.wallPlantingMode ? '✓ 退出岩缝植栽模式' : '✨ 进入背板岩缝植栽（点亮发光岩缝）';
+    plantToggleBtn.addEventListener('click', () => {
+      ctx.session.wallPlantingMode = !ctx.session.wallPlantingMode;
+      ctx.renderer.setWallPlantingMode(ctx.session.wallPlantingMode);
+      ctx.session.backwallModalOpen = false;
+      ctx.showToast(
+        ctx.session.wallPlantingMode
+          ? '✨ 背板岩缝已亮起微光：选底部植物，直接轻点背板发光岩缝即可栽种'
+          : '已关闭背板岩缝植栽模式'
+      );
+      ctx.renderHud();
+    });
+    card.appendChild(plantToggleBtn);
+
+    const closeBw = document.createElement('button');
+    closeBw.className = 'pill-btn';
+    closeBw.style.marginTop = '12px';
+    closeBw.textContent = '关闭背板造景';
+    closeBw.addEventListener('click', () => {
+      ctx.session.backwallModalOpen = false;
+      ctx.renderHud();
+    });
+    card.appendChild(closeBw);
     backdrop.appendChild(card);
     ctx.hudRoot.appendChild(backdrop);
   }

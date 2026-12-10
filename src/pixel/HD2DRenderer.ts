@@ -77,6 +77,12 @@ import {
   HID_GOBY_REST,
   HID_ISOPOD_WALK_A,
   HID_ISOPOD_WALK_B,
+  HID_FROG_COBALT,
+  HID_FROG_COBALT_STARLIGHT,
+  HID_FROG_GLASS,
+  HID_FROG_GLASS_STARLIGHT,
+  HID_FROG_GOLDEN,
+  HID_MORPHO,
   HID_NEWT_LAND,
   HID_NEWT_SWIM,
   HID_OTO_SWIM,
@@ -122,6 +128,8 @@ export interface Phase4VisualOverlay {
   feedLeafLitter?: boolean;
   activeDrama?: ActiveMicroDrama | null;
   babyFrogletCount?: number;
+  minSatiety?: number;
+  ecoHighlightActive?: boolean;
 }
 
 export type CameraPreset = 'standard' | 'overview' | 'macro';
@@ -595,16 +603,66 @@ export class HD2DRenderer {
     ctx: CanvasRenderingContext2D,
     cx: number,
     bottomY: number,
-    halfW: number
+    halfW: number,
+    alphaScale = 1
   ): void {
     const rx = Math.round(cx);
     const ry = Math.round(bottomY);
     const hw = Math.max(2, Math.round(halfW));
-    ctx.fillStyle = 'rgba(6, 14, 16, 0.36)';
-    ctx.fillRect(rx - hw + 1, ry, Math.max(2, hw * 2 - 2), 1);
-    ctx.fillStyle = 'rgba(6, 14, 16, 0.18)';
+    const s = Math.max(0.15, Math.min(1.4, alphaScale));
+    ctx.fillStyle = `rgba(4, 11, 14, ${(0.42 * s).toFixed(3)})`;
+    ctx.fillRect(rx - hw + 2, ry, Math.max(2, hw * 2 - 4), 1);
+    ctx.fillStyle = `rgba(6, 14, 16, ${(0.26 * s).toFixed(3)})`;
+    ctx.fillRect(rx - hw + 1, ry, 1, 1);
+    ctx.fillRect(rx + hw - 2, ry, 1, 1);
+    ctx.fillRect(rx - hw + 2, ry + 1, Math.max(2, hw * 2 - 4), 1);
+    ctx.fillStyle = `rgba(6, 14, 16, ${(0.12 * s).toFixed(3)})`;
     ctx.fillRect(rx - hw, ry, 1, 1);
     ctx.fillRect(rx + hw - 1, ry, 1, 1);
+  }
+
+  private drawWetSpecular(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    width = 2,
+    strength = 1
+  ): void {
+    const dayFactor = this.eco.lightBlend <= 1 ? 1 - this.eco.lightBlend * 0.25 : Math.max(0.28, 0.75 - (this.eco.lightBlend - 1) * 0.45);
+    const alpha = Math.max(0.08, Math.min(0.62, 0.42 * dayFactor * strength));
+    const tint = this.eco.lightBlend > 1.35 ? '178, 232, 255' : '244, 255, 250';
+    ctx.fillStyle = `rgba(${tint}, ${alpha.toFixed(3)})`;
+    ctx.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(width)), 1);
+  }
+
+  private drawAnimalCausticGlint(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    activeWaterY: number,
+    t: number,
+    phase: number
+  ): void {
+    const depth = y - activeWaterY;
+    if (depth <= 1 || depth >= 48 || this.eco.lightBlend > 1.25) return;
+    const wave = Math.sin(t * 2.8 + phase * 1.7 + x * 0.08);
+    if (wave <= 0.48) return;
+    const depthFade = 1 - depth / 48;
+    const alpha = ((wave - 0.48) / 0.52) * depthFade * 0.42;
+    ctx.fillStyle = `rgba(218, 252, 240, ${alpha.toFixed(3)})`;
+    ctx.fillRect(Math.round(x) - 1, Math.round(y), 2, 1);
+  }
+
+  private getSatietyVisualState(): { isHungry: boolean; isWellFed: boolean; satAlpha: number; sheenScale: number } {
+    const sat = this.phase4Overlay?.minSatiety ?? this.eco.satietyLevel;
+    const isHungry = sat < 42;
+    const isWellFed = sat >= 75;
+    return {
+      isHungry,
+      isWellFed,
+      satAlpha: isHungry ? 0.86 : 1,
+      sheenScale: isHungry ? 0.65 : isWellFed ? 1.15 : 1,
+    };
   }
 
   private drawSprite(ctx: CanvasRenderingContext2D, frame: SpriteFrame, cx: number, bottomY: number): void {
@@ -1016,22 +1074,60 @@ export class HD2DRenderer {
     const frame = f.facing === 1 ? pair.right : pair.left;
     const haloKey = isBlue ? 'cobalt_dart' : 'golden_dart';
     const sig = this.getSignaturePose(haloKey);
-    if (f.state !== 'leap') {
+    if (f.state === 'leap') {
+      const p = Math.max(0, Math.min(1, f.hopProgress));
+      const arc = Math.sin(p * Math.PI);
+      const gx = f.hopFrom.x + (f.hopTo.x - f.hopFrom.x) * p;
+      const gy = f.hopFrom.y + (f.hopTo.y - f.hopFrom.y) * p + 1;
+      this.drawContactShadow(ctx, gx, gy, 6 - arc * 2.2, 1 - arc * 0.65);
+    } else if (f.state !== 'bathing') {
       this.drawContactShadow(ctx, f.x, f.y + 1, 6);
     }
-    const starFrog =
+    const fx = f.x + sig.ox;
+    const fy = f.y + 1 + sig.oy;
+    const satVis = this.getSatietyVisualState();
+    let scaleX = f.state === 'crouch' || f.state === 'stalk' ? 1.07 : f.state === 'leap' ? 0.94 : 1;
+    let scaleY = f.state === 'crouch' || f.state === 'stalk' ? 0.91 : f.state === 'leap' ? 1.06 : 1;
+    if (f.state === 'idle') {
+      if (satVis.isWellFed) scaleX *= 1.03;
+      else if (satVis.isHungry) scaleY *= 0.96;
+    }
+    const hasStarlight =
       isBlue &&
-      f.state === 'idle' &&
-      f.blinkTimer >= 0 &&
       this.phase4Overlay &&
-      this.phase4Overlay.unlockedMutations.indexOf('frog_starlight') !== -1
+      this.phase4Overlay.unlockedMutations.indexOf('frog_starlight') !== -1;
+    const canUseHiDefFrog = (f.state === 'idle' || f.state === 'crouch') && f.blinkTimer >= 0;
+    const hiFrogCanvas = canUseHiDefFrog
+      ? renderHiDefFaunaCanvas(hasStarlight ? HID_FROG_COBALT_STARLIGHT : isBlue ? HID_FROG_COBALT : HID_FROG_GOLDEN)
+      : null;
+    const starFrog =
+      !hiFrogCanvas && hasStarlight && f.state === 'idle' && f.blinkTimer >= 0
         ? renderRareCritterAsset(FROG_STARLIGHT_IDLE)
         : null;
-    if (starFrog) {
-      this.drawRareSpriteCanvas(ctx, starFrog, f.x + sig.ox, f.y + 1 + sig.oy, f.facing === 1);
-    } else {
-      this.drawSprite(ctx, frame, f.x + sig.ox, f.y + 1 + sig.oy);
+    ctx.save();
+    if (satVis.satAlpha < 1) ctx.globalAlpha *= satVis.satAlpha;
+    if (scaleX !== 1 || scaleY !== 1) {
+      ctx.translate(fx, fy);
+      ctx.scale(scaleX, scaleY);
+      ctx.translate(-fx, -fy);
     }
+    if (hiFrogCanvas) {
+      this.drawRareSpriteCanvas(ctx, hiFrogCanvas, fx, fy, f.facing === 1);
+    } else if (starFrog) {
+      this.drawRareSpriteCanvas(ctx, starFrog, fx, fy, f.facing === 1);
+    } else {
+      this.drawSprite(ctx, frame, fx, fy);
+    }
+    if (f.state !== 'leap' && f.state !== 'sleep' && Math.sin(this.eco.elapsed * 3.2 + f.x * 0.1) > 0.35) {
+      ctx.fillStyle = isBlue ? 'rgba(155, 226, 255, 0.72)' : 'rgba(255, 233, 125, 0.72)';
+      ctx.fillRect(Math.round(fx + f.facing * 2) - 1, Math.round(fy - 3), 2, 1);
+    }
+    if (this.eco.lightBlend > 1.25 && f.state !== 'sleep' && f.blinkTimer >= 0) {
+      ctx.fillStyle = isBlue ? 'rgba(182, 242, 255, 0.65)' : 'rgba(255, 244, 176, 0.65)';
+      ctx.fillRect(Math.round(fx + f.facing * 4), Math.round(fy - 9), 1, 1);
+    }
+    this.drawWetSpecular(ctx, fx - f.facing * 1, fy - 7, 2, 0.9 * satVis.sheenScale);
+    ctx.restore();
     if (sig.action) {
       drawSignatureActionFx(ctx, f.x + sig.ox, f.y + sig.oy, sig.action, this.eco.elapsed);
     }
@@ -1818,7 +1914,8 @@ export class HD2DRenderer {
       const snailSig = this.getSignaturePose('mystery_snail');
 
       const drawAquaticShrimp = (sh: (typeof this.eco.shrimps)[number], idx: number) => {
-        this.drawContactShadow(ctx, sh.x, sh.y + 2, 6);
+        const shShadowAlpha = sh.mode === 'flee' || sh.mode === 'dart' ? 0.35 : 0.85;
+        this.drawContactShadow(ctx, sh.x, sh.y + 2, 6, shShadowAlpha);
         const sx = sh.x + (idx === 0 ? shrimpSig.ox : 0);
         const sy = sh.y + 2 + (idx === 0 ? shrimpSig.oy : 0);
         const hiAsset =
@@ -1849,30 +1946,78 @@ export class HD2DRenderer {
             this.drawSprite(ctx, sh.facing === 1 ? pair.right : pair.left, sx, sy);
           }
         }
+        const antWave = Math.sin(t * 7.5 + sh.phase) > 0 ? -1 : 0;
+        const antX = Math.round(sx + sh.facing * 5);
+        const antY = Math.round(sy - 4 + antWave);
+        ctx.fillStyle = 'rgba(255, 214, 198, 0.56)';
+        ctx.fillRect(antX, antY, 2, 1);
+        ctx.fillRect(antX + sh.facing * 2, antY - 1, 1, 1);
+        if (sh.mode !== 'flee') {
+          const legTick = Math.floor(t * (sh.mode === 'dart' ? 14 : 8) + sh.phase) % 2;
+          ctx.fillStyle = 'rgba(220, 128, 108, 0.58)';
+          ctx.fillRect(Math.round(sx - 1 + legTick), Math.round(sy - 1), 1, 1);
+          ctx.fillRect(Math.round(sx + 2 - legTick), Math.round(sy - 1), 1, 1);
+        }
+        const satVis = this.getSatietyVisualState();
+        this.drawWetSpecular(ctx, sx, sy - 5, 2, 0.65 * satVis.sheenScale);
+        this.drawAnimalCausticGlint(ctx, sx, sy - 3, activeWaterY, t, sh.phase);
         if (idx === 0 && shrimpSig.action) {
           drawSignatureActionFx(ctx, sx, sy - 2, shrimpSig.action, t);
         }
         if (sh.berried) {
-          const eggY = Math.round(sy - 2 + Math.sin(t * 6 + sh.phase) * 0.4);
+          const fan = Math.sin(t * 8.5 + sh.phase);
+          const eggY = Math.round(sy - 2 + fan * 0.5);
           const eggX = Math.round(sx - sh.facing * 1);
           ctx.fillStyle = '#ffd866';
           ctx.fillRect(eggX - 1, eggY, 1, 1);
           ctx.fillStyle = '#ffae33';
-          ctx.fillRect(eggX + 1, eggY, 1, 1);
+          ctx.fillRect(eggX + 1, eggY + (fan > 0 ? 0 : 1), 1, 1);
+          ctx.fillStyle = '#ffe999';
+          ctx.fillRect(eggX, eggY + (fan > 0 ? 1 : 0), 1, 1);
         }
       };
 
       const drawAquaticTetra = (te: (typeof this.eco.tetras)[number], idx: number) => {
         const tx = te.x + tetraSig.ox;
         const ty = te.y + 2 + tetraSig.oy;
-        const hiAsset = Math.sin(t * 10 + te.phase) > 0 ? HID_TETRA_SWIM_A : HID_TETRA_SWIM_B;
+        const satVis = this.getSatietyVisualState();
+        const spd = Math.hypot(te.vx, te.vy);
+        const tailFreq = 8 + Math.min(12, spd * 0.28);
+        const tailFlip = Math.sin(t * tailFreq + te.phase) > 0;
+        const pitch = Math.max(-0.22, Math.min(0.22, te.vy * 0.015 * te.facing));
+        ctx.save();
+        if (satVis.satAlpha < 1) ctx.globalAlpha *= satVis.satAlpha;
+        if (Math.abs(pitch) > 0.01) {
+          ctx.translate(tx, ty - 2);
+          ctx.rotate(pitch);
+          ctx.translate(-tx, -(ty - 2));
+        }
+        const hiAsset = tailFlip ? HID_TETRA_SWIM_A : HID_TETRA_SWIM_B;
         const hiCanvas = renderHiDefFaunaCanvas(hiAsset);
         if (hiCanvas) {
           this.drawRareSpriteCanvas(ctx, hiCanvas, tx, ty, te.facing === 1);
         } else {
-          const pair = Math.sin(t * 10 + te.phase) > 0 ? this.atlas.tetra.swimA : this.atlas.tetra.swimB;
+          const pair = tailFlip ? this.atlas.tetra.swimA : this.atlas.tetra.swimB;
           this.drawSprite(ctx, te.facing === 1 ? pair.right : pair.left, tx, ty);
         }
+        const iridWave = Math.sin(t * 5.2 + te.phase + te.x * 0.06 * te.facing);
+        if (iridWave > 0.15) {
+          const glintA = Math.min(0.82, (0.28 + iridWave * 0.45) * satVis.sheenScale);
+          ctx.fillStyle = `rgba(128, 250, 255, ${glintA.toFixed(2)})`;
+          ctx.fillRect(Math.round(tx + te.facing * 1) - 1, Math.round(ty - 6), 3, 1);
+          ctx.fillStyle = `rgba(255, 92, 122, ${(glintA * 0.85).toFixed(2)})`;
+          ctx.fillRect(Math.round(tx - te.facing * 2) - 1, Math.round(ty - 4), 2, 1);
+        }
+        if (Math.sin(t * (tailFreq * 1.15) + te.phase) > 0.15) {
+          ctx.fillStyle = 'rgba(210, 245, 255, 0.52)';
+          ctx.fillRect(Math.round(tx - te.facing * 1), Math.round(ty - 2), 1, 1);
+        }
+        if (this.eco.lightBlend > 1.25) {
+          ctx.fillStyle = 'rgba(204, 248, 255, 0.62)';
+          ctx.fillRect(Math.round(tx + te.facing * 5), Math.round(ty - 6), 1, 1);
+        }
+        this.drawAnimalCausticGlint(ctx, tx, ty - 2, activeWaterY, t, te.phase);
+        ctx.restore();
         if (idx === 0 && tetraSig.action) {
           drawSignatureActionFx(ctx, tx, ty - 2, tetraSig.action, t);
         }
@@ -1929,7 +2074,7 @@ export class HD2DRenderer {
             ? trackedKey.indexOf('tetra') !== -1
             : trackedKey.indexOf('shrimp') !== -1;
         ctx.save();
-        ctx.globalAlpha = 0.92 * dofAlpha(isHero);
+        ctx.globalAlpha = 0.82 * dofAlpha(isHero);
         ctx.translate(item.x, item.y);
         ctx.scale(0.88, 0.88);
         ctx.translate(-item.x, -item.y);
@@ -2025,6 +2170,13 @@ export class HD2DRenderer {
               const sp = sn.turnTimer > 0 ? pair.right : sn.dir === 1 ? pair.right : pair.left;
               this.drawSprite(ctx, sp, snx, sny);
             }
+          }
+          this.drawWetSpecular(ctx, snx - sn.dir * 1, sny - 6, 2, 0.7);
+          this.drawAnimalCausticGlint(ctx, snx, sny - 4, activeWaterY, t, sn.x * 0.1);
+          if (sn.tuckTimer <= 0 && sn.turnTimer <= 0) {
+            const probe = Math.sin(t * 3.4 + sn.x * 0.12) > 0 ? -1 : 0;
+            ctx.fillStyle = 'rgba(216, 198, 152, 0.72)';
+            ctx.fillRect(Math.round(snx + sn.dir * 4), Math.round(sny - 3 + probe), 2, 1);
           }
           if (snIdx === 0 && snailSig.action) {
             drawSignatureActionFx(ctx, snx, sny - 3, snailSig.action, t);
@@ -2211,6 +2363,12 @@ export class HD2DRenderer {
         const sp = iso.turnTimer > 0 ? pair.right : iso.dir === 1 ? pair.right : pair.left;
         this.drawSprite(ctx, sp, ix, iy);
       }
+      this.drawWetSpecular(ctx, ix, iy - 4, 2, 0.55);
+      if (!forceBall && iso.rollTimer <= 0 && iso.turnTimer <= 0) {
+        const feelerY = Math.sin(t * 6.5 + iso.phase) > 0 ? -1 : 0;
+        ctx.fillStyle = 'rgba(214, 206, 194, 0.65)';
+        ctx.fillRect(Math.round(ix + iso.dir * 4), Math.round(iy - 2 + feelerY), 1, 1);
+      }
       if (isTargetIso && isoSig.action) {
         drawSignatureActionFx(ctx, ix, iy - 1, isoSig.action, t);
       }
@@ -2226,11 +2384,28 @@ export class HD2DRenderer {
       const m = this.eco.morpho;
       const mSig = this.getSignaturePose('morpho');
       const wingsOpen = Math.sin(m.wingPhase) > -0.15;
-      const mPair = wingsOpen ? this.atlas.morpho.open : this.atlas.morpho.mid;
-      const mSprite = m.facing === 1 ? mPair.right : mPair.left;
-      this.drawSprite(ctx, mSprite, m.x + mSig.ox, m.y + 5 + mSig.oy);
+      const mx = m.x + mSig.ox;
+      const my = m.y + 5 + mSig.oy;
+      const highlightOn = Boolean(this.phase4Overlay?.ecoHighlightActive || this.eco.ecoHighlightActive);
+      if (highlightOn) {
+        for (let k = 1; k <= 3; k++) {
+          const dx = Math.round(mx - m.facing * (k * 4 + 2));
+          const dy = Math.round(my - 4 + Math.sin(t * 4.5 + k * 1.4) * 2.2 + k * 0.7);
+          const a = (0.58 - k * 0.14).toFixed(2);
+          ctx.fillStyle = `rgba(148, 232, 255, ${a})`;
+          ctx.fillRect(dx, dy, 1, 1);
+        }
+      }
+      const hiMorpho = wingsOpen ? renderHiDefFaunaCanvas(HID_MORPHO) : null;
+      if (hiMorpho) {
+        this.drawRareSpriteCanvas(ctx, hiMorpho, mx, my, m.facing === 1);
+      } else {
+        const mPair = wingsOpen ? this.atlas.morpho.open : this.atlas.morpho.mid;
+        const mSprite = m.facing === 1 ? mPair.right : mPair.left;
+        this.drawSprite(ctx, mSprite, mx, my);
+      }
       if (mSig.action) {
-        drawSignatureActionFx(ctx, m.x + mSig.ox, m.y + mSig.oy, mSig.action, t);
+        drawSignatureActionFx(ctx, mx, m.y + mSig.oy, mSig.action, t);
       }
     }
 
@@ -2813,23 +2988,33 @@ export class HD2DRenderer {
 
     if (p4.glassFrog.visible) {
       const gfSig = this.getSignaturePose('glass_frog');
-      const starVariant = p4.unlockedMutations.indexOf('frog_starlight') !== -1 ? 'frog_starlight' : undefined;
-      const gf = this.getExtraSprite('glassFrog', GLASS_FROG, starVariant);
+      const isStarGlass = p4.unlockedMutations.indexOf('frog_starlight') !== -1;
+      const hiGlass = renderHiDefFaunaCanvas(isStarGlass ? HID_FROG_GLASS_STARLIGHT : HID_FROG_GLASS);
+      const gf = hiGlass || this.getExtraSprite('glassFrog', GLASS_FROG, isStarGlass ? 'frog_starlight' : undefined);
       const gx = Math.round(p4.glassFrog.x + gfSig.ox);
       const gy = Math.round(p4.glassFrog.y + gfSig.oy);
       if (gf) {
         ctx.save();
-        ctx.globalAlpha = 0.88;
+        ctx.globalAlpha = 0.84;
         ctx.drawImage(gf, gx, gy);
         ctx.restore();
+      }
+      this.drawWetSpecular(ctx, gx + 4, gy + 3, 2, 0.7);
+      if (this.eco.lightBlend > 1.25) {
+        ctx.fillStyle = 'rgba(220, 255, 200, 0.65)';
+        ctx.fillRect(gx + 4, gy + 1, 1, 1);
+        ctx.fillRect(gx + 11, gy + 1, 1, 1);
       }
       if (this.eco.hasSpeciesHalo('glass_frog')) {
         this.drawBreathingHalo(ctx, gx + 7, gy + 5, t, '132, 245, 255');
       }
-      // Subtle rhythmic pixel heart visible through translucent venter
-      if (Math.sin(p4.glassFrog.heartbeatPhase * gfSig.heartPulseRate) > 0.2) {
+      // Translucent emerald venter rhythmic heartbeat glow
+      const hb = Math.sin(p4.glassFrog.heartbeatPhase * gfSig.heartPulseRate);
+      if (hb > 0.15) {
+        ctx.fillStyle = `rgba(255, 118, 152, ${(0.28 + hb * 0.28).toFixed(2)})`;
+        ctx.fillRect(gx + 6, gy + 4, 4, 3);
         ctx.fillStyle = '#ff6b8b';
-        ctx.fillRect(gx + 6, gy + 5, 2, 2);
+        ctx.fillRect(gx + 7, gy + 5, 2, 1);
       }
       if (gfSig.action) {
         drawSignatureActionFx(ctx, gx + 7, gy + 9, gfSig.action, t);
@@ -3016,13 +3201,15 @@ export class HD2DRenderer {
       } else if (trackActive && !isHero) {
         ctx.globalAlpha = 0.82;
       }
-      if (overlapsBehind) {
-        ctx.fillStyle = 'rgba(4, 12, 14, 0.36)';
-        ctx.beginPath();
-        ctx.ellipse(dx, dy - 1, c.species === 'fire_newt' ? 9 : 7, 5, 0, 0, Math.PI * 2);
-        ctx.fill();
+      if (!isUnderwater) {
+        if (overlapsBehind) {
+          ctx.fillStyle = 'rgba(4, 12, 14, 0.36)';
+          ctx.beginPath();
+          ctx.ellipse(dx, dy - 1, c.species === 'fire_newt' ? 9 : 7, 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        this.drawContactShadow(ctx, baseX, baseY + 1, c.species === 'fire_newt' ? 8 : 6);
       }
-      this.drawContactShadow(ctx, baseX, baseY + 1, c.species === 'fire_newt' ? 8 : 6);
       if (hiSprite) {
         this.drawRareSpriteCanvas(ctx, hiSprite, dx, dy + 2, c.facing === 1);
       } else {
@@ -3034,6 +3221,32 @@ export class HD2DRenderer {
           ctx.drawImage(sprite, -Math.floor(sprite.width * 0.5), 0);
           ctx.restore();
         }
+      }
+      this.drawWetSpecular(ctx, dx, dy - (c.species === 'fire_newt' ? 4 : 5), 2, isUnderwater ? 0.6 : 0.85);
+      if (c.species === 'vampire_crab') {
+        if (c.state === 'shore_patrol') {
+          const stepTick = Math.floor(t * 8 + c.phase) % 2;
+          ctx.fillStyle = 'rgba(132, 74, 152, 0.72)';
+          ctx.fillRect(dx - 3 + stepTick, dy, 1, 1);
+          ctx.fillRect(dx + 2 - stepTick, dy, 1, 1);
+        }
+        if (crabWaving) {
+          ctx.fillStyle = 'rgba(255, 224, 150, 0.78)';
+          ctx.fillRect(dx + c.facing * 4, dy - 6, 1, 1);
+        }
+      } else if (c.species === 'fire_newt' && isNewtSwim) {
+        const wag = Math.round(Math.sin(t * 9.5 + c.phase));
+        const tailX = dx - c.facing * 7;
+        ctx.fillStyle = 'rgba(42, 46, 56, 0.82)';
+        ctx.fillRect(tailX, dy - 1 + wag, 2, 1);
+        ctx.fillStyle = 'rgba(235, 92, 54, 0.78)';
+        ctx.fillRect(tailX - c.facing * 2, dy - 1 - wag, 1, 1);
+      } else if (c.species === 'stiphodon_goby' && Math.sin(t * 9 + c.phase) > 0.1) {
+        ctx.fillStyle = 'rgba(136, 232, 245, 0.55)';
+        ctx.fillRect(dx - c.facing * 1, dy - 1, 1, 1);
+      }
+      if (isUnderwater) {
+        this.drawAnimalCausticGlint(ctx, dx, dy - 2, activeWaterY, t, c.phase);
       }
       ctx.restore();
       if (sig.action) {

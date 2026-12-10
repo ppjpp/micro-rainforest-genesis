@@ -413,6 +413,7 @@ function bootstrap(): void {
   let activeSaveSlot: SaveSlotIndex = 0;
   let simDay = 1;
   let lastChronicleDay = 0;
+  const dismissedWishIds = new Set<string>();
   let worldCreatedAt = Date.now();
   let selectedSleepMin = 0;
   let sleepCountdownEl: HTMLElement | null = null;
@@ -1496,6 +1497,7 @@ function bootstrap(): void {
     activeSaveSlot = slotIndex;
     simDay = payload.simDay;
     lastChronicleDay = Math.floor(simDay) - 1;
+    dismissedWishIds.clear();
     worldCreatedAt = payload.createdAt;
     sanctuaryLock = payload.sanctuaryLock;
     waterTempC = payload.ecoState.temp || 24.0;
@@ -1619,6 +1621,9 @@ function bootstrap(): void {
     clearCutsceneSubtitleDom();
     dismissOfflineNoteStrip();
     renderer.setActiveCutscene(null);
+    const initSatVals = Object.values(session.speciesEcoState.satietyBySpecies);
+    const initMinSat = initSatVals.length > 0 ? Math.min(...initSatVals) : 82;
+    eco.setVisualEcoMood(session.speciesEcoState.satietyBySpecies.tetra ?? initMinSat, Boolean(session.careMomentumState.activeHighlight));
     renderer.setPhase4Overlay({
       glassFrog: lifecycleState.glassFrog,
       tadpoleCount: 0,
@@ -1627,6 +1632,8 @@ function bootstrap(): void {
       weather: currentWeather,
       activeDrama: null,
       babyFrogletCount: countBabyFroglets(),
+      minSatiety: initMinSat,
+      ecoHighlightActive: Boolean(session.careMomentumState.activeHighlight),
     });
     renderHud();
     const satValues = Object.values(session.speciesEcoState.satietyBySpecies);
@@ -1697,6 +1704,7 @@ function bootstrap(): void {
     eco.setWaterChemistry(finalCycleSnap.ammonia, finalCycleSnap.nitrite, finalCycleSnap.dissolvedO2);
     simDay = Math.max(1, finalCycleSnap.day);
     lastChronicleDay = Math.floor(simDay) - 1;
+    dismissedWishIds.clear();
     worldCreatedAt = Date.now();
     waterTempC = 24.0;
     eqController = new EquipmentController({
@@ -1750,6 +1758,7 @@ function bootstrap(): void {
     clearCutsceneSubtitleDom();
     dismissOfflineNoteStrip();
     renderer.setActiveCutscene(null);
+    eco.setVisualEcoMood(82, false);
     renderer.setPhase4Overlay({
       glassFrog: lifecycleState.glassFrog,
       tadpoleCount: 0,
@@ -1758,6 +1767,8 @@ function bootstrap(): void {
       weather: currentWeather,
       activeDrama: null,
       babyFrogletCount: countBabyFroglets(),
+      minSatiety: 82,
+      ecoHighlightActive: false,
     });
     wondersUnlocked = mergeGlobalWonders(wondersUnlocked);
     eco.waterTempC = waterTempC;
@@ -2011,9 +2022,8 @@ function bootstrap(): void {
         () => {
           if (plainStatus.needsCareHint) {
             showToast(plainStatus.needsCareHint);
-          } else {
-            showToast(`生灵舒适度 ${lastSweetSpotScore} · ${plainStatus.airComfortText}（点开生态透视镜可看专业仪表台）`);
           }
+          setEcoLensModeWithToast(session.ecoLensMode === 'off' ? lastActiveEcoLensMode : 'off');
         }
       );
       if (badge) {
@@ -2026,6 +2036,23 @@ function bootstrap(): void {
 
       const actions = document.createElement('div');
       actions.className = 'top-actions';
+
+      const lightQuickBtn = document.createElement('button');
+      lightQuickBtn.id = 'btn-top-lighting';
+      lightQuickBtn.className = `icon-pill${lighting !== 'day' ? ' active' : ''}`;
+      lightQuickBtn.title = lighting === 'day' ? '切换光影（当前：日光）' : lighting === 'dusk' ? '切换光影（当前：暮色）' : '切换光影（当前：萤夜）';
+      setIconLabel(lightQuickBtn, lighting === 'day' ? 'sun' : lighting === 'dusk' ? 'sunset' : 'moon', undefined, 17);
+      lightQuickBtn.addEventListener('click', () => {
+        audio.initOnGesture();
+        lighting = lighting === 'day' ? 'dusk' : lighting === 'dusk' ? 'night' : 'day';
+        eco.lighting = lighting;
+        eqController.setLightPct(lighting === 'night' ? 8 : lighting === 'dusk' ? 40 : 75);
+        if (lighting !== 'day') {
+          handleMicroEventToolAction('light_dim', 'equipment');
+        }
+        showToast(lighting === 'day' ? '☀️ 已切至日光漫射' : lighting === 'dusk' ? '🌅 已切至暮色柔光' : '🌙 已切至萤夜荧光');
+        renderHud();
+      });
 
       const lensBtn = document.createElement('button');
       lensBtn.id = 'btn-ecolens';
@@ -2070,6 +2097,7 @@ function bootstrap(): void {
         }
       });
 
+      actions.appendChild(lightQuickBtn);
       actions.appendChild(lensBtn);
       actions.appendChild(muteBtn);
       actions.appendChild(snapBtn);
@@ -2101,8 +2129,23 @@ function bootstrap(): void {
         feedType = 'fly';
         renderHud();
       });
+
+      const leafBtn = document.createElement('button');
+      leafBtn.id = 'btn-feed-leaf';
+      leafBtn.className = 'pill-btn';
+      leafBtn.textContent = '🍂 撒枯叶 (鼠妇/黑水)';
+      leafBtn.addEventListener('click', () => {
+        audio.initOnGesture();
+        const msg = eco.applyPlayMicrobeOrReagent('tannin');
+        audio.playMicrobeDrop();
+        recordStarter('feed');
+        showToast(`🍂 ${msg}`);
+        persistPlaySlot(activeSaveSlot, true);
+        renderHud();
+      });
       sub.appendChild(pBtn);
       sub.appendChild(fBtn);
+      sub.appendChild(leafBtn);
     } else if (toolMode === 'prune' || toolMode === 'plant') {
       const pruneSubBtn = document.createElement('button');
       pruneSubBtn.id = 'btn-garden-prune';
@@ -2132,10 +2175,25 @@ function bootstrap(): void {
       sub.appendChild(plantSubBtn);
 
       if (toolMode === 'prune') {
-        const hint = document.createElement('button');
-        hint.className = 'pill-btn';
-        hint.textContent = '划过水草/垂藤即可剪枝扩繁';
-        sub.appendChild(hint);
+        const totalCuttings =
+          (cuttingsBasket.rotala || 0) +
+          (cuttingsBasket.vallisneria || 0) +
+          (cuttingsBasket.anubias || 0) +
+          (cuttingsBasket.fern_vine || 0);
+        const basketBtn = document.createElement('button');
+        basketBtn.id = 'btn-prune-basket-jump';
+        basketBtn.className = 'pill-btn';
+        basketBtn.textContent = totalCuttings > 0 ? `🧺 插条篮 (${totalCuttings}) · 去种草` : '🧺 插条篮 (0) · 划过水草剪枝';
+        basketBtn.addEventListener('click', () => {
+          if (totalCuttings > 0) {
+            toolMode = 'plant';
+            lastGardenTool = 'plant';
+            renderHud();
+          } else {
+            showToast('✂️ 直接在画布上划过红宫廷、苦草或垂藤即可收获活体插条');
+          }
+        });
+        sub.appendChild(basketBtn);
       } else {
         const opts: Array<{ id: PlantChoice; label: string; unlimited?: boolean }> = [
           { id: 'rotala', label: '🌿 红宫廷' },
@@ -2237,14 +2295,18 @@ function bootstrap(): void {
         renderHud();
       });
 
-      const pureBtn = document.createElement('button');
-      pureBtn.className = 'pill-btn';
-      pureBtn.textContent = '🎧 纯享';
-      pureBtn.addEventListener('click', () => {
+      const supplyBtn = document.createElement('button');
+      supplyBtn.id = 'btn-care-supply';
+      supplyBtn.className = 'pill-btn';
+      supplyBtn.textContent = '🧪 补给/迎新';
+      supplyBtn.addEventListener('click', () => {
         audio.initOnGesture();
-        audio.setAmbientBoost(true);
-        void platformBridge.setKeepScreenOn(true);
-        session.pureObserve = true;
+        session.worldMenuOpen = false;
+        session.audioModalOpen = false;
+        session.wondersModalOpen = false;
+        session.eqModalOpen = false;
+        session.backwallModalOpen = false;
+        session.supplyModalOpen = true;
         renderHud();
       });
 
@@ -2252,7 +2314,7 @@ function bootstrap(): void {
       sub.appendChild(wcPlayBtn);
       sub.appendChild(mistBtn);
       sub.appendChild(fanBtn);
-      sub.appendChild(pureBtn);
+      sub.appendChild(supplyBtn);
     }
 
     const evalStarter = evaluateStarterChecklist(session.starterChecklist);
@@ -2367,15 +2429,21 @@ function bootstrap(): void {
           tadpoleCount: lifecycleState.bromeliadTadpoles.length,
           glassFrogVisible: lifecycleState.glassFrog.visible,
           wondersUnlockedCount: wondersUnlocked.length,
+        }).filter((w) => {
+          if (dismissedWishIds.has(w.id)) return false;
+          if (w.id === 'day_orchid_morpho' && wondersUnlocked.indexOf('W02') !== -1) return false;
+          return true;
         });
         if (wishes.length > 0) {
+          const activeWish = wishes[0];
           const wPill = document.createElement('button');
           wPill.id = 'btn-daily-wish-pill';
           wPill.className = 'wish-pill';
-          wPill.textContent = `${wishes[0].title} · ${wishes[0].hint}`;
+          wPill.textContent = `${activeWish.title} · ${activeWish.hint}`;
           wPill.addEventListener('click', () => {
-            showToast(wishes[0].hint);
-            navigateToTarget(wishes[0].targetTool);
+            dismissedWishIds.add(activeWish.id);
+            showToast(activeWish.hint);
+            navigateToTarget(activeWish.targetTool);
           });
           bottom.appendChild(wPill);
         }
@@ -2549,6 +2617,8 @@ function bootstrap(): void {
         session.worldMenuOpen = false;
         session.audioModalOpen = false;
         session.eqModalOpen = false;
+        session.supplyModalOpen = false;
+        session.backwallModalOpen = false;
         if (session.unseenWondersCount > 0) {
           wondersTab = 'wonders';
           session.unseenWondersCount = 0;
@@ -3901,6 +3971,7 @@ function bootstrap(): void {
         const dayInt = Math.max(1, Math.floor(simDay));
         if (dayInt > lastChronicleDay) {
           lastChronicleDay = dayInt;
+          dismissedWishIds.clear();
           currentWeather = rollWeatherForDay(dayInt, world.recipe.backdropMood);
           const entry = buildDailyChronicleEntry({
             day: dayInt,
@@ -3927,6 +3998,10 @@ function bootstrap(): void {
           evalDt
         );
 
+        const liveSatVals = Object.values(session.speciesEcoState.satietyBySpecies);
+        const liveMinSat = liveSatVals.length > 0 ? Math.min(...liveSatVals) : 80;
+        const liveHighlightOn = Boolean(session.careMomentumState.activeHighlight);
+        eco.setVisualEcoMood(session.speciesEcoState.satietyBySpecies.tetra ?? liveMinSat, liveHighlightOn);
         renderer.setPhase4Overlay({
           glassFrog: lifecycleState.glassFrog,
           tadpoleCount: lifecycleState.bromeliadTadpoles.length,
@@ -3935,6 +4010,8 @@ function bootstrap(): void {
           weather: currentWeather,
           activeDrama: session.microDramaState.active,
           babyFrogletCount: countBabyFroglets(),
+          minSatiety: liveMinSat,
+          ecoHighlightActive: liveHighlightOn,
         });
 
         session.playElapsedSec += evalDt;

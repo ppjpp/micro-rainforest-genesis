@@ -34,6 +34,8 @@ export interface PlaySessionState {
   audioModalOpen: boolean;
   wondersModalOpen: boolean;
   eqModalOpen: boolean;
+  supplyModalOpen: boolean;
+  backwallModalOpen: boolean;
   ccModalOpen: boolean;
   postcardDataUrl: string | null;
 
@@ -84,6 +86,8 @@ export function createPlaySessionState(): PlaySessionState {
     audioModalOpen: false,
     wondersModalOpen: false,
     eqModalOpen: false,
+    supplyModalOpen: false,
+    backwallModalOpen: false,
     ccModalOpen: false,
     postcardDataUrl: null,
     prevCamPresetBeforeCc: null,
@@ -132,6 +136,8 @@ export function resetPlaySessionState(
   state.audioModalOpen = false;
   state.wondersModalOpen = false;
   state.eqModalOpen = false;
+  state.supplyModalOpen = false;
+  state.backwallModalOpen = false;
   state.ccModalOpen = false;
   state.postcardDataUrl = null;
 

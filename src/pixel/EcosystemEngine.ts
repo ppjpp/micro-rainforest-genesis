@@ -474,6 +474,13 @@ export class EcosystemEngine {
   public hasDendrobium = true;
   public hasBromeliad = true;
   public morpho: MorphoButterfly | null = null;
+  public satietyLevel = 80;
+  public ecoHighlightActive = false;
+
+  public setVisualEcoMood(satietyPct: number, highlightActive: boolean): void {
+    this.satietyLevel = Math.max(0, Math.min(100, satietyPct));
+    this.ecoHighlightActive = highlightActive;
+  }
   public monsteraLeaves: Array<{ x: number; y: number; side: 'left' | 'right' }> = [];
   public pitcherPlants: Array<{ x: number; y: number; phase: number }> = [];
   public bromeliadMinis: Array<{ x: number; y: number }> = [];
@@ -2827,6 +2834,8 @@ export class EcosystemEngine {
         let aliY = 0;
         let sepX = 0;
         let sepY = 0;
+        const tightSchool = this.ecoHighlightActive;
+        const sepRadius = tightSchool ? 16 : 22;
         let count = 0;
         for (let j = 0; j < this.tetras.length; j++) {
           if (i === j) continue;
@@ -2834,29 +2843,34 @@ export class EcosystemEngine {
           const dx = o.x - t.x;
           const dy = o.y - t.y;
           const d = Math.hypot(dx, dy);
-          if (d < 105) {
+          if (d < (tightSchool ? 128 : 105)) {
             cohX += o.x;
             cohY += o.y;
             aliX += o.vx;
             aliY += o.vy;
             count++;
-            if (d < 22 && d > 0.1) {
-              sepX -= (dx / d) * (22 - d);
-              sepY -= (dy / d) * (22 - d);
+            if (d < sepRadius && d > 0.1) {
+              sepX -= (dx / d) * (sepRadius - d);
+              sepY -= (dy / d) * (sepRadius - d);
             }
           }
         }
         if (count > 0) {
-          ax += (cohX / count - t.x) * 0.55 + (aliX / count - t.vx) * 0.65;
-          ay += (cohY / count - t.y) * 0.4 + (aliY / count - t.vy) * 0.55;
+          ax += (cohX / count - t.x) * (tightSchool ? 0.95 : 0.55) + (aliX / count - t.vx) * (tightSchool ? 0.95 : 0.65);
+          ay += (cohY / count - t.y) * (tightSchool ? 0.72 : 0.4) + (aliY / count - t.vy) * (tightSchool ? 0.85 : 0.55);
         }
         ax += sepX * 1.9 + Math.sin(this.elapsed * 0.7 + t.phase) * 11;
         ay += sepY * 1.5 + Math.cos(this.elapsed * 1.1 + t.phase) * 5;
+        if (this.satietyLevel < 42) {
+          const surfaceTargetY = this.waterY + 11;
+          if (t.y > surfaceTargetY) ay -= 28;
+          ax += (WORLD_W * 0.5 - t.x) * 0.18;
+        }
       }
 
       if (t.x < 56) ax += 72;
       if (t.x > WORLD_W - 56) ax -= 72;
-      const surfaceMargin = toxicStress > 0.25 ? 4 : 14;
+      const surfaceMargin = toxicStress > 0.25 ? 4 : this.satietyLevel < 42 ? 7 : 14;
       if (t.y < this.waterY + surfaceMargin) ay += 55;
       if (t.y > this.sandAt(t.x) - 12) ay -= 58;
       if (toxicStress > 0.25 && t.y > this.waterY + 6) {

@@ -210,6 +210,10 @@
 - **UI 美学与收纳规范（v5.1 轻奢博物风重构）**：
   - 顶栏与底栏保持极简留白：顶部新增单钮 `🔬 透视` 切换 `EcoLens` 矢量透视层；`📖 博物志` 弹窗采用三标签切换（`18 项奇观 / 活体小传 / 植物百科与插条篮`）；设备调控与四大生态压测集中收入单一 `⚙️ 调控台` 抽屉。
   - 视觉材质统一采用**黑曜苔玉半透磨砂玻璃（Obsidian Jade Glass）+ 微亮青金细描边 + 分层进度指示条**，淘汰早期粗糙的素框按钮质感。
+- **主动照料闭环、工具化解微事件与日常微愿望胶囊**：
+  - 接入 [CareMomentum.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/engine/CareMomentum.ts) 与 [SpeciesEcology.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/engine/SpeciesEcology.ts)：修剪/扦插输出 `S/A/B/C` 四级趣味评级，连续照料积攒照料动量并触发「生态高光」脉冲与樱花虾抱卵繁殖；投喂与清理直接影响各物种实时饱食度（`satietyBySpecies`）。
+  - [MicroEventEngine.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/engine/MicroEventEngine.ts) 升级为底部微事件胶囊（`#btn-micro-event-pill`），点击直达对应物理工具（擦缸/喷雾/修剪/投喂等）化解意外事件并即时反馈；安心锁保护（`protected`）期间保持静默护航。
+  - 底部日常微愿望胶囊（[DailyWishGuide.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/data/DailyWishGuide.ts) + [main.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/main.ts)）支持点击即标记已读并隐藏/轮换下一条（切档、新开世界或进入新生态日重置），且解锁 `W02` 奇观后自动屏蔽重复提示。
 - **造物主控制中心与立体背板工坊（右上角展开抽屉）**：
   - **硬件微气候调控**：**顶灯亮度滑块（`0–100%`）**、**恒温设定（`18–30°C`）**、**顶盖透气滑块（`0–100%`）**、**水泵瀑布流速（静潭/中流/急流）**、**一键虹吸换水 `30%`**（瞬间稀释 `NH3`/`NO3`/绿水浑浊与单宁，但略微冲击温度与菌群）。
   - **立体背板实时热切换（[LivingBackWall.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/engine/LivingBackWall.ts)）**：Play 期间随时切换 **3 种立体背板材质**（热带树皮植纤板 / 层叠溪谷岩壁 / 多孔火山溶岩壁）、**3 种高位水脉样式**（**高位细瀑 `high_cascade`** 增氧 `+12%` 锁水 `+6%` / **岩壁渗水帘 `seep_curtain`** 增氧 `+4%` 锁水 `+8%` 壁植长势 `+10%` / **雾润干壁 `mist_dry`** 无明水、前玻璃最通透），并可在 **10 处黄金比例岩缝锚点**（自动剔除被中前景骨架遮挡的点位，初始自带 4 株原生壁植）上自由种植或替换 **4 种壁生植物**（🌿 壁生铁线蕨 `wall_fern` / 🍃 垂挂薛荔藤 `hanging_vine` / 🟢 丝绒苔藓垫 `velvet_moss` / 🌺 壁生小凤梨 `mini_bromeliad`）。
@@ -240,6 +244,11 @@
    - **水下水草夹层**：常规模式水草拆分为前后景两层；前景水草移入水体渲染块内部，夹在后景鱼/虾/小精灵（微衰减透明度 `0.84–0.86`）与前景水生生物之间，灯鱼与樱花虾转向时按概率动态切换前后景，呈现真实穿梭水草的纵深感。
    - **前景岩缝钻出**：两栖生物（紫螯小泽蟹、红腹蝾螈、攀岩虾虎）按巡游相位在 `frontRockCanvas` 前后动态切换，形成“钻入石后、再从岩缝探出”的遮挡层次；触发点击招牌动作、挥螯或晒背时强制置顶前景不被遮挡。
    - **前景垂挂藤蔓遮挡**：垂挂藤蔓按奇偶拆为中景与前景两层，奇号藤蔓在蓝闪蝶、前景箭毒蛙与前景两栖生物之后绘制，实现蝴蝶与青蛙飞跃枝叶背后的景深。
+6. **HD-2D 动物美术 1–4 层精绘与生态状态外显（已实装）**：
+   - **第一层 · 环境融入与光影接触**：升级双层多阶 AO 接触阴影，箭毒蛙起跳时投影沿 `hopFrom → hopTo` 实时插值并随抛物线高度缩窄淡化；**水下两栖生物与泡水箭毒蛙自动取消底部接触阴影**，避免“浮在水面上”的错觉；新增随 `lightBlend` 切换暖白/冷青的湿润表皮高光（`drawWetSpecular`）与浅水阳光焦散闪烁（`drawAnimalCausticGlint`），后景水生生物透明度降至 `0.82` 拉开纵深。
+   - **第二层 · 分部位微动作**：箭毒蛙蹲伏压扁/起跳拉伸与约 2s 周期喉囊呼吸脉冲；樱花虾触须摆动、步足划动节拍与抱卵 3 像素扇动；宝莲灯鱼按游速缩放尾频、随垂直速度 `vy` 产生俯仰角倾转与胸鳍微颤；神秘螺与鼠妇爬行时露出微小触角探路；吸血蟹巡逻步足节拍与挥螯高光、火腹蝾螈水下 3 像素 S 型尾尖摆动、枝牙虾虎胸鳍微颤。
+   - **第三层 · 核心主角微距像素精绘**：在 [HiDefFaunaSprites.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/pixel/HiDefFaunaSprites.ts) 中全面以**色相偏移深色描边**（暗海蓝/深酒红/深靛蓝/深琥珀/深苔绿/深森玉绿）替代死黑边框并叠加 2–3 阶明暗过渡；强化宝莲灯鱼虹彩蓝红闪烁条、樱花虾半透明虾壳与背部虾线、箭毒蛙不规则有机斑点、火腹蝾螈侧腹橘红斑、玻璃蛙半透明绿背与双层心跳光点、蓝闪蝶金属蓝展翅。
+   - **第四层 · 生态状态外显**：将 `satietyBySpecies` 与 `careMomentumState.activeHighlight` 实时同步至 [EcosystemEngine.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/pixel/EcosystemEngine.ts) 与 [HD2DRenderer.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/pixel/HD2DRenderer.ts)——饱食（`≥75`）体色饱和舒展，饥饿（`<42`）发色略暗且灯鱼贴近水面与前壁游弋；夜间模式（`lightBlend > 1.25`）为蛙眼与鱼眼追加 1px 微弱反光点；触发「生态高光」时蓝闪蝶附带 3 点淡蓝鳞粉拖尾、灯鱼群游间距收紧阵型更紧凑。
 
 ### 6.2 4 轨零资源 ASMR 助眠混音 + 开缸 Foley
 - 在 [AudioEngine.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/audio/AudioEngine.ts) 中全部采用 Web Audio API 合成（`0 KB` 外部音频）：
@@ -350,4 +359,4 @@
 | **M4 + Phase 14–15** | 设备调控台与四大生态压测、罕见自然访客（玻璃蛙/凤梨蝌蚪/小精灵/大和藻虾）、`F2+` 基因调色板重映射、生态日报、[HiDefFaunaSprites.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/pixel/HiDefFaunaSprites.ts) 高清生物与 [SignatureActionEngine.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/engine/SignatureActionEngine.ts) 13 物种招牌动作 | ✅ 已全量上线 |
 | **v0.5.8–v0.5.9** | 统一 2.5D 景深架构与两栖生物无缝岩缝穿梭、动态生态承载力（[CarryingCapacity.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/engine/CarryingCapacity.ts)）、微境偶发意外（[MicroEventEngine.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/engine/MicroEventEngine.ts)）、纯生命安心庇护锁与 30 日自测套件（`ecology30day.test.ts`） | ✅ 已上线并全量验收 |
 | **v0.6.0** | 3D 活体立体背板（[LivingBackWall.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/engine/LivingBackWall.ts) + [BackWallBaker.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/pixel/BackWallBaker.ts)）、3 种高位水脉与 10 锚点 4 种岩缝壁生植物 | ✅ 已上线并全量验收 |
-| **v0.6.1+** | 全景联动专业生态仪表盘（[EcoDashboardPanel.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/ui/EcoDashboardPanel.ts)）、柔化超白玻璃反光（去除硬边条纹）、18 项奇观 Day 2–7+ 阶梯门槛重校准（1/日限额 + 45s 静默 + 仅 3★ 过场）、开缸 Step 4 立体背板自由选型与跨搭氛围色罩融合（本地待推） | ✅ 已实装（Step 4 背板自选与本次 GDD 更新待提交推送） |
+| **v0.6.1+** | 全景联动生态仪表盘（[EcoDashboardPanel.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/ui/EcoDashboardPanel.ts)）、柔化超白玻璃反光、18 项奇观 Day 2–7+ 重校准、Step 4 立体背板选型、主动照料闭环（[CareMomentum.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/engine/CareMomentum.ts) / [SpeciesEcology.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/engine/SpeciesEcology.ts) / 工具化解微事件）、**动物美术 1–4 层精绘与水下阴影修复**、底部微愿望胶囊点击消隐与轮换 | ✅ 已实装（本次动物美术 1–4 层、愿望胶囊修复与 GDD 同步待验证发布） |

@@ -110,12 +110,21 @@ describe('HiDefFaunaSprites (Phase 14 Step 1)', () => {
       HID_GOBY_REST,
       HID_ISOPOD_WALK_A,
     ];
+    // GDD 6.1-6：描边改为按物种色相偏移的深色（暗海蓝/深酒红/深靛蓝/深琥珀/深苔绿…），
+    // 只要保持 1px 深色描边语义即可，不再锁死单一色值。
+    const isDarkOutline = (hex: string): boolean => {
+      const r = parseInt(hex.slice(1, 3), 16);
+      const g = parseInt(hex.slice(3, 5), 16);
+      const b = parseInt(hex.slice(5, 7), 16);
+      return r * 0.3 + g * 0.59 + b * 0.11 <= 90;
+    };
     for (let i = 0; i < outlined.length; i++) {
       const outline = outlined[i].legend.o;
-      expect(outline === '#121d24' || outline === '#1c1412').toBe(true);
+      expect(isDarkOutline(outline)).toBe(true);
+      expect(outline).not.toBe('#000000');
     }
-    expect(HID_TETRA_SWIM_A.legend.C).toBe('#42f5ff');
-    expect(HID_TETRA_SWIM_A.legend.R).toBe('#ff3d5a');
+    expect(HID_TETRA_SWIM_A.legend.C).toBe('#3ef5ff');
+    expect(HID_TETRA_SWIM_A.legend.R).toBe('#ff4260');
   });
 
   it('resolves all 12+ species, frame alternation, and F2 mutation variants', () => {

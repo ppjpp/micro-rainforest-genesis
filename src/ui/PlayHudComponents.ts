@@ -33,9 +33,9 @@ export interface ControlCenterSheetModel {
 
 export const PLAY_DOCK_TABS: readonly PlayDockTabSpec[] = [
   { id: 'observe', label: '观赏', icon: 'observe', hint: '静赏微境、指哪认哪与萤夜观景' },
-  { id: 'feed', label: '投喂', icon: 'feed', hint: '投喂果蝇、虾粮与水草微肥' },
+  { id: 'feed', label: '投喂', icon: 'feed', hint: '投喂鱼虾粮、果蝇与黑水枯叶' },
   { id: 'garden', label: '园艺', icon: 'prune', hint: '修剪扦插、种草与枯叶整理' },
-  { id: 'care', label: '养护', icon: 'drop', hint: '喷雾增湿、换水与生境照料' },
+  { id: 'care', label: '养护', icon: 'drop', hint: '擦缸换水、喷雾起风与菌剂补给' },
   { id: 'museum', label: '博物志', icon: 'museum', hint: '查看奇观图鉴、个体小传与编年史' },
 ];
 
