@@ -283,6 +283,8 @@ export interface EcoSoundHooks {
   resolveSurfacePoint?: (wx: number, hintY: number, searchRadius?: number) => { x: number; y: number } | null;
   resolveUndersidePoint?: (wx: number, hintY: number, searchRadius?: number) => { x: number; y: number } | null;
   getWaterfallX?: () => number;
+  getShoreLandings?: () => readonly { x: number; y: number }[];
+  getWaterfallLedges?: () => readonly { x: number; y: number }[];
 }
 
 export const GRID_COLS = 64;
@@ -646,11 +648,25 @@ export class EcosystemEngine {
 
     // Locate natural wet bank rock/root transition near waterY for dart frog shallow shore bathing
     let foundShore: { x: number; y: number } | null = null;
-    for (let sx = 178; sx <= 462; sx += 8) {
-      const pt = this.surfacePointAt(sx, this.waterY - 2, 16);
-      if (pt && pt.y >= this.waterY - 5 && pt.y <= this.waterY + 2) {
-        foundShore = { x: pt.x, y: this.waterY - 1 };
-        break;
+    const bakedLandings = this.hooks.getShoreLandings ? this.hooks.getShoreLandings() : [];
+    if (bakedLandings.length > 0) {
+      let best = bakedLandings[0];
+      let bestDist = Math.abs(best.x - 320);
+      for (let li = 1; li < bakedLandings.length; li++) {
+        const d = Math.abs(bakedLandings[li].x - 320);
+        if (d < bestDist) {
+          bestDist = d;
+          best = bakedLandings[li];
+        }
+      }
+      foundShore = { x: best.x, y: this.waterY - 1 };
+    } else {
+      for (let sx = 178; sx <= 462; sx += 8) {
+        const pt = this.surfacePointAt(sx, this.waterY - 2, 16);
+        if (pt && pt.y >= this.waterY - 5 && pt.y <= this.waterY + 2) {
+          foundShore = { x: pt.x, y: this.waterY - 1 };
+          break;
+        }
       }
     }
     this.shoreBathPos = foundShore ?? {
@@ -1055,6 +1071,15 @@ export class EcosystemEngine {
 
     const wfX = this.hooks.getWaterfallX ? this.hooks.getWaterfallX() : 108;
     const allAmp = createInitialAmphibiousCritters(this.waterY, wfX);
+    const landings = this.hooks.getShoreLandings ? this.hooks.getShoreLandings() : [];
+    if (landings.length > 0) {
+      for (let ai = 0; ai < allAmp.length; ai++) {
+        if (allAmp[ai].species === 'vampire_crab') {
+          allAmp[ai].x = landings[0].x;
+          allAmp[ai].y = Math.min(this.waterY, landings[0].y);
+        }
+      }
+    }
     this.amphibiousCritters = maximal
       ? allAmp
       : allAmp.filter((c) => has(c.species));
@@ -2237,7 +2262,37 @@ export class EcosystemEngine {
         wfX,
         sec,
         (qx) => this.sandAt(qx),
-        WORLD_W
+        WORLD_W,
+        this.pellets,
+        (cx, cy) => {
+          this.hooks.onWaterDrop?.();
+          this.particles.push(
+            {
+              x: cx,
+              y: cy - 6,
+              vx: -8,
+              vy: -16,
+              color: '#ff9fe5',
+              age: 0,
+              life: 0.55,
+              gravity: 0,
+            },
+            {
+              x: cx + 2,
+              y: cy - 6,
+              vx: 8,
+              vy: -18,
+              color: '#ffe28a',
+              age: 0,
+              life: 0.55,
+              gravity: 0,
+            }
+          );
+        },
+        {
+          shoreLandings: this.hooks.getShoreLandings?.(),
+          waterfallLedges: this.hooks.getWaterfallLedges?.(),
+        }
       );
     }
     this.updateMorpho(sec);
@@ -3165,7 +3220,12 @@ export class EcosystemEngine {
     if (species === 'vampire_crab' || species === 'fire_newt' || species === 'stiphodon_goby') {
       const wfX = this.hooks.getWaterfallX ? this.hooks.getWaterfallX() : 108;
       const fresh = createInitialAmphibiousCritters(this.waterY, wfX).filter((c) => c.species === species);
+      const landings = this.hooks.getShoreLandings ? this.hooks.getShoreLandings() : [];
       for (let i = 0; i < fresh.length; i++) {
+        if (fresh[i].species === 'vampire_crab' && landings.length > 0) {
+          fresh[i].x = landings[0].x;
+          fresh[i].y = Math.min(this.waterY, landings[0].y);
+        }
         fresh[i].hasBreathingHalo = true;
         this.amphibiousCritters.push(fresh[i]);
       }

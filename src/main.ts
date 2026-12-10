@@ -273,6 +273,8 @@ function bootstrap(): void {
     resolveSurfacePoint: (wx: number, hintY: number, radius?: number) => world.surfacePointNear(wx, hintY, radius),
     resolveUndersidePoint: (wx: number, hintY: number, radius?: number) => world.undersidePointNear(wx, hintY, radius),
     getWaterfallX: () => world.waterfallX,
+    getShoreLandings: () => world.shoreLandings,
+    getWaterfallLedges: () => world.waterfallLedges,
     onPaintMoss: (wx: number, wy: number, layer: 1 | 2) => {
       const ctx = layer === 2 ? mossFrontCtx : mossMidCtx;
       if (!ctx) return false;

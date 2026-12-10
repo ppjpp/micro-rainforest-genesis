@@ -116,4 +116,149 @@ describe('AmphibiousCritters', () => {
     expect(syncCritterDepthLayer(goby, 'front', false)).toBe('front');
     expect(goby.depthLayer).toBe('front');
   });
+
+  it('allows vampire crab to patrol across open shallow water without getting pinned under the waterfall', () => {
+    const waterY = 210;
+    const waterfallX = 120;
+    const critters = createInitialAmphibiousCritters(waterY, waterfallX, 640);
+    const crab = critters[0];
+    crab.x = waterfallX;
+    crab.facing = 1;
+    crab.state = 'shore_patrol';
+    crab.stateTimer = 5;
+
+    // Simulate open shallow water (no rock surface right under the waterfall)
+    const noRock = () => null;
+    for (let i = 0; i < 10; i++) {
+      stepAmphibiousCritters(critters, noRock, waterY, waterfallX, 0.25, () => 260, 640);
+    }
+
+    // Crab must actively roam away from waterfallX instead of oscillating/freezing there
+    expect(Math.abs(crab.x - waterfallX)).toBeGreaterThan(25);
+    expect(crab.y).toBeGreaterThanOrEqual(waterY + 2);
+    expect(crab.y).toBeLessThanOrEqual(waterY + 6);
+  });
+
+  it('makes vampire crab scuttle toward dropped shrimp pellets, eat them, and wave its claws', () => {
+    const waterY = 210;
+    const waterfallX = 120;
+    const critters = createInitialAmphibiousCritters(waterY, waterfallX, 640);
+    const crab = critters[0];
+    crab.x = 180;
+    crab.state = 'wade_bubble';
+    crab.stateTimer = 3.0;
+
+    const pellets = [{ x: 220, y: waterY + 4, settled: true, eaten: false }];
+    let eatCallbacks = 0;
+    const querySurface = (x: number, _hintY: number) => ({ x, y: waterY - 1 });
+
+    for (let i = 0; i < 20; i++) {
+      stepAmphibiousCritters(
+        critters,
+        querySurface,
+        waterY,
+        waterfallX,
+        0.2,
+        () => 260,
+        640,
+        pellets,
+        () => {
+          eatCallbacks++;
+        }
+      );
+    }
+
+    expect(pellets[0].eaten).toBe(true);
+    expect(eatCallbacks).toBe(1);
+    expect(crab.state).toBe('claw_wave');
+  });
+
+  it('steers vampire crab toward waterfallLedges after wade_bubble and lets it climb a connected sloped ledge', () => {
+    const waterY = 210;
+    const waterfallX = 110;
+    const critters = createInitialAmphibiousCritters(waterY, waterfallX, 640);
+    const crab = critters[0];
+    crab.x = 220;
+    crab.y = waterY + 2;
+    crab.state = 'wade_bubble';
+    crab.stateTimer = 0.05;
+
+    // Gentle connected ledge sloping up from waterY at x=165 to waterY-14 at x=135
+    const slopedLedge = (x: number, _hintY: number) => {
+      if (x >= 120 && x <= 170) {
+        const t = Math.max(0, Math.min(1, (170 - x) / 35));
+        return { x, y: waterY - t * 14 };
+      }
+      return null;
+    };
+    const nav = {
+      shoreLandings: [{ x: 165, y: waterY - 2 }],
+      waterfallLedges: [{ x: 135, y: waterY - 12 }],
+    };
+
+    let minCrabY = crab.y;
+    for (let i = 0; i < 45; i++) {
+      stepAmphibiousCritters(critters, slopedLedge, waterY, waterfallX, 0.25, () => 260, 640, undefined, undefined, nav);
+      if (crab.y < minCrabY) minCrabY = crab.y;
+    }
+
+    expect(crab.x).toBeLessThan(185);
+    expect(minCrabY).toBeLessThan(waterY - 4);
+  });
+
+  it('steers fire newt toward shoreLandings far from waterfallX so it climbs out and basks', () => {
+    const waterY = 210;
+    const waterfallX = 100;
+    const critters = createInitialAmphibiousCritters(waterY, waterfallX, 640);
+    const newt = critters[1];
+    newt.x = 340;
+    newt.y = waterY + 22;
+    newt.state = 'swim';
+    newt.stateTimer = 0.05;
+
+    const landingX = 430;
+    const distantLanding = (x: number, _hintY: number) => {
+      if (Math.abs(x - landingX) <= 22) {
+        return { x, y: waterY - 6 };
+      }
+      return null;
+    };
+    const nav = {
+      shoreLandings: [{ x: landingX, y: waterY - 6 }],
+      waterfallLedges: [],
+    };
+
+    let sawClimbOrBask = false;
+    for (let i = 0; i < 45; i++) {
+      stepAmphibiousCritters(critters, distantLanding, waterY, waterfallX, 0.3, () => 260, 640, undefined, undefined, nav);
+      const curState: string = critters[1].state;
+      if (curState === 'climb_out' || curState === 'bask') {
+        sawClimbOrBask = true;
+      }
+    }
+
+    expect(sawClimbOrBask).toBe(true);
+    expect(Math.abs(newt.x - landingX)).toBeLessThan(35);
+  });
+
+  it('lets stiphodon goby cling and graze on a submerged stepping stone instead of dropping to deep sand', () => {
+    const waterY = 210;
+    const waterfallX = 120;
+    const critters = createInitialAmphibiousCritters(waterY, waterfallX, 640);
+    const goby = critters[2];
+    goby.x = 240;
+    goby.y = waterY + 12;
+    goby.state = 'wet_graze';
+    goby.stateTimer = 3.0;
+
+    // Submerged stepping stone top at waterY + 10 (well above deep sand at 260)
+    const submergedStone = (x: number, _hintY: number) => ({ x, y: waterY + 10 });
+
+    for (let i = 0; i < 12; i++) {
+      stepAmphibiousCritters(critters, submergedStone, waterY, waterfallX, 0.25, () => 260, 640);
+    }
+
+    expect(goby.y).toBeGreaterThanOrEqual(waterY + 6);
+    expect(goby.y).toBeLessThanOrEqual(waterY + 18);
+  });
 });

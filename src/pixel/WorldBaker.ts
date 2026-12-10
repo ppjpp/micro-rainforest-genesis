@@ -24,6 +24,12 @@ export const MIDBACK_PARALLAX_PAD = 12;
 
 export type WaterfallDepthMode = 'behind_mid' | 'split_mid' | 'in_front_of_mid';
 
+export interface ShoreLandingSpot {
+  x: number;
+  y: number;
+  kind: 'natural_bank' | 'stepping_stone' | 'driftwood_root' | 'waterfall_ledge';
+}
+
 export interface BakedWorld {
   bgCanopyCanvas: HTMLCanvasElement;
   backWallCanvas: HTMLCanvasElement;
@@ -39,9 +45,16 @@ export interface BakedWorld {
   sandProfile: Float32Array;
   surfaceTopMask: Uint8Array;
   surfaceYAt: (x: number, hintY: number) => number;
-  surfacePointNear: (x: number, hintY: number, searchRadius?: number) => { x: number; y: number } | null;
+  surfacePointNear: (
+    x: number,
+    hintY: number,
+    searchRadius?: number,
+    includeUnderwater?: boolean
+  ) => { x: number; y: number } | null;
   undersidePointNear: (x: number, hintY: number, searchRadius?: number) => { x: number; y: number } | null;
   hasFrontRockNear: (x: number, y: number, padX?: number, padY?: number) => boolean;
+  shoreLandings: ShoreLandingSpot[];
+  waterfallLedges: ShoreLandingSpot[];
   recipe: WorldRecipe;
   waterY: number;
   waterfallX: number;
@@ -2873,6 +2886,188 @@ function buildHardscapeForRecipe(
   return { waterfallX, waterfallTopY, midMossSpots, frontMossSpots };
 }
 
+/**
+ * Guarantees gentle emergent shoreline ramps (style-matched semi-submerged stepping stones
+ * + sloping driftwood root ramp for azalea_wood + wet waterfall perch ledge) across all
+ * 27 enclosure/hardscape/variant combinations so amphibious critters never get trapped in water.
+ */
+function ensureAmphibiousShoreRamps(
+  midCtx: CanvasRenderingContext2D,
+  frontCtx: CanvasRenderingContext2D | null,
+  recipe: WorldRecipe,
+  waterY: number,
+  waterfallX: number,
+  sandProfile: Float32Array,
+  midMossSpots: Array<[number, number, number]>
+): void {
+  const rStyle = rockStyleFromHardscape(recipe.hardscape);
+  const mood = recipe.backdropMood;
+  const seedBase = 8400 + recipe.hardscapeVariant * 97;
+
+  const midData = midCtx.getImageData(0, 0, WORLD_W, WORLD_H).data;
+  const frontData = frontCtx ? frontCtx.getImageData(0, 0, WORLD_W, WORLD_H).data : null;
+
+  const topEdgeInWindow = (x: number, yMin: number, yMax: number): number | null => {
+    const ix = Math.max(4, Math.min(WORLD_W - 5, Math.round(x)));
+    const maxAllowed = Math.min(yMax, Math.round(sandProfile[ix]) - 4);
+    if (maxAllowed <= yMin) return null;
+    for (let y = Math.max(20, yMin); y <= maxAllowed; y++) {
+      const idx = (y * WORLD_W + ix) * 4 + 3;
+      const prevIdx = ((y - 1) * WORLD_W + ix) * 4 + 3;
+      const solidNow = midData[idx] > 140 || (frontData ? frontData[idx] > 140 : false);
+      const airBefore = midData[prevIdx] <= 140 && (frontData ? frontData[prevIdx] <= 140 : true);
+      if (solidNow && airBefore) return y;
+    }
+    return null;
+  };
+
+  const hasGentleShoreNear = (cx: number, span: number): boolean => {
+    let hits = 0;
+    for (let x = Math.max(32, Math.round(cx - span)); x <= Math.min(WORLD_W - 32, Math.round(cx + span)); x += 4) {
+      const y0 = topEdgeInWindow(x, waterY - 12, waterY + 4);
+      const y1 = topEdgeInWindow(x + 4, waterY - 12, waterY + 4);
+      if (y0 !== null && y1 !== null && Math.abs(y1 - y0) <= 6) {
+        hits++;
+        if (hits >= 2) return true;
+      }
+    }
+    return false;
+  };
+
+  const hasWetWaterfallLedge = (): boolean => {
+    for (let x = Math.max(32, Math.round(waterfallX - 56)); x <= Math.min(WORLD_W - 32, Math.round(waterfallX + 56)); x += 4) {
+      const y0 = topEdgeInWindow(x, waterY - 16, waterY - 4);
+      const y1 = topEdgeInWindow(x + 4, waterY - 16, waterY - 4);
+      if (y0 !== null && y1 !== null && Math.abs(y1 - y0) <= 6) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const paintSteppingStone = (cx: number, crestY: number, halfW: number, seed: number) => {
+    const clampedCx = Math.max(44, Math.min(WORLD_W - 44, Math.round(cx)));
+    const baseY = Math.min(WORLD_H - 12, Math.round(sandProfile[clampedCx]) + 4);
+    const topY = Math.max(48, Math.min(baseY - 14, Math.round(crestY)));
+    const shoulderY = Math.min(baseY - 6, topY + 10);
+    const poly = jaggedRockPoly(
+      [
+        [clampedCx - halfW - 6, baseY],
+        [clampedCx - halfW + 2, shoulderY],
+        [clampedCx - Math.round(halfW * 0.45), topY + 2],
+        [clampedCx + Math.round(halfW * 0.25), topY],
+        [clampedCx + halfW - 2, shoulderY + 1],
+        [clampedCx + halfW + 6, baseY],
+      ],
+      seed,
+      2.4
+    );
+    paintGroundContactAO(midCtx, clampedCx, baseY, halfW + 4, 6, 0.48);
+    paintRockCastShadow(midCtx, poly, 4, 5, 0.4);
+    paintStratifiedRock(midCtx, poly, WORLD_W, WORLD_H, 2, rStyle, seed, mood);
+    if (topY < waterY - 2) {
+      midMossSpots.push([clampedCx, topY + 2, 7]);
+    }
+  };
+
+  const wfAnchorX = waterfallX < 320 ? Math.min(WORLD_W - 68, waterfallX + 46) : Math.max(68, waterfallX - 46);
+  const oppAnchorX = waterfallX < 240 ? 430 : waterfallX > 400 ? 210 : 184;
+
+  // 1. Waterfall-side semi-submerged stepping stone ramp (or wet waterfall perch)
+  if (!hasGentleShoreNear(wfAnchorX, 42)) {
+    paintSteppingStone(wfAnchorX, waterY - 7, 22, seedBase + 11);
+  }
+  if (!hasWetWaterfallLedge()) {
+    const ledgeX = waterfallX < 320 ? Math.min(WORLD_W - 56, waterfallX + 34) : Math.max(56, waterfallX - 34);
+    paintSteppingStone(ledgeX, waterY - 11, 18, seedBase + 23);
+  }
+
+  // 2. Opposite-bank amphibious landing stone (so fire newts & crabs can roam both sides)
+  if (!hasGentleShoreNear(oppAnchorX, 54)) {
+    paintSteppingStone(oppAnchorX, waterY - 6, 24, seedBase + 37);
+  }
+
+  // 3. For azalea_wood hardscapes, add a natural sloping driftwood root ramp into the water
+  if (recipe.hardscape === 'azalea_wood') {
+    const dir = waterfallX < 320 ? 1 : -1;
+    const rootStartX = Math.max(48, Math.min(WORLD_W - 48, Math.round(oppAnchorX - dir * 32)));
+    const rootMidX = Math.max(48, Math.min(WORLD_W - 48, Math.round(oppAnchorX + dir * 2)));
+    const rootEndX = Math.max(48, Math.min(WORLD_W - 48, Math.round(oppAnchorX + dir * 34)));
+    const endSandY = Math.min(WORLD_H - 18, Math.round(sandProfile[rootEndX]) - 2);
+    paintCoiledBranch(
+      midCtx,
+      [
+        { x: rootStartX, y: Math.max(76, waterY - 18), r: 5.4 },
+        { x: rootMidX, y: waterY - 4, r: 3.8 },
+        { x: rootEndX, y: Math.min(endSandY, waterY + 24), r: 1.5 },
+      ],
+      5.4,
+      1.5,
+      waterY,
+      seedBase + 61,
+      2.2,
+      true,
+      2,
+      mood
+    );
+  }
+}
+
+function extractAmphibiousWaypoints(
+  midData: Uint8ClampedArray,
+  frontData: Uint8ClampedArray | null,
+  waterY: number,
+  waterfallX: number,
+  sandProfile: Float32Array
+): { shoreLandings: ShoreLandingSpot[]; waterfallLedges: ShoreLandingSpot[] } {
+  const shoreLandings: ShoreLandingSpot[] = [];
+  const waterfallLedges: ShoreLandingSpot[] = [];
+
+  const colTop = (ix: number, yMin: number, yMax: number): number | null => {
+    if (ix < 8 || ix >= WORLD_W - 8) return null;
+    const maxY = Math.min(yMax, Math.round(sandProfile[ix]) - 4);
+    if (maxY <= yMin) return null;
+    for (let y = Math.max(24, yMin); y <= maxY; y++) {
+      const idx = (y * WORLD_W + ix) * 4 + 3;
+      const prevIdx = ((y - 1) * WORLD_W + ix) * 4 + 3;
+      const solidNow = midData[idx] > 140 || (frontData ? frontData[idx] > 140 : false);
+      const airBefore = midData[prevIdx] <= 140 && (frontData ? frontData[prevIdx] <= 140 : true);
+      if (solidNow && airBefore) return y;
+    }
+    return null;
+  };
+
+  const pushDedup = (list: ShoreLandingSpot[], spot: ShoreLandingSpot) => {
+    for (let i = 0; i < list.length; i++) {
+      if (Math.abs(list[i].x - spot.x) < 28) return;
+    }
+    list.push(spot);
+  };
+
+  for (let x = 36; x <= WORLD_W - 36; x += 4) {
+    const y = colTop(x, waterY - 18, waterY + 6);
+    if (y === null) continue;
+    const yPrev = colTop(x - 4, waterY - 22, waterY + 10);
+    const yNext = colTop(x + 4, waterY - 22, waterY + 10);
+    const hasSlopeSupport =
+      (yPrev !== null && Math.abs(yPrev - y) <= 8) ||
+      (yNext !== null && Math.abs(yNext - y) <= 8);
+    if (!hasSlopeSupport) continue;
+
+    if (Math.abs(x - waterfallX) <= 60 && y <= waterY - 2) {
+      pushDedup(waterfallLedges, { x, y, kind: 'waterfall_ledge' });
+    }
+    if (y >= waterY - 12 && y <= waterY + 4) {
+      pushDedup(shoreLandings, { x, y, kind: 'natural_bank' });
+    }
+  }
+
+  if (shoreLandings.length === 0 && waterfallLedges.length > 0) {
+    shoreLandings.push({ x: waterfallLedges[0].x, y: waterfallLedges[0].y, kind: 'stepping_stone' });
+  }
+  return { shoreLandings, waterfallLedges };
+}
+
 export function bakeWorld(
   recipe: WorldRecipe = createShowcaseRecipe(),
   buildStage: GenesisBuildStage = 'complete',
@@ -2903,16 +3098,15 @@ export function bakeWorld(
   let waterfallTopY = 122;
   let midMossSpots: Array<[number, number, number]> = [];
   let frontMossSpots: Array<[number, number, number]> = [];
+  const hasHardscape =
+    buildStage === 'hardscape' ||
+    buildStage === 'water' ||
+    buildStage === 'flora' ||
+    buildStage === 'complete';
 
   if (midCtx) {
     paintRecedingRiverbed(farCtx, farW, midBackCtx, midBackW, sandProfile, recipe, buildStage);
     paintSubstrateCutaway(midCtx, sandProfile, recipe, buildStage, drainageFill, substrateFill, rng);
-
-    const hasHardscape =
-      buildStage === 'hardscape' ||
-      buildStage === 'water' ||
-      buildStage === 'flora' ||
-      buildStage === 'complete';
 
     if (hasHardscape) {
       const hs = buildHardscapeForRecipe(farCtx, farW, midBackCtx, midBackW, midCtx, frontCtx, recipe, waterY);
@@ -2920,6 +3114,7 @@ export function bakeWorld(
       waterfallTopY = hs.waterfallTopY;
       midMossSpots = hs.midMossSpots;
       frontMossSpots = hs.frontMossSpots;
+      ensureAmphibiousShoreRamps(midCtx, frontCtx, recipe, waterY, waterfallX, sandProfile, midMossSpots);
 
       const hasWater = buildStage === 'water' || buildStage === 'flora' || buildStage === 'complete';
       if (hasWater) {
@@ -3005,12 +3200,13 @@ export function bakeWorld(
   const surfacePointNear = (
     x: number,
     hintY: number,
-    searchRadius = 84
+    searchRadius = 84,
+    includeUnderwater?: boolean
   ): { x: number; y: number } | null => {
     if (!midData || !frontData) return null;
     const baseIx = Math.max(24, Math.min(WORLD_W - 24, Math.round(x)));
     const minScan = 42;
-    const maxScan = Math.max(minScan + 8, waterY - 4);
+    const allowUnderwater = includeUnderwater !== undefined ? includeUnderwater : hintY >= waterY - 3;
     let bestX = -1;
     let bestY = -1;
     let bestCost = Infinity;
@@ -3018,8 +3214,11 @@ export function bakeWorld(
       const cands = step === 0 ? [baseIx] : [baseIx - step, baseIx + step];
       for (const cx of cands) {
         if (cx < 18 || cx > WORLD_W - 18) continue;
-        // Scan all air-to-solid transitions in [minScan..maxScan] and pick closest to (x, hintY)
-        for (let y = minScan; y <= maxScan; y++) {
+        const colMaxScan = allowUnderwater
+          ? Math.max(minScan + 8, Math.min(WORLD_H - 12, Math.round(sandProfile[cx]) - 4))
+          : Math.max(minScan + 8, waterY - 4);
+        // Scan all air-to-solid transitions in [minScan..colMaxScan] and pick closest to (x, hintY)
+        for (let y = minScan; y <= colMaxScan; y++) {
           const idx = (y * WORLD_W + cx) * 4 + 3;
           const prevIdx = ((y - 1) * WORLD_W + cx) * 4 + 3;
           const solidNow = midData[idx] > 150 || frontData[idx] > 150;
@@ -3116,6 +3315,11 @@ export function bakeWorld(
     }
   }
 
+  const { shoreLandings, waterfallLedges } =
+    hasHardscape && midData
+      ? extractAmphibiousWaypoints(midData, frontData, waterY, waterfallX, sandProfile)
+      : { shoreLandings: [], waterfallLedges: [] };
+
   return {
     bgCanopyCanvas,
     backWallCanvas,
@@ -3134,6 +3338,8 @@ export function bakeWorld(
     surfacePointNear,
     undersidePointNear,
     hasFrontRockNear,
+    shoreLandings,
+    waterfallLedges,
     recipe,
     waterY,
     waterfallX,
