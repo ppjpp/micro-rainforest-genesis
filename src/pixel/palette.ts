@@ -8,6 +8,24 @@ export const WATER_Y = 252;
 export const TANK_BOTTOM_Y = 372;
 
 export type LightingPreset = 'day' | 'dusk' | 'night';
+export type LightingMode = LightingPreset | 'auto';
+
+/**
+ * Resolves real-world local clock time to a lighting preset:
+ * - 05:30 - 06:59 (晨曦) & 17:30 - 19:29 (暮色) -> 'dusk'
+ * - 07:00 - 17:29 (日光) -> 'day'
+ * - 19:30 - 05:29 (萤夜) -> 'night'
+ */
+export function resolveAutoLightingPreset(date: Date = new Date()): LightingPreset {
+  const mins = date.getHours() * 60 + date.getMinutes();
+  if (mins >= 420 && mins < 1050) {
+    return 'day';
+  }
+  if ((mins >= 330 && mins < 420) || (mins >= 1050 && mins < 1170)) {
+    return 'dusk';
+  }
+  return 'night';
+}
 
 export const PALETTE = {
   bg: {

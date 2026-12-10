@@ -107,6 +107,13 @@ export const INSPECT_CATALOG: readonly InspectProfile[] = [
     tagline: '如流动蓝丝绒般的访客，偏爱在石斛兰盛放的晴日翩然降临。',
     careTip: '在古木枝头种一株石斛兰，白天就更容易招引它停落。',
   },
+  {
+    id: 'glow_jelly',
+    nameCn: '星萤水母',
+    category: '水中精灵',
+    tagline: '晶莹剔透的淡水荧光微境水母，昼间如浮冰轻舞，入夜绽出幽蓝紫星晕。',
+    careTip: '偏好洁净低氨水体，会滤食悬浮微藻净化绿水，切到萤夜模式观赏最佳。',
+  },
 
   // 沉水植物 (6)
   {
@@ -257,6 +264,7 @@ const INSPECT_ALIAS: Record<string, string> = {
   crab: 'vampire_crab',
   newt: 'fire_newt',
   goby: 'stiphodon_goby',
+  jelly: 'glow_jelly',
 };
 
 export function getInspectProfile(id: string): InspectProfile {

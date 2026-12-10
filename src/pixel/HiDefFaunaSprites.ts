@@ -562,6 +562,75 @@ export const HID_MORPHO: PixelGridAsset = {
   },
 };
 
+export const HID_JELLY_PULSE_A: PixelGridAsset = {
+  width: 14,
+  height: 14,
+  rows: [
+    '....oooooo....',
+    '..ooHCCCCBoo..',
+    '.oHCCWWWWCCBo.',
+    '.oCCWVVVVWCCo.',
+    'oCCCVVWWVVCCCo',
+    'oBCCCCCCCCCCBo',
+    '.ooBCCCCCCBoo.',
+    '..o.t.vv.t.o..',
+    '..t.t.v..t.t..',
+    '.t..v..v..v.t.',
+    '..t.t.v..t..t.',
+    '...t..v.t..t..',
+    '....t...v.....',
+    '..............',
+  ],
+  legend: {
+    o: '#144c6e',
+    H: '#e8ffff',
+    W: '#ffffff',
+    C: '#6ef2ff',
+    B: '#28b4e8',
+    V: '#9e8cff',
+    v: '#c8b8ff',
+    t: '#96f6ff',
+  },
+};
+
+export const HID_JELLY_PULSE_B: PixelGridAsset = {
+  width: 14,
+  height: 14,
+  rows: [
+    '.....oooo.....',
+    '...ooHCCBoo...',
+    '..oHCWWWWCBo..',
+    '..oCWVVVVWCo..',
+    '.oCCVVWWVVCCo.',
+    '.oBCCCCCCCCBo.',
+    '..ooBCCCCBoo..',
+    '...o.tvvt.o...',
+    '...t.v..v.t...',
+    '..t..t..t..t..',
+    '...t.v..v.t...',
+    '..t..t..t..t..',
+    '....t....t....',
+    '.....v........',
+  ],
+  legend: HID_JELLY_PULSE_A.legend,
+};
+
+export const HID_JELLY_VIOLET_A: PixelGridAsset = {
+  width: 14,
+  height: 14,
+  rows: HID_JELLY_PULSE_A.rows,
+  legend: {
+    o: '#2e2466',
+    H: '#f4e8ff',
+    W: '#ffffff',
+    C: '#c29eff',
+    B: '#7a5ce8',
+    V: '#5ef2ff',
+    v: '#9ef8ff',
+    t: '#d4b8ff',
+  },
+};
+
 export const ALL_HIDEF_FAUNA_ASSETS: Record<string, PixelGridAsset> = {
   HID_SNAIL_GLIDE_A,
   HID_SNAIL_GLIDE_B,
@@ -580,6 +649,9 @@ export const ALL_HIDEF_FAUNA_ASSETS: Record<string, PixelGridAsset> = {
   HID_NEWT_SWIM,
   HID_GOBY_REST,
   HID_GOBY_HOP,
+  HID_JELLY_PULSE_A,
+  HID_JELLY_PULSE_B,
+  HID_JELLY_VIOLET_A,
   HID_ISOPOD_WALK_A,
   HID_ISOPOD_WALK_B,
   HID_FROG_COBALT,
@@ -641,6 +713,9 @@ export function getHiDefFaunaAsset(
   }
   if (key === 'stiphodon_goby' || key === 'goby') {
     return alt ? HID_GOBY_HOP : HID_GOBY_REST;
+  }
+  if (key === 'glow_jelly' || key === 'jelly') {
+    return alt ? HID_JELLY_PULSE_B : HID_JELLY_PULSE_A;
   }
   if (key === 'rubber_isopod' || key === 'isopod') {
     return alt ? HID_ISOPOD_WALK_B : HID_ISOPOD_WALK_A;

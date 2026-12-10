@@ -224,6 +224,7 @@ export interface PlayModalsContext {
   wallPlants: readonly WallPlantInstance[];
   getLighting: () => LightingPreset;
   setLighting: (v: LightingPreset) => void;
+  setLightingAuto?: (v: boolean) => void;
   getCamPreset: () => CameraPreset;
   setCamPreset: (v: CameraPreset) => void;
   getSanctuaryLock: () => boolean;
@@ -647,6 +648,7 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
 
     makeEqSlider('slider-eq-light', '💡 顶灯亮度', 0, 100, Math.round(eqState.lightPct), '%', (v) => {
       const preset = ctx.eqController.setLightPct(v);
+      ctx.setLightingAuto?.(false);
       ctx.setLighting(preset);
       ctx.eco.lighting = preset;
       if (v <= 48) {
@@ -1217,6 +1219,7 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
       { id: 'shrimp', label: '🦐樱花虾' },
       { id: 'snail', label: '🐌神秘螺' },
       { id: 'tetra', label: '🐟灯鱼' },
+      { id: 'glow_jelly', label: '🪼星萤水母' },
       { id: 'vampire_crab', label: '🦀吸血蟹' },
       { id: 'stiphodon_goby', label: '🐡虾虎' },
       { id: 'cobalt_frog', label: '🐸钴蓝蛙' },

@@ -2,7 +2,7 @@
 
 > **版本定位**：Hi-Bit HD-2D 造物主微缩生态模拟箱 · 7 步仪式化开缸 × 立体活体背板 × 闭环食物链 × 世代演化纪元  
 > **目标平台**：独立 Web H5 / 小红书小程序纯前端沙盒工具（`ES2017` / `Chrome 61` / 零后端零外网资源）  
-> **技术基线**：同步代码基线 `v0.7.1`（`640×380` 多平面 2.5D 像素引擎，含 3D 活体背板、全景联动专业透视仪表盘、主动照料闭环、动物美术 1–4 层精绘与 8 宫格控制中心重构；`43` 份 Vitest 单测套件与小红书 ES2017/CSP 校验全绿，生产包护栏 `> 0.75 MB` 告警 / `< 1.20 MB` 硬上限）
+> **技术基线**：同步代码基线 `v0.8.0`（`640×380` 多平面 2.5D 像素引擎，含 3D 活体背板、全景联动专业透视仪表盘、主动照料闭环、动物美术 1–4 层精绘与 8 宫格控制中心重构；`44` 份 Vitest 单测套件与小红书 ES2017/CSP 校验全绿，生产包护栏 `> 0.75 MB` 告警 / `< 1.20 MB` 硬上限）
 
 ---
 
@@ -349,7 +349,7 @@
 
 ---
 
-## 8. 研发里程碑现状总览（v5.3 / 代码基线 `v0.7.1` 实时同步表）
+## 8. 研发里程碑现状总览（v5.3 / 代码基线 `v0.8.0` 实时同步表）
 
 | 阶段 | 核心交付模块 | 当前状态 |
 | :--- | :--- | :--- |
@@ -361,3 +361,4 @@
 | **v0.6.0–v0.6.1** | 3D 活体立体背板、3 种高位水脉与 10 锚点壁生植物、全景联动生态仪表盘（[EcoDashboardPanel.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/ui/EcoDashboardPanel.ts)）、柔化超白玻璃反光、18 项奇观 Day 2–7+ 重校准、Step 4 立体背板选型 | ✅ 已上线并全量验收 |
 | **v0.7.0** | 主动照料闭环（[CareMomentum.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/engine/CareMomentum.ts) / [SpeciesEcology.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/engine/SpeciesEcology.ts) / 工具化解微事件）、**动物美术 1–4 层精绘与水下阴影修复**、底部微愿望胶囊点击消隐与轮换、**Play 模式 6 项菜单交互重构**（顶栏一键光影、状态徽章直达仪表台、投喂枯叶、修剪插条真按钮、8 宫格控制中心 + 独立「生态补给」与「背板造景」弹窗）、**第 7 步 90 秒四幕治愈演化与亲手放生重构**（默认 1× 约 90 秒自然演进、画布点放生灵、折叠式「🔬 专业数据」实验舱） | ✅ 已上线并全量验收 |
 | **v0.7.1** | 食欲驱动觅食（`getSpeciesFoodInterest` 按饱食度分档缩放两栖/箭毒蛙/脂鲤/虾/螺的检索半径与追击速度，饱食 ≥90 主动让食）、摄食事件统一由 `eatenFeedEvents` 结算并同步 `speciesSatiety`、**插条闭环**（`exchangeCuttings` 3 枝换 1 枝、撒枯叶消耗 1 枝并显示余量）、修剪分级（成熟枝条产出插条 / 矮株记疏株造型）、**扦插上限**（18 丛 / 每品种 6 丛 / 藤 8 株 + 14–18px 最小间距与拒绝原因回传）、第 1 步「选缸体与展台」并按硬景自动匹配背板氛围、`WorldBaker` 拆背景/底床/水草/背墙独立 RNG 种子 | ✅ 已上线并全量验收 |
+| **v0.8.0** | **星萤水母 `glow_jelly` 全链路接入**（[EcosystemEngine.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/pixel/EcosystemEngine.ts) 伞盖脉动游动、定点滤食沉降细饵、点缸萤光与粒子涟漪、放生/减员/饿死、前后景 Y 排序与夜光光晕；[HiDefFaunaSprites.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/pixel/HiDefFaunaSprites.ts) 三套 14×14 像素；[SignatureActionEngine.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/engine/SignatureActionEngine.ts) `jelly_biolum_pulse` 招牌动作；图鉴/小传/徽章/配方/承载权重与绿水滤除角色）、**自动光影模式**（`resolveAutoLightingPreset` 按本机时钟解析 day/dusk/night，顶栏第 4 态 `auto_light` 图标、存档 `lightingAuto` 持久化、手动拖顶灯即退出自动）、**背板造景植物美术优化**（`BackWallBaker` 绒苔分层绒毛体与孢蒴囊、藤蔓尖叶分层与根冠、蕨类羽叶前后景、湿度露珠与干枯响应、昼夜色温一致性、锚点哈希稳定种子） | ✅ 已上线并全量验收 |

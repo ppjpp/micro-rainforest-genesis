@@ -7,6 +7,7 @@ export type SignatureSpeciesId =
   | 'vampire_crab'
   | 'fire_newt'
   | 'stiphodon_goby'
+  | 'glow_jelly'
   | 'rubber_isopod'
   | 'cobalt_dart'
   | 'golden_dart'
@@ -22,6 +23,7 @@ export type SignatureActionKind =
   | 'newt_breath_rise'
   | 'newt_belly_nod'
   | 'goby_double_hop'
+  | 'jelly_biolum_pulse'
   | 'isopod_shy_roll'
   | 'frog_throat_croak'
   | 'frog_sleep_bubble'
@@ -91,6 +93,8 @@ const SPECIES_ALIAS_MAP: Record<string, SignatureSpeciesId> = {
   newt: 'fire_newt',
   stiphodon_goby: 'stiphodon_goby',
   goby: 'stiphodon_goby',
+  glow_jelly: 'glow_jelly',
+  jelly: 'glow_jelly',
   rubber_isopod: 'rubber_isopod',
   isopod: 'rubber_isopod',
   cobalt_dart: 'cobalt_dart',
@@ -203,6 +207,15 @@ function resolveActionSpec(
       kind: 'goby_double_hop',
       durationSec: 1.45,
       caption: '攀岩虾虎刷地展开彩鳍，踩着湿润溪石二连小蹦',
+      isSleeping: false,
+      isUnderwater: true,
+    };
+  }
+  if (species === 'glow_jelly') {
+    return {
+      kind: 'jelly_biolum_pulse',
+      durationSec: 1.6,
+      caption: '星萤水母轻舒透明伞盖，绽出一圈幽蓝紫水下萤光',
       isSleeping: false,
       isUnderwater: true,
     };
@@ -497,6 +510,18 @@ export function computeSignaturePose(
         audioCue: 'drop',
       };
     }
+    case 'jelly_biolum_pulse': {
+      const pulse = Math.sin(p * Math.PI * 2);
+      return {
+        offsetX: Math.sin(p * Math.PI * 2) * 1.1,
+        offsetY: -3.6 * env,
+        scaleX: 1 + 0.12 * pulse,
+        scaleY: 1 - 0.1 * pulse,
+        rotationRad: Math.sin(p * Math.PI * 2) * 0.05,
+        flashBoost: 0.72 * env,
+        audioCue: 'chime',
+      };
+    }
     case 'isopod_shy_roll': {
       const rolling = elapsed <= 0.55;
       if (rolling) {
@@ -660,6 +685,23 @@ export function drawSignatureActionFx(
       const sy = Math.round(cy - 2 - Math.abs(Math.sin(p * Math.PI * 2)) * (4 + i));
       ctx.fillStyle = `rgba(202, 250, 255, ${(fade * 0.9).toFixed(2)})`;
       ctx.fillRect(sx, sy, 1, 1);
+    }
+  } else if (action.kind === 'jelly_biolum_pulse') {
+    const rad = Math.max(3, Math.round(4 + p * 12));
+    ctx.strokeStyle = `rgba(92, 240, 255, ${(fade * 0.88).toFixed(2)})`;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(cx, cy - 3, rad, 0, Math.PI * 2);
+    ctx.stroke();
+    for (let i = 0; i < 4; i++) {
+      const ang = p * 5 + (i * Math.PI) / 2;
+      const px = Math.round(cx + Math.cos(ang) * (4 + p * 6));
+      const py = Math.round(cy - 2 + Math.sin(ang) * (3 + p * 4));
+      ctx.fillStyle =
+        i % 2 === 0
+          ? `rgba(142, 252, 255, ${(fade * 0.95).toFixed(2)})`
+          : `rgba(182, 162, 255, ${(fade * 0.9).toFixed(2)})`;
+      ctx.fillRect(px, py, 1, 1);
     }
   } else if (action.kind === 'isopod_shy_roll') {
     for (let i = 0; i < 2; i++) {

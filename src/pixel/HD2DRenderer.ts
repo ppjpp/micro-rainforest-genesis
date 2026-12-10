@@ -92,6 +92,9 @@ import {
   HID_SHRIMP_WALK_B,
   HID_SNAIL_GLIDE_A,
   HID_SNAIL_GLIDE_B,
+  HID_JELLY_PULSE_A,
+  HID_JELLY_PULSE_B,
+  HID_JELLY_VIOLET_A,
   HID_SNAIL_IVORY_A,
   HID_TETRA_SWIM_A,
   HID_TETRA_SWIM_B,
@@ -464,6 +467,9 @@ export class HD2DRenderer {
     }
     if ((key === 'neon_tetra' || key === 'ember_tetra' || key === 'tetra') && this.eco.tetras.length > 0) {
       return { x: this.eco.tetras[0].x, y: this.eco.tetras[0].y };
+    }
+    if ((key === 'glow_jelly' || key === 'jelly') && this.eco.glowJellies.length > 0) {
+      return { x: this.eco.glowJellies[0].x, y: this.eco.glowJellies[0].y };
     }
     if ((key === 'rubber_isopod' || key === 'isopod') && this.eco.isopods.length > 0) {
       return { x: this.eco.isopods[0].x, y: this.eco.isopods[0].y - 3 };
@@ -1569,7 +1575,8 @@ export class HD2DRenderer {
         this.eco.humidityPct,
         t,
         this.wallPlantingMode,
-        this.wallPlantSpecies
+        this.wallPlantSpecies,
+        this.eco.lightBlend
       );
     }
 
@@ -1912,6 +1919,7 @@ export class HD2DRenderer {
       const shrimpSig = this.getSignaturePose('cherry_shrimp');
       const tetraSig = this.getSignaturePose('neon_tetra');
       const snailSig = this.getSignaturePose('mystery_snail');
+      const jellySig = this.getSignaturePose('glow_jelly');
 
       const drawAquaticShrimp = (sh: (typeof this.eco.shrimps)[number], idx: number) => {
         const shShadowAlpha = sh.mode === 'flee' || sh.mode === 'dart' ? 0.35 : 0.85;
@@ -2023,6 +2031,52 @@ export class HD2DRenderer {
         }
       };
 
+      const drawAquaticGlowJelly = (j: (typeof this.eco.glowJellies)[number], idx: number) => {
+        const jx = j.x + (idx === 0 ? jellySig.ox : 0);
+        const jy = j.y + (idx === 0 ? jellySig.oy : 0);
+        const pulse = Math.sin(j.pulsePhase);
+        const scaleX = 1.0 - pulse * 0.08;
+        const scaleY = 1.0 + pulse * 0.09;
+        const nightFactor = Math.max(0.28, Math.min(1.0, this.eco.lightBlend * 0.55 + j.glowBoost * 0.6));
+        const tentacleColor = j.hue === 'violet'
+          ? `rgba(196, 162, 255, ${(0.42 + nightFactor * 0.42).toFixed(2)})`
+          : `rgba(128, 246, 255, ${(0.42 + nightFactor * 0.42).toFixed(2)})`;
+
+        ctx.save();
+        ctx.fillStyle = tentacleColor;
+        for (let ti = -1; ti <= 1; ti++) {
+          const sway = Math.sin(t * 4.2 + j.pulsePhase + ti * 1.1) * 1.4;
+          const bx = Math.round(jx + ti * 2.5);
+          ctx.fillRect(bx, Math.round(jy + 1), 1, 3);
+          ctx.fillRect(Math.round(bx + sway * 0.6), Math.round(jy + 4), 1, 3);
+          ctx.fillRect(Math.round(bx + sway), Math.round(jy + 7), 1, 2);
+        }
+
+        ctx.translate(jx, jy);
+        ctx.scale(scaleX, scaleY);
+        ctx.translate(-jx, -jy);
+        const hiAsset =
+          j.hue === 'violet'
+            ? HID_JELLY_VIOLET_A
+            : pulse > 0.25
+              ? HID_JELLY_PULSE_B
+              : HID_JELLY_PULSE_A;
+        const hiCanvas = renderHiDefFaunaCanvas(hiAsset);
+        if (hiCanvas) {
+          this.drawRareSpriteCanvas(ctx, hiCanvas, jx, jy + 3, true);
+        }
+        if (nightFactor > 0.35) {
+          ctx.fillStyle = j.hue === 'violet'
+            ? `rgba(232, 206, 255, ${(nightFactor * 0.55).toFixed(2)})`
+            : `rgba(202, 254, 255, ${(nightFactor * 0.55).toFixed(2)})`;
+          ctx.fillRect(Math.round(jx - 2), Math.round(jy - 5), 4, 1);
+        }
+        ctx.restore();
+        if (idx === 0 && jellySig.action) {
+          drawSignatureActionFx(ctx, jx, jy - 2, jellySig.action, t);
+        }
+      };
+
       const p4Aquatic = this.phase4Overlay;
       const rarePos = p4Aquatic ? this.getRareAquaticPositions() : { oto: null, amano: null };
       const otoInBack = Boolean(rarePos.oto && Math.cos(t * 0.45) < 0);
@@ -2054,7 +2108,7 @@ export class HD2DRenderer {
       const dofAlpha = (isHero: boolean) => (trackActive && !isHero ? 0.8 : 1.0);
 
       // Back-layer aquatic fauna: Y-sorted + subtle 0.88x depth scale + aerial water-veil separation
-      const backAquatic: Array<{ y: number; x: number; kind: 'tetra' | 'shrimp'; idx: number }> = [];
+      const backAquatic: Array<{ y: number; x: number; kind: 'tetra' | 'shrimp' | 'glow_jelly'; idx: number }> = [];
       for (let tIdx = 0; tIdx < this.eco.tetras.length; tIdx++) {
         if (this.eco.tetras[tIdx].depth === 'back') {
           backAquatic.push({ y: this.eco.tetras[tIdx].y, x: this.eco.tetras[tIdx].x, kind: 'tetra', idx: tIdx });
@@ -2065,6 +2119,11 @@ export class HD2DRenderer {
           backAquatic.push({ y: this.eco.shrimps[sIdx].y, x: this.eco.shrimps[sIdx].x, kind: 'shrimp', idx: sIdx });
         }
       }
+      for (let jIdx = 0; jIdx < this.eco.glowJellies.length; jIdx++) {
+        if (this.eco.glowJellies[jIdx].depth === 'back') {
+          backAquatic.push({ y: this.eco.glowJellies[jIdx].y, x: this.eco.glowJellies[jIdx].x, kind: 'glow_jelly', idx: jIdx });
+        }
+      }
       backAquatic.sort((a, b) => a.y - b.y);
       ctx.save();
       for (let bi = 0; bi < backAquatic.length; bi++) {
@@ -2072,13 +2131,16 @@ export class HD2DRenderer {
         const isHero =
           item.kind === 'tetra'
             ? trackedKey.indexOf('tetra') !== -1
-            : trackedKey.indexOf('shrimp') !== -1;
+            : item.kind === 'glow_jelly'
+              ? trackedKey.indexOf('jelly') !== -1
+              : trackedKey.indexOf('shrimp') !== -1;
         ctx.save();
         ctx.globalAlpha = 0.82 * dofAlpha(isHero);
         ctx.translate(item.x, item.y);
         ctx.scale(0.88, 0.88);
         ctx.translate(-item.x, -item.y);
         if (item.kind === 'tetra') drawAquaticTetra(this.eco.tetras[item.idx], item.idx);
+        else if (item.kind === 'glow_jelly') drawAquaticGlowJelly(this.eco.glowJellies[item.idx], item.idx);
         else drawAquaticShrimp(this.eco.shrimps[item.idx], item.idx);
         ctx.restore();
       }
@@ -2099,7 +2161,7 @@ export class HD2DRenderer {
       }
 
       // Front-layer aquatic fauna: unified Y-depth sorting + overlap separation shadow when two critters cross
-      const frontAquatic: Array<{ y: number; x: number; kind: 'snail' | 'shrimp' | 'tetra'; idx: number }> = [];
+      const frontAquatic: Array<{ y: number; x: number; kind: 'snail' | 'shrimp' | 'tetra' | 'glow_jelly'; idx: number }> = [];
       for (let snIdx = 0; snIdx < this.eco.snails.length; snIdx++) {
         frontAquatic.push({ y: this.eco.snails[snIdx].y, x: this.eco.snails[snIdx].x, kind: 'snail', idx: snIdx });
       }
@@ -2111,6 +2173,11 @@ export class HD2DRenderer {
       for (let tIdx = 0; tIdx < this.eco.tetras.length; tIdx++) {
         if (this.eco.tetras[tIdx].depth === 'front') {
           frontAquatic.push({ y: this.eco.tetras[tIdx].y, x: this.eco.tetras[tIdx].x, kind: 'tetra', idx: tIdx });
+        }
+      }
+      for (let jIdx = 0; jIdx < this.eco.glowJellies.length; jIdx++) {
+        if (this.eco.glowJellies[jIdx].depth === 'front') {
+          frontAquatic.push({ y: this.eco.glowJellies[jIdx].y, x: this.eco.glowJellies[jIdx].x, kind: 'glow_jelly', idx: jIdx });
         }
       }
       frontAquatic.sort((a, b) => a.y - b.y);
@@ -2132,7 +2199,9 @@ export class HD2DRenderer {
             ? trackedKey.indexOf('snail') !== -1
             : item.kind === 'shrimp'
               ? trackedKey.indexOf('shrimp') !== -1
-              : trackedKey.indexOf('tetra') !== -1;
+              : item.kind === 'glow_jelly'
+                ? trackedKey.indexOf('jelly') !== -1
+                : trackedKey.indexOf('tetra') !== -1;
         ctx.save();
         ctx.globalAlpha = dofAlpha(isHero);
         if (hasOverlapBehind) {
@@ -2183,6 +2252,8 @@ export class HD2DRenderer {
           }
         } else if (item.kind === 'shrimp') {
           drawAquaticShrimp(this.eco.shrimps[item.idx], item.idx);
+        } else if (item.kind === 'glow_jelly') {
+          drawAquaticGlowJelly(this.eco.glowJellies[item.idx], item.idx);
         } else {
           drawAquaticTetra(this.eco.tetras[item.idx], item.idx);
         }
@@ -2722,9 +2793,10 @@ export class HD2DRenderer {
       this.drawLayeredVolumetricBeams(ctx, drawX, drawY, waterScreenY, pixelScale, beamAlpha, lv > 0.5, showWaterContact);
     }
 
-    // Nocturnal Bioluminescence Halos
+    // Nocturnal Bioluminescence Halos (plus underwater glow_jelly luminescence)
     const bioStrength = Math.min(1, lv * 0.55);
-    if (bioStrength > 0.08) {
+    const hasGlowJellies = this.eco.glowJellies.length > 0;
+    if (bioStrength > 0.08 || hasGlowJellies) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       const drawHalo = (wx: number, wy: number, rad: number, rgb: string, a: number) => {
@@ -2742,15 +2814,24 @@ export class HD2DRenderer {
       };
 
       const pulse = 0.85 + Math.sin(this.eco.elapsed * 2.2) * 0.15;
-      for (const m of this.eco.mushroomClusters) {
-        drawHalo(m.x, m.y - 7, 46, m.type === 'cyan' ? '72, 245, 220' : '255, 178, 66', bioStrength * 0.44 * pulse);
+      if (bioStrength > 0.08) {
+        for (const m of this.eco.mushroomClusters) {
+          drawHalo(m.x, m.y - 7, 46, m.type === 'cyan' ? '72, 245, 220' : '255, 178, 66', bioStrength * 0.44 * pulse);
+        }
+        for (const jo of this.eco.jewelOrchids) {
+          drawHalo(jo.x, jo.y - 6, 30, '255, 224, 120', bioStrength * 0.25 * pulse);
+        }
+        for (const ff of this.eco.fireflies) {
+          const blink = Math.max(0, 0.35 + Math.sin(this.eco.elapsed * 2.8 + ff.phase) * 0.65);
+          drawHalo(ff.x, ff.y, 15, ff.warm ? '255, 235, 130' : '140, 255, 195', bioStrength * 0.34 * blink);
+        }
       }
-      for (const jo of this.eco.jewelOrchids) {
-        drawHalo(jo.x, jo.y - 6, 30, '255, 224, 120', bioStrength * 0.25 * pulse);
-      }
-      for (const ff of this.eco.fireflies) {
-        const blink = Math.max(0, 0.35 + Math.sin(this.eco.elapsed * 2.8 + ff.phase) * 0.65);
-        drawHalo(ff.x, ff.y, 15, ff.warm ? '255, 235, 130' : '140, 255, 195', bioStrength * 0.34 * blink);
+      for (const j of this.eco.glowJellies) {
+        const jPulse = 0.78 + Math.sin(j.pulsePhase) * 0.22;
+        const baseA = 0.09 + bioStrength * 0.48 + j.glowBoost * 0.34;
+        const rad = (20 + bioStrength * 14 + j.glowBoost * 10) * jPulse;
+        const rgb = j.hue === 'violet' ? '168, 138, 255' : '72, 238, 255';
+        drawHalo(j.x, j.y - 2, rad, rgb, Math.min(0.75, baseA * jPulse));
       }
       ctx.restore();
     }

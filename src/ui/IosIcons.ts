@@ -9,6 +9,7 @@ export type IosIconName =
   | 'sun'
   | 'sunset'
   | 'moon'
+  | 'auto_light'
   | 'audio'
   | 'observe'
   | 'feed'
@@ -41,6 +42,8 @@ const ICON_PATHS: Record<IosIconName, string> = {
   sunset:
     '<path d="M17 17a5 5 0 0 0-10 0"/><line x1="12" y1="4" x2="12" y2="8"/><line x1="5.5" y1="10.5" x2="7.5" y2="12.5"/><line x1="18.5" y1="10.5" x2="16.5" y2="12.5"/><line x1="3" y1="17" x2="21" y2="17"/><line x1="6" y1="20" x2="18" y2="20"/>',
   moon: '<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/><line x1="17.5" y1="5" x2="17.5" y2="8"/><line x1="16" y1="6.5" x2="19" y2="6.5"/>',
+  auto_light:
+    '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/><path d="M18.5 4.5l1.5 1.5-1.5 1.5"/>',
   audio:
     '<line x1="5" y1="10" x2="5" y2="14"/><line x1="9" y1="6" x2="9" y2="18"/><line x1="13" y1="4" x2="13" y2="20"/><line x1="17" y1="8" x2="17" y2="16"/><line x1="21" y1="11" x2="21" y2="13"/>',
   observe:
@@ -74,6 +77,7 @@ export const IOS_ICON_NAMES: readonly IosIconName[] = [
   'sun',
   'sunset',
   'moon',
+  'auto_light',
   'audio',
   'observe',
   'feed',

@@ -29,7 +29,8 @@ export type StarterFaunaId =
   | 'golden_frog'
   | 'vampire_crab'
   | 'fire_newt'
-  | 'stiphodon_goby';
+  | 'stiphodon_goby'
+  | 'glow_jelly';
 export type GenesisBuildStage = 'empty' | 'drainage' | 'substrate' | 'hardscape' | 'water' | 'flora' | 'complete';
 
 export interface WorldRecipe {
@@ -136,6 +137,7 @@ export function createShowcaseRecipe(): WorldRecipe {
       'vampire_crab',
       'fire_newt',
       'stiphodon_goby',
+      'glow_jelly',
     ],
   };
 }

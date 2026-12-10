@@ -19,8 +19,8 @@ describe('MuseumBadges', () => {
     }
   });
 
-  it('generates valid, script-free SVG emblems for all 12 species', () => {
-    expect(SPECIES_BADGE_IDS).toHaveLength(12);
+  it('generates valid, script-free SVG emblems for all 13 species', () => {
+    expect(SPECIES_BADGE_IDS).toHaveLength(13);
     for (let i = 0; i < SPECIES_BADGE_IDS.length; i++) {
       const svg = getSpeciesEmblemSvg(SPECIES_BADGE_IDS[i]);
       expect(svg.indexOf('<svg')).toBe(0);

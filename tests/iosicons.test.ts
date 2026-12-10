@@ -6,7 +6,7 @@ import {
   type IosIconName,
 } from '../src/ui/IosIcons';
 
-const EXPECTED_24: IosIconName[] = [
+const EXPECTED_25: IosIconName[] = [
   'mute',
   'unmute',
   'lens',
@@ -17,6 +17,7 @@ const EXPECTED_24: IosIconName[] = [
   'sun',
   'sunset',
   'moon',
+  'auto_light',
   'audio',
   'observe',
   'feed',
@@ -34,10 +35,10 @@ const EXPECTED_24: IosIconName[] = [
 ];
 
 describe('IosIcons', () => {
-  it('renders valid script-free SVG strings for all 24 SF-style icons', () => {
-    expect(IOS_ICON_NAMES).toHaveLength(24);
-    for (let i = 0; i < EXPECTED_24.length; i++) {
-      const name = EXPECTED_24[i];
+  it('renders valid script-free SVG strings for all 25 SF-style icons', () => {
+    expect(IOS_ICON_NAMES).toHaveLength(25);
+    for (let i = 0; i < EXPECTED_25.length; i++) {
+      const name = EXPECTED_25[i];
       const svg = renderIosIconSvg(name, 20, 'custom-cls');
       expect(svg.indexOf('<svg')).toBe(0);
       expect(svg.indexOf('</svg>')).toBeGreaterThan(0);

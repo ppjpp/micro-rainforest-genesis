@@ -360,6 +360,7 @@ export class GenesisController {
       tetra: 1.0,
       vampire_crab: 1.0,
       stiphodon_goby: 1.0,
+      glow_jelly: 1.0,
       cobalt_frog: 1.5,
       golden_frog: 1.5,
       fire_newt: 1.5,
@@ -378,6 +379,7 @@ export class GenesisController {
       tetra: 1.0,
       vampire_crab: 1.0,
       stiphodon_goby: 1.0,
+      glow_jelly: 1.0,
       cobalt_frog: 1.5,
       golden_frog: 1.5,
       fire_newt: 1.5,
@@ -400,7 +402,8 @@ export class GenesisController {
       if (rIdx !== -1) this.recipe.starterFauna.splice(rIdx, 1);
       active = false;
     }
-    const isSensitive = f === 'tetra' || f === 'cobalt_frog' || f === 'golden_frog' || f === 'fire_newt';
+    const isSensitive =
+      f === 'tetra' || f === 'cobalt_frog' || f === 'golden_frog' || f === 'fire_newt' || f === 'glow_jelly';
     const snap = this.cycling.getSnapshot();
     const toxicRisk = active && isSensitive && (snap.ammonia > 0.35 || snap.nitrite > 0.45);
     return { active, toxicRisk };

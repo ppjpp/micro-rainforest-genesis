@@ -11,6 +11,7 @@ export type HeroSpeciesId =
   | 'vampire_crab'
   | 'fire_newt'
   | 'stiphodon_goby'
+  | 'glow_jelly'
   | 'glass_frog'
   | 'morpho'
   | 'treefrog';
@@ -44,6 +45,7 @@ const SPECIES_NAME_POOLS: Record<string, readonly string[]> = {
   vampire_crab: ['紫螯', '夜钳', '金瞳蟹', '幽岩'],
   fire_newt: ['朱腹', '赤羽', '溪火', '丹砂螈'],
   stiphodon_goby: ['攀石', '翠鳍', '岩行', '激流'],
+  glow_jelly: ['星萤', '水月', '幽铃', '蓝珀'],
   glass_frog: ['晶心', '露影', '澄空', '夜珀'],
   morpho: ['幽蝶', '蓝羽', '森翼', '幻彩'],
   treefrog: ['翠影', '夜鸣', '绿叶', '眠枝'],
@@ -64,6 +66,8 @@ const SPECIES_ALIAS_MAP: Record<string, HeroSpeciesId> = {
   vampire_crab: 'vampire_crab',
   fire_newt: 'fire_newt',
   stiphodon_goby: 'stiphodon_goby',
+  glow_jelly: 'glow_jelly',
+  jelly: 'glow_jelly',
   glass_frog: 'glass_frog',
   morpho: 'morpho',
   treefrog: 'treefrog',
@@ -79,6 +83,7 @@ const SPECIES_CN_MAP: Record<string, string> = {
   vampire_crab: '吸血鬼小泽蟹',
   fire_newt: '东方红腹蝾螈',
   stiphodon_goby: '攀岩吸盘虾虎',
+  glow_jelly: '星萤水母',
   glass_frog: '透明玻璃蛙',
   morpho: '蓝闪蝶',
   treefrog: '红眼绿树蛙',

@@ -29,6 +29,7 @@ export const SPECIES_BADGE_IDS: readonly string[] = [
   'vampire_crab',
   'fire_newt',
   'stiphodon_goby',
+  'glow_jelly',
   'glass_frog',
   'morpho',
   'treefrog',
@@ -74,6 +75,8 @@ const SPECIES_PATHS: Record<string, string> = {
     '<path d="M4 13c3-3 7-3 10 0s4 2 6 0" stroke="#4ca664"/><path d="M7 14h5" stroke="#f25c2a"/>',
   stiphodon_goby:
     '<path d="M5 13c3-3.5 8-3.5 12 0-4 2.5-9 2.5-12 0z" stroke="#8ce0db"/><path d="M9 9.5l3-2 2 2" stroke="#42e8b4"/>',
+  glow_jelly:
+    '<path d="M6 12a6 5 0 0 1 12 0H6z" stroke="#6ef5ff"/><path d="M8.5 12c0 2.5-.6 4.5-1 6M12 12c0 3 .4 5 0 7M15.5 12c0 2.5.6 4.5 1 6" stroke="#a89cff"/>',
   glass_frog:
     '<ellipse cx="12" cy="13" rx="6" ry="4.5" stroke="#89e89d"/><circle cx="12" cy="13.5" r="1.4" stroke="#ff5d7d"/>',
   morpho:

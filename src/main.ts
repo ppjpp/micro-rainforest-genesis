@@ -150,7 +150,7 @@ import { GenesisController } from './genesis/GenesisController';
 import { getStep7EvolutionAct, type CyclingHistoryPoint, type CyclingSnapshot } from './genesis/CyclingEngine';
 import { EcosystemEngine, type StemSpecies } from './pixel/EcosystemEngine';
 import { HD2DRenderer, type CameraPreset, type PostcardFormat, type PostcardMeta } from './pixel/HD2DRenderer';
-import { WORLD_H, WORLD_W, type LightingPreset } from './pixel/palette';
+import { WORLD_H, WORLD_W, resolveAutoLightingPreset, type LightingPreset } from './pixel/palette';
 import { createFaunaPortraitElement } from './pixel/HiDefFaunaSprites';
 import { bakeWorld, paintMossCluster, type BakedWorld } from './pixel/WorldBaker';
 import {
@@ -384,6 +384,7 @@ function bootstrap(): void {
   let feedType: FeedType = 'pellet';
   let plantChoice: PlantChoice = 'rotala';
   let lighting: LightingPreset = 'day';
+  let lightingAuto = false;
   const session = createPlaySessionState();
   let camPreset: CameraPreset = 'standard';
   let postcardType: PostcardFormat = 'panorama';
@@ -578,6 +579,7 @@ function bootstrap(): void {
     if (eco.snails.length > 0) pushUnique('mystery_snail');
     if (eco.morpho) pushUnique('morpho');
     if (eco.tetras.length > 0) pushUnique('ember_tetra');
+    if (eco.glowJellies.length > 0) pushUnique('glow_jelly');
     if (eco.isopods.length > 0) pushUnique('isopod');
     for (const c of eco.amphibiousCritters) {
       pushUnique(c.species);
@@ -1083,6 +1085,7 @@ function bootstrap(): void {
   const getSpeciesCountsMap = (): Record<string, number> => {
     const counts: Record<string, number> = {
       tetra: eco.tetras.length,
+      glow_jelly: eco.glowJellies.length,
       shrimp: eco.shrimps.length,
       snail: eco.snails.length,
       cobalt_frog: 0,
@@ -1106,6 +1109,7 @@ function bootstrap(): void {
     if (targetId === 'cherry_shrimp' || targetId === 'shrimp') return 'shrimp';
     if (targetId === 'mystery_snail' || targetId === 'snail') return 'snail';
     if (targetId === 'ember_tetra' || targetId === 'neon_tetra' || targetId === 'tetra') return 'tetra';
+    if (targetId === 'glow_jelly' || targetId === 'jelly') return 'glow_jelly';
     if (targetId === 'cobalt_dart' || targetId === 'cobalt_frog') return 'cobalt_frog';
     if (targetId === 'golden_dart' || targetId === 'golden_frog') return 'golden_frog';
     if (targetId === 'vampire_crab' || targetId === 'fire_newt' || targetId === 'stiphodon_goby') return targetId;
@@ -1206,6 +1210,28 @@ function bootstrap(): void {
             moodTone = 'calm';
             moodLabel = '慢爬净壁';
             activityText = '伸展触角缓缓滑行刮除缸壁绿藻';
+          }
+        }
+      } else if (canonSp === 'glow_jelly') {
+        count = eco.glowJellies.length;
+        if (count > 0) {
+          if (toxStress > 0.28 || lowO2) {
+            moodTone = 'stressed';
+            moodLabel = '微光暗淡';
+            activityText = '伞盖舒张放缓，对水质波动较为敏感';
+            careAlert = '建议轻换水 25% 或稳定水流溶氧';
+          } else if (isNight) {
+            moodTone = 'thriving';
+            moodLabel = '幽蓝盛放';
+            activityText = '在夜色水体中舒展透明伞盖，洒下幽蓝与紫罗兰萤光';
+          } else if (isHungry) {
+            moodTone = 'hungry';
+            moodLabel = '滤食巡游';
+            activityText = '随水流缓缓脉动，滤食水中微藻与浮游细饵';
+          } else {
+            moodTone = 'calm';
+            moodLabel = '轻盈浮游';
+            activityText = '在溪流中层有节奏地收缩伞盖，顺流轻舞';
           }
         }
       } else if (canonSp === 'cobalt_frog' || canonSp === 'golden_frog') {
@@ -1782,6 +1808,7 @@ function bootstrap(): void {
         temp: Math.round(waterTempC * 10) / 10,
         humidity: Math.round(eco.humidityPct),
         light: lighting === 'night' ? 0 : lighting === 'dusk' ? 35 : 68,
+        lightingAuto,
         doMgL: Math.round(eco.dissolvedO2 * 10) / 10,
         ph: chem.targetPh,
         nh3: Math.round(eco.ammoniaLevel * 100) / 100,
@@ -1921,8 +1948,18 @@ function bootstrap(): void {
     }
     eco.speciesSatiety = { ...session.speciesEcoState.satietyBySpecies };
 
-    lighting = payload.ecoState.light <= 5 ? 'night' : payload.ecoState.light <= 45 ? 'dusk' : 'day';
+    lightingAuto = Boolean(payload.ecoState.lightingAuto);
+    lighting = lightingAuto
+      ? resolveAutoLightingPreset(new Date())
+      : payload.ecoState.light <= 5
+        ? 'night'
+        : payload.ecoState.light <= 45
+          ? 'dusk'
+          : 'day';
     eco.lighting = lighting;
+    if (lightingAuto) {
+      eqController.setLightPct(lighting === 'night' ? 8 : lighting === 'dusk' ? 40 : 75);
+    }
 
     audio.setShowcaseMusic(false);
     if (payload.audio) {
@@ -2386,18 +2423,41 @@ function bootstrap(): void {
 
       const lightQuickBtn = document.createElement('button');
       lightQuickBtn.id = 'btn-top-lighting';
-      lightQuickBtn.className = `icon-pill${lighting !== 'day' ? ' active' : ''}`;
-      lightQuickBtn.title = lighting === 'day' ? '切换光影（当前：日光）' : lighting === 'dusk' ? '切换光影（当前：暮色）' : '切换光影（当前：萤夜）';
-      setIconLabel(lightQuickBtn, lighting === 'day' ? 'sun' : lighting === 'dusk' ? 'sunset' : 'moon', undefined, 17);
+      lightQuickBtn.className = `icon-pill${lightingAuto || lighting !== 'day' ? ' active' : ''}`;
+      const periodCnNow = lighting === 'day' ? '日光' : lighting === 'dusk' ? '暮色' : '萤夜';
+      lightQuickBtn.title = lightingAuto
+        ? `切换光影（当前：自动 · ${periodCnNow}）`
+        : `切换光影（当前：${periodCnNow}）`;
+      setIconLabel(
+        lightQuickBtn,
+        lightingAuto ? 'auto_light' : lighting === 'day' ? 'sun' : lighting === 'dusk' ? 'sunset' : 'moon',
+        undefined,
+        17
+      );
       lightQuickBtn.addEventListener('click', () => {
         audio.initOnGesture();
-        lighting = lighting === 'day' ? 'dusk' : lighting === 'dusk' ? 'night' : 'day';
+        if (lightingAuto) {
+          lightingAuto = false;
+          lighting = 'day';
+        } else if (lighting === 'day') {
+          lighting = 'dusk';
+        } else if (lighting === 'dusk') {
+          lighting = 'night';
+        } else {
+          lightingAuto = true;
+          lighting = resolveAutoLightingPreset(new Date());
+        }
         eco.lighting = lighting;
         eqController.setLightPct(lighting === 'night' ? 8 : lighting === 'dusk' ? 40 : 75);
         if (lighting !== 'day') {
           handleMicroEventToolAction('light_dim', 'equipment');
         }
-        showToast(lighting === 'day' ? '☀️ 已切至日光漫射' : lighting === 'dusk' ? '🌅 已切至暮色柔光' : '🌙 已切至萤夜荧光');
+        if (lightingAuto) {
+          const pCn = lighting === 'day' ? '日光' : lighting === 'dusk' ? '暮色' : '萤夜';
+          showToast(`🕒 已切至自动光影（按当前时间：${pCn}）`);
+        } else {
+          showToast(lighting === 'day' ? '☀️ 已切至日光漫射' : lighting === 'dusk' ? '🌅 已切至暮色柔光' : '🌙 已切至萤夜荧光');
+        }
         renderHud();
       });
 
@@ -3037,6 +3097,9 @@ function bootstrap(): void {
       getLighting: () => lighting,
       setLighting: (v) => {
         lighting = v;
+      },
+      setLightingAuto: (v) => {
+        lightingAuto = v;
       },
       getCamPreset: () => camPreset,
       setCamPreset: (v) => {
@@ -4054,6 +4117,15 @@ function bootstrap(): void {
       if (microEvalAccum >= 1.0) {
         const evalDt = microEvalAccum;
         microEvalAccum = 0;
+        if (lightingAuto) {
+          const autoPreset = resolveAutoLightingPreset(new Date());
+          if (autoPreset !== lighting) {
+            lighting = autoPreset;
+            eco.lighting = lighting;
+            eqController.setLightPct(lighting === 'night' ? 8 : lighting === 'dusk' ? 40 : 75);
+            renderHud();
+          }
+        }
         const chemNow = computeRecipeChemistrySummary(world.recipe);
         const wMod = getWeatherModifier(currentWeather);
         eco.lidOpenPct = eqController.getState().lidOpenPct;
@@ -4210,8 +4282,9 @@ function bootstrap(): void {
           eco.nitriteLevel,
           session.carryingState.dissolvedO2
         );
-        if (capRes.greenWaterDelta !== 0) {
-          microCrises.greenWater = Math.max(0, Math.min(1, microCrises.greenWater + capRes.greenWaterDelta));
+        const netGreenWaterDelta = capRes.greenWaterDelta - ecoStep.roles.jellyGreenWaterClearRate * evalDt;
+        if (netGreenWaterDelta !== 0) {
+          microCrises.greenWater = Math.max(0, Math.min(1, microCrises.greenWater + netGreenWaterDelta));
         }
         if (capRes.whiteMoldDelta !== 0) {
           const moldAdj = capRes.whiteMoldDelta > 0 ? capRes.whiteMoldDelta * wallEco.moldMultiplier : capRes.whiteMoldDelta;

@@ -189,33 +189,37 @@ function drawMossCushion(
   pal: WallPalette,
   seed: number
 ): void {
-  const tufts = Math.max(3, Math.round(w / 5));
-  // Grounding crevice AO
-  ctx.fillStyle = 'rgba(4, 10, 8, 0.45)';
+  const tufts = Math.max(4, Math.round(w / 4.2));
+  // Grounding crevice AO + soft overhang shadow
+  ctx.fillStyle = 'rgba(3, 9, 7, 0.52)';
   ctx.beginPath();
-  ctx.ellipse(cx, cy + h * 0.35, w * 0.56, Math.max(2, h * 0.48), 0, 0, Math.PI * 2);
+  ctx.ellipse(cx, cy + h * 0.4, w * 0.58, Math.max(2.2, h * 0.52), 0, 0, Math.PI * 2);
   ctx.fill();
 
   for (let i = 0; i < tufts; i++) {
     const frac = tufts === 1 ? 0.5 : i / (tufts - 1);
-    const tx = cx + (frac - 0.5) * w * 0.82;
+    const tx = cx + (frac - 0.5) * w * 0.84;
     const arch = Math.sin(frac * Math.PI);
-    const ty = cy - arch * h * 0.28 + Math.sin(seed + i * 2.1) * 1.1;
-    const tr = Math.max(2.2, (h * 0.45 + arch * h * 0.35) * (0.85 + 0.25 * Math.cos(seed + i)));
+    const ty = cy - arch * h * 0.32 + Math.sin(seed + i * 2.3) * 1.1;
+    const tr = Math.max(2.1, (h * 0.44 + arch * h * 0.38) * (0.84 + 0.24 * Math.cos(seed + i * 1.5)));
     ctx.fillStyle = pal.mossDark;
     ctx.beginPath();
-    ctx.arc(tx, ty + 1, tr, 0, Math.PI * 2);
+    ctx.ellipse(tx, ty + 0.9, tr * 1.06, tr * 0.86, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = pal.mossMid;
     ctx.beginPath();
-    ctx.arc(tx, ty, tr * 0.82, 0, Math.PI * 2);
+    ctx.ellipse(tx, ty, tr * 0.86, tr * 0.72, 0, 0, Math.PI * 2);
     ctx.fill();
-    if (arch > 0.35) {
+    if (arch > 0.28) {
       ctx.fillStyle = pal.mossLit;
       ctx.beginPath();
-      ctx.arc(tx - tr * 0.15, ty - tr * 0.28, tr * 0.44, 0, Math.PI * 2);
+      ctx.ellipse(tx - tr * 0.16, ty - tr * 0.24, tr * 0.46, tr * 0.34, -0.2, 0, Math.PI * 2);
       ctx.fill();
     }
+    // Pixel-art velvet moss stipple tufts
+    ctx.fillStyle = arch > 0.45 ? pal.mossLit : pal.mossMid;
+    ctx.fillRect(Math.round(tx - tr * 0.3), Math.round(ty - tr * 0.65), 1, 1);
+    ctx.fillRect(Math.round(tx + tr * 0.2), Math.round(ty - tr * 0.55), 1, 1);
   }
 }
 
@@ -530,9 +534,97 @@ export function drawUpperWaterVein(
   ctx.restore();
 }
 
+function hashAnchorSeed(id: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0) % 1000;
+}
+
+function drawPointedVineLeaf(
+  ctx: CanvasRenderingContext2D,
+  px: number,
+  py: number,
+  side: number,
+  len: number,
+  wid: number,
+  angle: number,
+  fill: string,
+  veinColor: string
+): void {
+  ctx.save();
+  ctx.translate(px, py);
+  ctx.rotate(angle);
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(side * len * 0.45, -wid * 1.15, side * len, wid * 0.25);
+  ctx.quadraticCurveTo(side * len * 0.42, wid * 1.25, 0, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = veinColor;
+  ctx.fillRect(Math.round(side * len * 0.32), -0.4, Math.max(1, Math.round(len * 0.38)), 0.8);
+  ctx.restore();
+}
+
+function drawBromeliadStrapLeaf(
+  ctx: CanvasRenderingContext2D,
+  ox: number,
+  oy: number,
+  angle: number,
+  length: number,
+  baseHalfW: number,
+  droop: number,
+  fill: string,
+  rimFill: string,
+  stripeFill: string
+): void {
+  const sinA = Math.sin(angle);
+  const cosA = Math.cos(angle);
+  const midX = ox + sinA * length * 0.56;
+  const midY = oy - cosA * length * 0.64 + droop * 0.22;
+  const tipX = ox + sinA * length * 1.06;
+  const tipY = oy - cosA * length * 0.72 + droop;
+  const nx = cosA;
+  const ny = sinA;
+
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.moveTo(ox - nx * baseHalfW, oy - ny * baseHalfW);
+  ctx.quadraticCurveTo(midX - nx * baseHalfW * 0.92, midY - ny * baseHalfW * 0.92, tipX, tipY);
+  ctx.quadraticCurveTo(midX + nx * baseHalfW * 0.78, midY + ny * baseHalfW * 0.78, ox + nx * baseHalfW, oy + ny * baseHalfW);
+  ctx.closePath();
+  ctx.fill();
+
+  // Subtle horizontal tiger-barring variegation
+  ctx.strokeStyle = stripeFill;
+  ctx.lineWidth = 0.7;
+  for (let b = 0; b < 2; b++) {
+    const bf = 0.36 + b * 0.26;
+    const bx = ox + (tipX - ox) * bf;
+    const by = oy + (tipY - oy) * bf - (1 - bf) * 1.1;
+    const bw = baseHalfW * (1 - bf * 0.62);
+    ctx.beginPath();
+    ctx.moveTo(bx - nx * bw, by - ny * bw);
+    ctx.lineTo(bx + nx * bw, by + ny * bw);
+    ctx.stroke();
+  }
+
+  // Sunlit upper-edge rim highlight
+  ctx.strokeStyle = rimFill;
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(ox - nx * baseHalfW * 0.5, oy - ny * baseHalfW * 0.5 - 0.4);
+  ctx.quadraticCurveTo(midX - nx * baseHalfW * 0.6, midY - ny * baseHalfW * 0.6 - 0.5, tipX, tipY);
+  ctx.stroke();
+}
+
 /**
- * Renders living wall flora (locked to backWallOffsetX) with organic silhouettes & muted back-wall contrast,
- * plus soft firefly anchor rings when Wall Planting Mode is active.
+ * Renders living wall flora (locked to backWallOffsetX) with botanical HD-2D silhouettes,
+ * multi-tier foliage depth, humidity dew/dryness response, and time-of-day lighting coherence,
+ * plus refined botanical anchor reticles when Wall Planting Mode is active.
  */
 export function drawWallFloraLayer(
   ctx: CanvasRenderingContext2D,
@@ -542,14 +634,24 @@ export function drawWallFloraLayer(
   humidityPct: number,
   t: number,
   plantingMode: boolean,
-  selectedSpecies: WallFloraSpecies
+  selectedSpecies: WallFloraSpecies,
+  lightBlend = 0
 ): void {
   const shiftX = Math.round(BACKWALL_PARALLAX_PAD + backWallOffsetX);
   const dry = humidityPct < 54;
+  const lushWet = humidityPct >= 74;
+  const isNight = lightBlend > 1.35;
+  const isDusk = lightBlend > 0.55 && !isNight;
   const anchorMap: Record<string, WallAnchor> = {};
   for (let i = 0; i < anchors.length; i++) {
     anchorMap[anchors[i].id] = anchors[i];
   }
+
+  const rimTint = isNight
+    ? 'rgba(132, 224, 236, 0.34)'
+    : isDusk
+      ? 'rgba(255, 206, 134, 0.42)'
+      : 'rgba(182, 242, 168, 0.44)';
 
   ctx.save();
   for (let i = 0; i < plants.length; i++) {
@@ -559,109 +661,340 @@ export function drawWallFloraLayer(
     const x = Math.round(anc.x + shiftX);
     const y = Math.round(anc.y);
     const g = Math.max(0.25, Math.min(1.0, p.growth));
+    const seed = hashAnchorSeed(p.anchorId) * 0.017;
 
-    // Soft crevice contact AO
-    ctx.fillStyle = 'rgba(4, 10, 9, 0.48)';
+    // Grounding crevice AO
+    ctx.fillStyle = 'rgba(3, 9, 8, 0.54)';
     ctx.beginPath();
-    ctx.ellipse(x, y + 1, 6 + g * 3, 2.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, y + 1.4, 7 + g * 4, 2.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
     if (p.species === 'velvet_moss') {
-      const rw = Math.round(9 + g * 10);
-      const rh = Math.round(4 + g * 4);
-      const tufts = 4;
+      const rw = Math.round(11 + g * 12);
+      const rh = Math.round(4.5 + g * 4.5);
+      const tufts = g > 0.65 ? 7 : 5;
+      const cDeep = dry ? '#3d4724' : isNight ? '#112c22' : '#143522';
+      const cMid = dry ? '#636e36' : isNight ? '#1c4734' : '#255a37';
+      const cLit = dry ? '#89924b' : isNight ? '#2c6850' : '#40834f';
+      const cTip = dry ? '#a6ae62' : isNight ? '#4c9984' : '#6cb36c';
+
+      // Soft mossy fringe clinging underneath the ledge
+      ctx.fillStyle = cDeep;
+      for (let f = 0; f < 5; f++) {
+        const fx = x + ((f / 4) - 0.5) * rw * 0.72;
+        const fh = 1.6 + ((f + Math.floor(seed * 10)) % 3) * 0.9 * g;
+        ctx.fillRect(Math.round(fx), Math.round(y + 1), 2, Math.round(fh));
+      }
+
+      // Layered organic moss pillows
       for (let k = 0; k < tufts; k++) {
         const frac = k / (tufts - 1);
-        const tx = x + (frac - 0.5) * rw * 0.78;
+        const jitterX = Math.sin(seed * 7 + k * 2.9) * 1.2;
+        const jitterY = Math.cos(seed * 5 + k * 3.1) * 0.7;
+        const tx = x + (frac - 0.5) * rw * 0.84 + jitterX;
         const arch = Math.sin(frac * Math.PI);
-        const ty = y - arch * rh * 0.55;
-        const tr = 2.6 + arch * 2.2 * g;
-        ctx.fillStyle = dry ? '#4b552c' : '#1a3d27';
+        const ty = y - arch * rh * 0.58 + jitterY;
+        const tr = 2.4 + arch * 2.6 * g + (k % 2 === 0 ? 0.45 : 0);
+
+        ctx.fillStyle = cDeep;
         ctx.beginPath();
-        ctx.arc(tx, ty + 0.8, tr, 0, Math.PI * 2);
+        ctx.ellipse(tx, ty + 1.0, tr * 1.12, tr * 0.86, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = dry ? '#6f793e' : '#2a5f3b';
+
+        ctx.fillStyle = cMid;
         ctx.beginPath();
-        ctx.arc(tx, ty, tr * 0.8, 0, Math.PI * 2);
+        ctx.ellipse(tx, ty, tr * 0.9, tr * 0.72, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = dry ? '#8e9650' : '#448253';
+
+        ctx.fillStyle = cLit;
         ctx.beginPath();
-        ctx.arc(tx - 0.5, ty - tr * 0.25, tr * 0.42, 0, Math.PI * 2);
+        ctx.ellipse(tx - 0.5, ty - tr * 0.24, tr * 0.52, tr * 0.38, -0.15, 0, Math.PI * 2);
         ctx.fill();
+
+        // Pixel-art velvet pile stipples
+        ctx.fillStyle = cTip;
+        ctx.fillRect(Math.round(tx - tr * 0.35), Math.round(ty - tr * 0.58), 1, 1);
+        if (arch > 0.4) {
+          ctx.fillRect(Math.round(tx + tr * 0.18), Math.round(ty - tr * 0.48), 1, 1);
+        }
+      }
+
+      // Delicate moss sporophyte stalks with amber capsules when lush
+      if (!dry && g > 0.55) {
+        const stalks = g > 0.8 ? 3 : 2;
+        for (let s = 0; s < stalks; s++) {
+          const sx = x + (s - (stalks - 1) * 0.5) * 4.4 + Math.sin(seed + s * 3) * 1.2;
+          const sy = y - rh * 0.58;
+          const sway = Math.sin(t * 2.0 + seed + s * 1.9) * 0.65;
+          const sh = 3.2 + (s % 2) * 1.3;
+          ctx.strokeStyle = isNight ? '#3c7a62' : '#6e8c45';
+          ctx.lineWidth = 0.7;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.quadraticCurveTo(sx + sway * 0.5, sy - sh * 0.6, sx + sway, sy - sh);
+          ctx.stroke();
+          ctx.fillStyle = isNight ? '#7ff2d8' : '#e6c068';
+          ctx.fillRect(Math.round(sx + sway - 0.5), Math.round(sy - sh - 0.8), 1.4, 1.4);
+        }
+      }
+
+      if (lushWet) {
+        ctx.fillStyle = isNight ? 'rgba(155, 240, 255, 0.55)' : 'rgba(220, 255, 232, 0.62)';
+        ctx.fillRect(Math.round(x - rw * 0.16), Math.round(y - rh * 0.62), 1, 1);
+        ctx.fillRect(Math.round(x + rw * 0.14), Math.round(y - rh * 0.48), 1, 1);
       }
     } else if (p.species === 'hanging_vine') {
-      const strands = g > 0.6 ? 3 : 2;
-      for (let s = 0; s < strands; s++) {
-        const sx0 = x + (s - 1) * 4.5;
-        const len = Math.round((15 + g * 30) * (s === 1 ? 1.12 : 0.82));
-        ctx.strokeStyle = '#152e1f';
-        ctx.lineWidth = 1;
+      const cStemBack = dry ? '#2f381c' : isNight ? '#0e241b' : '#122a1b';
+      const cStemFront = dry ? '#475429' : isNight ? '#173728' : '#1d442b';
+      const cLeafBack = dry ? '#4f5a2b' : isNight ? '#16382b' : '#1d492d';
+      const cLeafMid = dry ? '#6f7b3e' : isNight ? '#21543f' : '#2d6c40';
+      const cLeafTip = dry ? '#939d54' : isNight ? '#3d8768' : '#58a35d';
+      const cVein = dry ? '#a6ae62' : isNight ? '#68bfa2' : '#85cb7a';
+
+      // Top mossy root crown so vines emerge organically from the ledge
+      ctx.fillStyle = cLeafBack;
+      ctx.beginPath();
+      ctx.ellipse(x, y - 0.5, 6.2 + g * 2.4, 2.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = cLeafMid;
+      ctx.beginPath();
+      ctx.ellipse(x - 1, y - 1.3, 4.2 + g * 1.5, 1.9, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const totalStrands = g > 0.72 ? 4 : g > 0.45 ? 3 : 2;
+      for (let s = 0; s < totalStrands; s++) {
+        const isBackStrand = s === 0 || (totalStrands === 4 && s === 3);
+        const offsetNorm = s / (totalStrands - 1) - 0.5;
+        const sx0 = x + offsetNorm * (9 + g * 4) + Math.sin(seed + s * 2.7) * 1.1;
+        const lenScale = isBackStrand ? 0.78 : s === 1 ? 1.16 : 0.96;
+        const len = Math.round((16 + g * 32) * lenScale);
+        const phase = t * 1.35 + s * 1.85 + seed * 3;
+
+        // Curved trailing stem
+        ctx.strokeStyle = isBackStrand ? cStemBack : cStemFront;
+        ctx.lineWidth = isBackStrand ? 0.8 : 1.0;
         ctx.beginPath();
         ctx.moveTo(sx0, y);
         for (let dy = 2; dy <= len; dy += 3) {
-          const sway = Math.sin(t * 1.4 + dy * 0.14 + s * 1.7 + i) * (0.4 + (dy / len) * 1.4);
+          const frac = dy / len;
+          const sway = Math.sin(phase + dy * 0.13) * (0.45 + frac * 1.65) + Math.sin(seed + s) * frac * 2.2;
           ctx.lineTo(sx0 + sway, y + dy);
         }
         ctx.stroke();
 
-        for (let dy = 4; dy < len; dy += 4) {
-          const sway = Math.sin(t * 1.4 + dy * 0.14 + s * 1.7 + i) * (0.4 + (dy / len) * 1.4);
+        // Tapered pointed leaves from mature base to tender bright shoot tip
+        const stepY = isBackStrand ? 4.8 : 4.2;
+        let lastTipX = sx0;
+        let lastTipY = y + len;
+        for (let dy = 3.5; dy < len - 1; dy += stepY) {
+          const frac = dy / len;
+          const sway = Math.sin(phase + dy * 0.13) * (0.45 + frac * 1.65) + Math.sin(seed + s) * frac * 2.2;
           const px = sx0 + sway;
           const py = y + dy;
-          const side = (dy / 4 + s) % 2 === 0 ? -1 : 1;
-          ctx.fillStyle = dry ? '#6b753d' : '#2b603b';
-          ctx.beginPath();
-          ctx.ellipse(px + side * 2.1, py, 2.2, 1.3, side * 0.45, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = dry ? '#8b924e' : '#458454';
-          ctx.fillRect(Math.round(px + side * 2.4), Math.round(py - 0.5), 1, 1);
+          const side = (Math.round(dy / stepY) + s) % 2 === 0 ? -1 : 1;
+          const leafLen = (3.9 - frac * 1.45) * (isBackStrand ? 0.85 : 1.0);
+          const leafWid = (2.1 - frac * 0.75) * (isBackStrand ? 0.85 : 1.0);
+          const leafFill = isBackStrand ? cLeafBack : frac > 0.72 ? cLeafTip : cLeafMid;
+          const tilt = side * (0.38 + frac * 0.28) + Math.sin(phase + dy * 0.1) * 0.08;
+          drawPointedVineLeaf(ctx, px, py, side, leafLen, leafWid, tilt, leafFill, cVein);
+
+          // Occasional delicate aerial rootlet
+          if (!isBackStrand && Math.round(dy) % 12 === 0) {
+            ctx.strokeStyle = 'rgba(138, 120, 92, 0.45)';
+            ctx.lineWidth = 0.6;
+            ctx.beginPath();
+            ctx.moveTo(px, py);
+            ctx.lineTo(px - side * 2.4, py + 2.6);
+            ctx.stroke();
+          }
+          lastTipX = px;
+          lastTipY = py + 3;
+        }
+
+        // Tender young bud + optional dew drop at the hanging tip
+        drawPointedVineLeaf(ctx, lastTipX, lastTipY, 1, 2.2, 1.1, 1.15, cLeafTip, cVein);
+        if (lushWet && !isBackStrand && s === 1) {
+          const dropPulse = 0.55 + 0.45 * Math.sin(t * 3.0 + seed);
+          ctx.fillStyle = isNight
+            ? `rgba(148, 240, 255, ${(0.45 + dropPulse * 0.35).toFixed(2)})`
+            : `rgba(218, 250, 255, ${(0.48 + dropPulse * 0.38).toFixed(2)})`;
+          ctx.fillRect(Math.round(lastTipX), Math.round(lastTipY + 2.2), 1.3, 1.8);
         }
       }
     } else if (p.species === 'wall_fern') {
-      const frondCount = g > 0.65 ? 5 : 3;
-      for (let f = 0; f < frondCount; f++) {
-        const ang = (f - (frondCount - 1) * 0.5) * 0.52;
-        const flen = Math.round((7 + g * 10) * (f % 2 === 0 ? 1.0 : 0.84));
-        const sway = Math.sin(t * 1.6 + f + i) * 0.7;
-        for (let step = 1; step <= flen; step++) {
-          const frac = step / flen;
-          const fx = x + Math.sin(ang) * step * 1.4 + sway * frac;
-          const fy = y - Math.cos(ang) * step * 0.85 + frac * frac * 3.6;
-          ctx.fillStyle = dry
-            ? frac > 0.6
-              ? '#8e9650'
-              : '#5c6633'
-            : frac > 0.65
-              ? '#458654'
-              : '#265837';
+      const cRhizome = '#2d2318';
+      const cRachis = dry ? '#574a2c' : isNight ? '#1b3626' : '#3a2b1d';
+      const cBackFrond = dry ? '#4b5528' : isNight ? '#143429' : '#1b472b';
+      const cFrontFrond = dry ? '#6e793c' : isNight ? '#235942' : '#2f7242';
+      const cTipFrond = dry ? '#949d56' : isNight ? '#449474' : '#60ab63';
+
+      // Mossy fibrous rhizome nest in the crevice
+      ctx.fillStyle = cRhizome;
+      ctx.beginPath();
+      ctx.ellipse(x, y - 0.2, 4.2 + g * 1.4, 2.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = cBackFrond;
+      ctx.beginPath();
+      ctx.ellipse(x, y - 1.0, 3.6 + g * 1.2, 1.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const frondCount = g > 0.72 ? 7 : g > 0.45 ? 5 : 3;
+      // Draw rear fronds first, then foreground hero fronds
+      for (let pass = 0; pass < 2; pass++) {
+        for (let f = 0; f < frondCount; f++) {
+          const isRear = f % 2 === 1;
+          if ((pass === 0 && !isRear) || (pass === 1 && isRear)) continue;
+          const norm = f / (frondCount - 1) - 0.5;
+          const ang = norm * 2.15 + Math.sin(seed + f * 1.7) * 0.1;
+          const flen = (10 + g * 14) * (isRear ? 0.84 : 1.04 - Math.abs(norm) * 0.16);
+          const sway = Math.sin(t * 1.55 + f * 1.3 + seed * 2) * 0.85;
+          const droop = 3.2 + Math.abs(norm) * 3.6;
+
+          // Glossy arching central stem (rachis)
+          ctx.strokeStyle = cRachis;
+          ctx.lineWidth = isRear ? 0.7 : 0.9;
           ctx.beginPath();
-          ctx.ellipse(fx, fy, 1.6 - frac * 0.6, 1.0, ang * 0.5, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.moveTo(x, y - 1);
+          const midX = x + Math.sin(ang) * flen * 0.55 + sway * 0.4;
+          const midY = y - 1 - Math.cos(ang) * flen * 0.65 + droop * 0.2;
+          const endX = x + Math.sin(ang) * flen * 1.15 + sway;
+          const endY = y - 1 - Math.cos(ang) * flen * 0.72 + droop;
+          ctx.quadraticCurveTo(midX, midY, endX, endY);
+          ctx.stroke();
+
+          // Paired opposing serrated pinnae (leaflets) along the rachis
+          const pairs = Math.max(4, Math.round(flen / 2.2));
+          for (let s = 1; s <= pairs; s++) {
+            const u = s / (pairs + 0.5);
+            const inv = 1 - u;
+            const px = inv * inv * x + 2 * inv * u * midX + u * u * endX;
+            const py = inv * inv * (y - 1) + 2 * inv * u * midY + u * u * endY;
+            const tx = 2 * inv * (midX - x) + 2 * u * (endX - midX);
+            const ty = 2 * inv * (midY - (y - 1)) + 2 * u * (endY - midY);
+            const tangentAng = Math.atan2(ty, tx);
+            const pinnaLen = (3.4 * Math.sin(u * Math.PI * 0.88) + 0.9) * (isRear ? 0.82 : 1.0);
+            const pinnaWid = Math.max(0.65, pinnaLen * 0.38);
+            const fill = isRear ? cBackFrond : u > 0.68 ? cTipFrond : cFrontFrond;
+
+            for (let side = -1; side <= 1; side += 2) {
+              const pAng = tangentAng + side * 1.08;
+              const lx = px + Math.cos(pAng) * pinnaLen * 0.58;
+              const ly = py + Math.sin(pAng) * pinnaLen * 0.58;
+              ctx.fillStyle = fill;
+              ctx.beginPath();
+              ctx.ellipse(lx, ly, pinnaLen * 0.62, pinnaWid, pAng, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            // Sunlit top pinna rim highlight on foreground fronds
+            if (!isRear && u > 0.25 && u < 0.85 && s % 2 === 0) {
+              ctx.fillStyle = rimTint;
+              ctx.fillRect(Math.round(px), Math.round(py - 1), 1, 1);
+            }
+          }
         }
       }
-    } else {
-      // mini_bromeliad: arching rosette leaves with soft coral-ruby heart
-      const leafAngles = [-1.15, -0.68, -0.22, 0.22, 0.68, 1.15];
-      const span = 5.5 + g * 5.5;
-      for (let k = 0; k < leafAngles.length; k++) {
-        const a = leafAngles[k];
-        const tipX = x + Math.sin(a) * span * 1.1;
-        const tipY = y - Math.cos(a) * span * 0.85 + Math.abs(a) * 1.8;
-        ctx.strokeStyle = k === 2 || k === 3 ? '#468656' : '#285e3a';
-        ctx.lineWidth = k === 2 || k === 3 ? 2.2 : 1.8;
+
+      // Curled tender fiddlehead crozier (卷曲嫩芽) peeking from the crown
+      if (!dry) {
+        const fx = x + Math.sin(seed * 3) * 1.8;
+        const fy = y - 2.8 - g * 1.5;
+        ctx.strokeStyle = cTipFrond;
+        ctx.lineWidth = 0.9;
         ctx.beginPath();
-        ctx.moveTo(x, y - 1);
-        ctx.quadraticCurveTo(x + Math.sin(a) * span * 0.45, y - span * 0.85, tipX, tipY);
+        ctx.moveTo(fx, y - 1);
+        ctx.quadraticCurveTo(fx - 1.2, fy - 1.4, fx + 0.8, fy - 1.6);
         ctx.stroke();
+        ctx.fillStyle = isNight ? '#76d9b8' : '#a9df7c';
+        ctx.beginPath();
+        ctx.arc(fx + 0.9, fy - 1.1, 1.1, 0, Math.PI * 2);
+        ctx.fill();
       }
-      ctx.fillStyle = dry ? '#8c5347' : '#b24e60';
+    } else {
+      // mini_bromeliad: sculptural layered rosette with tiger-barring, ruby bract star & aqua water cup
+      const span = 6.5 + g * 6.8;
+      const sway = Math.sin(t * 1.3 + seed * 4) * 0.035;
+      const cBackLeaf = dry ? '#4b5528' : isNight ? '#15382a' : '#1c4a2e';
+      const cMidLeaf = dry ? '#6e783c' : isNight ? '#215840' : '#2d6e42';
+      const cFrontLeaf = dry ? '#858f4b' : isNight ? '#2d7255' : '#3f8a52';
+      const cStripe = dry ? 'rgba(155, 165, 94, 0.28)' : isNight ? 'rgba(98, 178, 152, 0.22)' : 'rgba(162, 224, 150, 0.26)';
+
+      // Rear rosette tier (wider, darker)
+      const backAngles = [-1.22, -0.58, 0.58, 1.22];
+      for (let k = 0; k < backAngles.length; k++) {
+        const a = backAngles[k] + sway;
+        drawBromeliadStrapLeaf(
+          ctx,
+          x,
+          y - 1.2,
+          a,
+          span * 0.96,
+          1.7 + g * 0.6,
+          2.8 + Math.abs(a) * 2.2,
+          cBackLeaf,
+          rimTint,
+          cStripe
+        );
+      }
+
+      // Foreground arching rosette tier
+      const frontAngles = [-0.92, -0.34, 0.34, 0.92];
+      for (let k = 0; k < frontAngles.length; k++) {
+        const a = frontAngles[k] + sway * 1.15;
+        const isCenter = k === 1 || k === 2;
+        drawBromeliadStrapLeaf(
+          ctx,
+          x,
+          y - 0.8,
+          a,
+          span * (isCenter ? 0.88 : 1.08),
+          (isCenter ? 1.85 : 1.65) + g * 0.55,
+          isCenter ? 1.8 : 3.4,
+          isCenter ? cFrontLeaf : cMidLeaf,
+          rimTint,
+          cStripe
+        );
+      }
+
+      // Vivid multi-petal coral-crimson inner bract star
+      const bractOuter = dry ? '#8a4c42' : isNight ? '#7c344a' : '#b83c54';
+      const bractInner = dry ? '#b26859' : isNight ? '#b55674' : '#e6647a';
+      const bractAngles = [-0.95, -0.35, 0.35, 0.95];
+      for (let b = 0; b < bractAngles.length; b++) {
+        const ba = bractAngles[b] + sway;
+        const bl = 3.2 + g * 2.6;
+        const bx = x + Math.sin(ba) * bl;
+        const by = y - 2.6 - Math.cos(ba) * bl * 0.85;
+        ctx.fillStyle = b === 1 || b === 2 ? bractInner : bractOuter;
+        ctx.beginPath();
+        ctx.moveTo(x - 1.1, y - 2.4);
+        ctx.quadraticCurveTo(x + Math.sin(ba) * bl * 0.55, y - 3.6 - bl * 0.45, bx, by);
+        ctx.quadraticCurveTo(x + Math.sin(ba) * bl * 0.35, y - 2.0, x + 1.1, y - 2.4);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Recessed central water-cup tank with glistening aqua meniscus
+      ctx.fillStyle = '#1b1116';
       ctx.beginPath();
-      ctx.arc(x, y - 4.5, 2.2, 0, Math.PI * 2);
+      ctx.ellipse(x, y - 3.6, 2.2 + g * 0.6, 1.1, 0, 0, Math.PI * 2);
       ctx.fill();
+      if (humidityPct >= 62) {
+        const shimmer = 0.55 + 0.35 * Math.sin(t * 2.8 + seed * 5);
+        ctx.fillStyle = isNight
+          ? `rgba(116, 232, 248, ${shimmer.toFixed(2)})`
+          : `rgba(148, 240, 234, ${shimmer.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.ellipse(x, y - 3.5, 1.5 + g * 0.4, 0.65, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (!dry && g > 0.72) {
+        ctx.fillStyle = isNight ? '#ffe399' : '#fff0a8';
+        ctx.fillRect(Math.round(x - 0.5), Math.round(y - 5.4), 1.4, 1.8);
+      }
     }
   }
 
-  // 2) Subtle firefly-glow anchor rings ONLY when player enters Wall Planting Mode
+  // 2) Refined botanical anchor reticles ONLY when player enters Wall Planting Mode
   if (plantingMode) {
     const pulse = 0.45 + 0.45 * Math.sin(t * 4.2);
     const plantedSet: Record<string, boolean> = {};
@@ -673,17 +1006,24 @@ export function drawWallFloraLayer(
       const ay = Math.round(a.y);
       const compatible = a.allowedSpecies.indexOf(selectedSpecies) !== -1;
       const hasPlant = Boolean(plantedSet[a.id]);
+      const r = compatible ? 6.5 + pulse * 1.4 : 4.5;
+      if (compatible) {
+        ctx.fillStyle = `rgba(128, 255, 220, ${(0.08 + pulse * 0.08).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(ax, ay, r + 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.strokeStyle = compatible
-        ? `rgba(140, 255, 224, ${(0.42 + pulse * 0.48).toFixed(2)})`
+        ? `rgba(148, 255, 228, ${(0.48 + pulse * 0.44).toFixed(2)})`
         : 'rgba(180, 200, 196, 0.28)';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.arc(ax, ay, compatible ? 6.5 + pulse * 1.4 : 4.5, 0, Math.PI * 2);
+      ctx.arc(ax, ay, r, 0, Math.PI * 2);
       ctx.stroke();
       ctx.fillStyle = hasPlant
-        ? 'rgba(255, 224, 130, 0.85)'
+        ? 'rgba(255, 224, 130, 0.9)'
         : compatible
-          ? 'rgba(150, 255, 228, 0.85)'
+          ? 'rgba(150, 255, 228, 0.9)'
           : 'rgba(180, 200, 196, 0.35)';
       ctx.fillRect(ax - 1, ay - 1, 2, 2);
     }

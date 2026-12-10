@@ -31,6 +31,7 @@ export interface SaveEcoState {
   tannin: number;
   bloom: number;
   greenWater: number;
+  lightingAuto?: boolean;
   floraAgeDays?: number;
   satietyBySpecies?: Record<string, number>;
 }
@@ -405,6 +406,7 @@ export class SaveManager {
         tannin: clamp(toFiniteNumber(rawEco.tannin, baseEco.tannin), 0, 1),
         bloom: clamp(toFiniteNumber(rawEco.bloom, baseEco.bloom), 0, 1),
         greenWater: clamp(toFiniteNumber(rawEco.greenWater, baseEco.greenWater), 0, 1),
+        ...(rawEco.lightingAuto !== undefined ? { lightingAuto: Boolean(rawEco.lightingAuto) } : {}),
         ...(rawEco.floraAgeDays !== undefined
           ? { floraAgeDays: clamp(toFiniteNumber(rawEco.floraAgeDays, 0), 0, 30) }
           : {}),
