@@ -31,6 +31,8 @@ export interface CarryingCapacityInput {
   planaria: number;
   healthScore: number;
   sanctuaryLock: boolean;
+  tetraDoBonusPerSec?: number;
+  gobyAnaerobicOffset?: number;
 }
 
 export interface CarryingCapacityStepResult {
@@ -209,7 +211,7 @@ export function stepCarryingCapacity(
   const uFlora = Math.max(0, input.floraBiomassU);
   const mBio = clamp(input.bioMaturity, 0, 1);
   const bMedia = clamp(input.mediaBioBonus, 0, 0.6);
-  const rAna = clamp(input.anaerobicRatio, 0, 1);
+  const rAna = clamp(input.anaerobicRatio - (input.gobyAnaerobicOffset ?? 0), 0, 1);
   const lDiur = Math.max(0, input.diurnalLoad);
   const lNoct = Math.max(0, input.nocturnalLoad);
   const lBio = lDiur + lNoct;
@@ -248,7 +250,7 @@ export function stepCarryingCapacity(
   const rFloraNight = 0.038 * (1 - light) * fSat;
   const rFauna = 0.009 * (lDiur * (0.7 + 0.3 * light) + lNoct * (1.1 - 0.15 * light));
 
-  let dDo = kAer * (sat - state.dissolvedO2) + pPhoto - (rBio + rFloraNight + rFauna);
+  let dDo = kAer * (sat - state.dissolvedO2) + pPhoto + Math.max(0, input.tetraDoBonusPerSec ?? 0) - (rBio + rFloraNight + rFauna);
   let nextDo = state.dissolvedO2;
   if (isProtected) {
     if (protSource === 'sanctuary') {

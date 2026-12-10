@@ -10,6 +10,11 @@ export interface OfflineInputSnapshot {
   sanctuaryLock: boolean;
   activeEventTitle?: string | null;
   healthScore?: number;
+  no3?: number;
+  greenWater?: number;
+  whiteMold?: number;
+  algaePct?: number;
+  minSatiety?: number;
 }
 
 export interface OfflineDigestReport {
@@ -20,6 +25,11 @@ export interface OfflineDigestReport {
   mossGrowthPoints: number;
   humidityDelta: number;
   nextHumidityPct: number;
+  nextNo3: number;
+  nextGreenWater: number;
+  nextWhiteMold: number;
+  nextAlgaePct: number;
+  nextMinSatiety: number;
   headline: string;
   journalNotes: string[];
   recommendedAction: string;
@@ -44,6 +54,29 @@ export function computeOfflineGrowthReport(
   const humDrop = Math.min(14, Math.round(cappedHours * 0.45));
   const nextHumidityPct = Math.max(52, Math.round(snapshot.humidityPct - humDrop));
   const humidityDelta = nextHumidityPct - Math.round(snapshot.humidityPct);
+
+  // Offline mild aging cap: noticeable light care needs without overnight ruin
+  const curNo3 = Number.isFinite(snapshot.no3) ? (snapshot.no3 as number) : 10;
+  const nextNo3 =
+    curNo3 >= 24 ? Math.round(curNo3 * 10) / 10 : Math.min(24, Math.round((curNo3 + simDayDelta * 2.4) * 10) / 10);
+  const curGreen = Number.isFinite(snapshot.greenWater) ? (snapshot.greenWater as number) : 0;
+  const nextGreenWater =
+    curGreen >= 0.3
+      ? Math.round(curGreen * 100) / 100
+      : Math.min(0.3, Math.round((curGreen + simDayDelta * 0.04) * 100) / 100);
+  const curMold = Number.isFinite(snapshot.whiteMold) ? (snapshot.whiteMold as number) : 0;
+  const nextWhiteMold =
+    curMold >= 0.28
+      ? Math.round(curMold * 100) / 100
+      : Math.min(
+          0.28,
+          Math.round((curMold + (snapshot.humidityPct > 84 ? simDayDelta * 0.045 : simDayDelta * 0.015)) * 100) / 100
+        );
+  const curAlgae = Number.isFinite(snapshot.algaePct) ? (snapshot.algaePct as number) : 5;
+  const nextAlgaePct =
+    curAlgae >= 35 ? Math.round(curAlgae) : Math.min(35, Math.round(curAlgae + simDayDelta * 4.5));
+  const curMinSat = Number.isFinite(snapshot.minSatiety) ? (snapshot.minSatiety as number) : 82;
+  const nextMinSatiety = Math.max(30, Math.round(curMinSat - simDayDelta * 14));
 
   const hasUnresolvedCrisis = Boolean(snapshot.activeEventTitle);
   const isNeglected = (snapshot.healthScore ?? 90) < 65;
@@ -74,6 +107,8 @@ export function computeOfflineGrowthReport(
           ? '安心锁守住了所有生灵的性命，但大家大多躲在暗处，等你打理好再露面。'
           : '缸内生灵对环境承压明显，请尽快疏通滤棉或改善水质。'
       );
+    } else if (nextMinSatiety <= 38) {
+      notes.push('缸里的小生灵肚子有点空了，回缸后记得撒一点饵料或放几只果蝇。');
     } else {
       notes.push(
         snapshot.sanctuaryLock
@@ -88,6 +123,8 @@ export function computeOfflineGrowthReport(
     recommendedAction = `优先处理「${snapshot.activeEventTitle}」，再视情况轻换水或通风`;
   } else if (isNeglected) {
     recommendedAction = '先做一次轻换水、刮除缸壁绿藻并喷露，帮生态找回平衡';
+  } else if (nextMinSatiety <= 38) {
+    recommendedAction = '先给缸内生灵投喂少许饵料或果蝇，再顺手修剪一枝老水草';
   } else if (nextHumidityPct < 66) {
     recommendedAction = '轻喷晨露唤醒林间，给苔藓补回一点水润感';
   } else if (floraGrowthPoints >= 10) {
@@ -102,6 +139,11 @@ export function computeOfflineGrowthReport(
     mossGrowthPoints,
     humidityDelta,
     nextHumidityPct,
+    nextNo3,
+    nextGreenWater,
+    nextWhiteMold,
+    nextAlgaePct,
+    nextMinSatiety,
     headline: `欢迎回到「${snapshot.tankName || '我的微境'}」`,
     journalNotes: notes.slice(0, 3),
     recommendedAction,

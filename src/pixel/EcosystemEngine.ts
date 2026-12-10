@@ -5,6 +5,7 @@ import {
   stepAmphibiousCritters,
   type AmphibiousCritter,
 } from '../engine/AmphibiousCritters';
+import type { RareHighlightId } from '../engine/CareMomentum';
 import type { ForestReactionCue } from '../engine/CutsceneDirector';
 import {
   computeRecipeChemistrySummary,
@@ -167,6 +168,7 @@ export interface Shrimp {
   phase: number;
   depth: 'back' | 'front';
   grazeTarget?: { x: number; y: number } | null;
+  berried?: boolean;
 }
 
 export interface Snail {
@@ -435,6 +437,13 @@ export class EcosystemEngine {
   public moldRisk = 0.25;
   public whiteMold = 0;
   public hasSpringtail = true;
+  public lidOpenPct = 60;
+  public floraAgeDays = 0;
+  public pruneVitality = 1.0;
+  public dissolvedPelletCount = 0;
+  public eatenFeedEvents: Array<{ species: string; foodType: 'pellet' | 'fly' }> = [];
+  public speciesSpeedMult: Record<string, number> = {};
+  public frogFloraBonus = 0;
   public waterSource: WaterSourceType = 'rainwater';
   public focalFeature: FocalFeature = 'tiered_falls';
   public drainageProfile: number[] = new Array(16).fill(1);
@@ -548,6 +557,7 @@ export class EcosystemEngine {
       this.waterTannin = options.showcaseMaximal ? 0.22 : chem.tanninStrength * 0.4;
       this.baseHumidity = chem.baseHumidity;
       this.humidityPct = this.baseHumidity;
+      this.lidOpenPct = options.recipe.lidOpenPct;
       this.algaeRisk = chem.algaeRisk;
       this.moldRisk = chem.moldRisk;
       this.hasSpringtail = options.recipe.microbePioneers.indexOf('springtail') !== -1;
@@ -1543,9 +1553,28 @@ export class EcosystemEngine {
 
     if (cuts > 0) {
       this.prunedCount += cuts;
+      this.pruneVitality = Math.min(1, this.pruneVitality + cuts * 0.35);
+      this.floraAgeDays = this.pruneVitality >= 0.999 ? 0 : 2.0 + (1.0 - this.pruneVitality) / 0.45;
       this.hooks.onSnip?.();
     }
+    if (
+      Math.min(y0, y1) <= this.waterY + 12 &&
+      Math.max(y0, y1) >= this.waterY - 12 &&
+      this.duckweedCover > 0
+    ) {
+      this.duckweedCover = Math.max(0, this.duckweedCover - 0.18);
+      if (cuts === 0) this.hooks.onSnip?.();
+    }
     return cuts;
+  }
+
+  public getDecayingPelletCount(): number {
+    let count = 0;
+    for (let i = 0; i < this.pellets.length; i++) {
+      const p = this.pellets[i];
+      if (!p.eaten && p.age >= 45) count++;
+    }
+    return count;
   }
 
   public plantAt(wx: number, wy: number, species: StemSpecies): boolean {
@@ -2070,9 +2099,17 @@ export class EcosystemEngine {
     this.windWaveX += (this.isFanning ? 190 : 48) * sec;
     if (this.windWaveX > WORLD_W + 110) this.windWaveX = -100;
 
+    if (this.stems.length > 0) {
+      this.floraAgeDays += sec / 180;
+      this.pruneVitality =
+        this.floraAgeDays <= 2.0
+          ? 1.0
+          : Math.max(0.55, 1.0 - (this.floraAgeDays - 2.0) * 0.45);
+    }
+
     if (this.isMisting) {
       this.bromeliadWater = Math.min(1, this.bromeliadWater + sec * 0.35);
-      this.humidityPct = Math.min(99, this.humidityPct + sec * 14);
+      this.humidityPct = Math.min(99, this.humidityPct + sec * 3.5);
       this.mistTimer -= sec;
       if (this.mistTimer <= 0) {
         this.mistTimer = 0.07;
@@ -2092,9 +2129,15 @@ export class EcosystemEngine {
         this.glassFog[i] = Math.min(0.82, this.glassFog[i] + sec * 0.14);
       }
     } else {
-      this.bromeliadWater = Math.max(0.05, this.bromeliadWater - sec * 0.012);
-      const targetHum = this.isFanning ? Math.max(50, this.baseHumidity - 14) : this.baseHumidity;
-      this.humidityPct += (targetHum - this.humidityPct) * sec * (this.isFanning ? 0.5 : 0.08);
+      this.bromeliadWater = Math.max(0.05, this.bromeliadWater - sec * 0.012 * Math.max(0.5, 1 - this.frogFloraBonus));
+      if (this.isFanning) {
+        this.humidityPct = Math.max(42, this.humidityPct - sec * 2.8);
+        this.whiteMold = Math.max(0, this.whiteMold - sec * 0.08);
+      } else if (this.lidOpenPct <= 35) {
+        this.humidityPct = Math.min(98, this.humidityPct + sec * (5.5 / 180));
+      } else {
+        this.humidityPct = Math.max(42, this.humidityPct - sec * (7.5 / 180));
+      }
       if (this.isFanning || this.humidityPct < 72) {
         const clearRate = this.isFanning ? 0.34 : 0.03;
         for (let i = 0; i < this.glassFog.length; i++) {
@@ -2107,13 +2150,6 @@ export class EcosystemEngine {
           }
         }
       }
-    }
-
-    if (this.moldRisk >= 0.45 && this.humidityPct >= 78 && !this.hasSpringtail && !this.isFanning) {
-      this.whiteMold = Math.min(0.85, this.whiteMold + sec * 0.008);
-    } else if (this.whiteMold > 0) {
-      const moldClear = this.hasSpringtail || this.isFanning ? 0.025 : 0.004;
-      this.whiteMold = Math.max(0, this.whiteMold - sec * moldClear);
     }
 
     this.sulfideTimer -= sec;
@@ -2265,6 +2301,19 @@ export class EcosystemEngine {
         WORLD_W,
         this.pellets,
         (cx, cy) => {
+          let nearest = this.amphibiousCritters[0];
+          let bestD = Infinity;
+          for (let ai = 0; ai < this.amphibiousCritters.length; ai++) {
+            const ac = this.amphibiousCritters[ai];
+            const d = Math.hypot(ac.x - cx, ac.y - cy);
+            if (d < bestD) {
+              bestD = d;
+              nearest = ac;
+            }
+          }
+          if (nearest) {
+            this.eatenFeedEvents.push({ species: nearest.species, foodType: 'pellet' });
+          }
           this.hooks.onWaterDrop?.();
           this.particles.push(
             {
@@ -2394,7 +2443,12 @@ export class EcosystemEngine {
     for (let i = this.pellets.length - 1; i >= 0; i--) {
       const p = this.pellets[i];
       p.age += sec;
-      if (p.eaten || p.age > 35) {
+      if (p.eaten) {
+        this.pellets.splice(i, 1);
+        continue;
+      }
+      if (p.age >= 90) {
+        this.dissolvedPelletCount += 1;
         this.pellets.splice(i, 1);
         continue;
       }
@@ -2578,6 +2632,10 @@ export class EcosystemEngine {
           f.stateTimer = 0.24;
           nearestFly.caught = true;
           this.tongueCatchCount++;
+          this.eatenFeedEvents.push({
+            species: f.species === 'cobalt' ? 'cobalt_frog' : 'golden_frog',
+            foodType: 'fly',
+          });
           continue;
         }
       }
@@ -2736,7 +2794,7 @@ export class EcosystemEngine {
       let targetPellet: FoodPellet | null = null;
       let bestP = 96;
       for (const pel of this.pellets) {
-        if (pel.eaten || pel.y < this.waterY + 2) continue;
+        if (pel.eaten || pel.age >= 45 || pel.y < this.waterY + 2) continue;
         const d = Math.hypot(pel.x - t.x, pel.y - t.y);
         if (d < bestP) {
           bestP = d;
@@ -2747,6 +2805,7 @@ export class EcosystemEngine {
       if (targetPellet) {
         if (bestP < 6) {
           targetPellet.eaten = true;
+          this.eatenFeedEvents.push({ species: 'tetra', foodType: 'pellet' });
           this.particles.push({
             x: targetPellet.x,
             y: targetPellet.y,
@@ -2811,8 +2870,9 @@ export class EcosystemEngine {
       t.vx += ax * sec;
       t.vy += ay * sec;
       const spd = Math.hypot(t.vx, t.vy);
-      const maxSpd = targetPellet ? 54 : 34 + toxicStress * 26;
-      const minSpd = 14;
+      const speedMult = this.speciesSpeedMult.tetra ?? 1;
+      const maxSpd = (targetPellet ? 54 : 34 + toxicStress * 26) * speedMult;
+      const minSpd = 14 * speedMult;
       if (spd > maxSpd) {
         t.vx = (t.vx / spd) * maxSpd;
         t.vy = (t.vy / spd) * maxSpd;
@@ -2892,11 +2952,19 @@ export class EcosystemEngine {
         }
       } else {
         let nearPellet: FoodPellet | null = null;
-        let minD = 58;
+        let minD = 84;
+        let foundDecaying = false;
         for (const p of this.pellets) {
           if (!p.settled || p.eaten) continue;
           const d = Math.abs(p.x - sh.x);
-          if (d < minD) {
+          const isDecaying = p.age >= 45;
+          if (isDecaying && d < 84) {
+            if (!foundDecaying || d < minD) {
+              foundDecaying = true;
+              minD = d;
+              nearPellet = p;
+            }
+          } else if (!foundDecaying && d < Math.min(58, minD)) {
             minD = d;
             nearPellet = p;
           }
@@ -2904,7 +2972,10 @@ export class EcosystemEngine {
         if (nearPellet) {
           sh.facing = nearPellet.x >= sh.x ? 1 : -1;
           sh.x += sh.facing * 20 * sec;
-          if (minD < 5) nearPellet.eaten = true;
+          if (minD < 5) {
+            nearPellet.eaten = true;
+            this.eatenFeedEvents.push({ species: 'shrimp', foodType: 'pellet' });
+          }
         } else {
           sh.x += sh.facing * 6 * sec;
           if (sh.timer <= 0) {
@@ -2984,6 +3055,21 @@ export class EcosystemEngine {
       const idx = row * GRID_COLS + col;
       if (this.glassAlgae[idx] > 0) {
         this.glassAlgae[idx] = Math.max(0, this.glassAlgae[idx] - sec * 0.25 * mineralBoost);
+      }
+      let snailPellet: FoodPellet | null = null;
+      for (const p of this.pellets) {
+        if (!p.settled || p.eaten) continue;
+        if (Math.abs(p.x - sn.x) < 10) {
+          if (p.age >= 45) {
+            snailPellet = p;
+            break;
+          }
+          if (!snailPellet) snailPellet = p;
+        }
+      }
+      if (snailPellet) {
+        snailPellet.eaten = true;
+        this.eatenFeedEvents.push({ species: 'snail', foodType: 'pellet' });
       }
     }
   }
@@ -3343,6 +3429,48 @@ export class EcosystemEngine {
     return null;
   }
 
+  public applySpeciesStarvationCasualty(speciesId: string): { species: string; message: string } | null {
+    if (speciesId === 'tetra' && this.tetras.length > 0) {
+      const removed = this.tetras.pop()!;
+      const fx = Math.max(36, Math.min(WORLD_W - 36, Math.round(removed.x)));
+      this.organicFlocs.push({ x: fx, y: this.sandAt(fx) - 2, age: 0, life: 90 });
+      return { species: 'tetra', message: '🍃 因长期未获投喂，1 条红绿灯鱼体力不支回归自然' };
+    }
+    if (speciesId === 'shrimp' && this.shrimps.length > 0) {
+      const removed = this.shrimps.pop()!;
+      const fx = Math.max(36, Math.min(WORLD_W - 36, Math.round(removed.x)));
+      this.organicFlocs.push({ x: fx, y: this.sandAt(fx) - 2, age: 0, life: 90 });
+      return { species: 'shrimp', message: '🍃 因长期缺食，1 只樱花虾回归了自然' };
+    }
+    if (speciesId === 'snail' && this.snails.length > 0) {
+      const removed = this.snails.pop()!;
+      const fx = Math.max(36, Math.min(WORLD_W - 36, Math.round(removed.x)));
+      this.organicFlocs.push({ x: fx, y: this.sandAt(fx) - 2, age: 0, life: 90 });
+      return { species: 'snail', message: '🍃 因长期缺食，1 只黄金螺回归了自然' };
+    }
+    if (speciesId === 'cobalt_frog' || speciesId === 'golden_frog') {
+      const target = speciesId === 'cobalt_frog' ? 'cobalt' : 'golden';
+      const idx = this.frogs.findIndex((f) => f.species === target);
+      if (idx !== -1) {
+        this.frogs.splice(idx, 1);
+        const label = target === 'cobalt' ? '钴蓝箭毒蛙' : '明黄箭毒蛙';
+        return { species: speciesId, message: `🍃 因长期缺少果蝇，1 只${label}暂离此境另觅食源` };
+      }
+    }
+    if (speciesId === 'vampire_crab' || speciesId === 'fire_newt' || speciesId === 'stiphodon_goby') {
+      const idx = this.amphibiousCritters.findIndex((c) => c.species === speciesId);
+      if (idx !== -1) {
+        const removed = this.amphibiousCritters.splice(idx, 1)[0];
+        if (speciesId === 'stiphodon_goby') {
+          const fx = Math.max(36, Math.min(WORLD_W - 36, Math.round(removed.x)));
+          this.organicFlocs.push({ x: fx, y: this.sandAt(fx) - 2, age: 0, life: 90 });
+        }
+        return { species: speciesId, message: `🍃 因长期饥饿，${removed.name}暂隐林深寻觅新栖所` };
+      }
+    }
+    return null;
+  }
+
   public applyForestReaction(cue: ForestReactionCue): void {
     if (cue.windPulse > 0) {
       this.windEnergy = Math.max(this.windEnergy, Math.min(1.25, cue.windPulse));
@@ -3398,6 +3526,94 @@ export class EcosystemEngine {
           this.frogs[i].stateTimer = Math.min(this.frogs[i].stateTimer, 0.2);
         }
       }
+    }
+  }
+
+  public syncBerriedShrimps(targetCount: number): void {
+    const clamped = Math.max(0, Math.min(this.shrimps.length, Math.floor(targetCount)));
+    for (let i = 0; i < this.shrimps.length; i++) {
+      this.shrimps[i].berried = i < clamped;
+    }
+  }
+
+  public spawnBabyShrimp(maxCap = 14): boolean {
+    if (this.shrimps.length >= maxCap) return false;
+    const sx = Math.max(68, Math.min(WORLD_W - 68, Math.round(this.valleyTargetX + (Math.random() - 0.5) * 140)));
+    const sy = this.sandAt(sx) - 2;
+    this.shrimps.push({
+      x: sx,
+      y: sy,
+      vx: 0,
+      vy: 0,
+      facing: Math.random() < 0.5 ? 1 : -1,
+      mode: 'forage',
+      timer: 1.5,
+      phase: Math.random() * 6.28,
+      depth: 'front',
+      berried: false,
+    });
+    this.particles.push({
+      x: sx,
+      y: sy - 4,
+      vx: 0,
+      vy: -14,
+      color: '#ffd866',
+      age: 0,
+      life: 0.9,
+      gravity: 0,
+    });
+    this.grantBreathingHalo('cherry_shrimp');
+    return true;
+  }
+
+  public applyHighlightVisualPulse(id: RareHighlightId): void {
+    if (id === 'oxygen_pearling_chorus') {
+      this.applyForestReaction({
+        windPulse: 0,
+        rippleCount: 2,
+        oxygenWave: true,
+        sporeRain: false,
+        frogHopCue: false,
+        nightGlowWave: false,
+        canopyLightBoost: 0,
+      });
+    } else if (id === 'moonlight_spore_bloom') {
+      this.applyForestReaction({
+        windPulse: 0.2,
+        rippleCount: 1,
+        oxygenWave: false,
+        sporeRain: true,
+        frogHopCue: false,
+        nightGlowWave: false,
+        canopyLightBoost: 0,
+      });
+    } else if (id === 'shrimp_berried_parade') {
+      for (let i = 0; i < this.shrimps.length; i++) {
+        const sh = this.shrimps[i];
+        if (sh.berried) {
+          this.particles.push({
+            x: sh.x,
+            y: sh.y - 5,
+            vx: (Math.random() - 0.5) * 8,
+            vy: -12,
+            color: '#ffd866',
+            age: 0,
+            life: 0.85,
+            gravity: 0,
+          });
+        }
+      }
+    } else if (id === 'dart_frog_rain_serenade') {
+      this.applyForestReaction({
+        windPulse: 0.3,
+        rippleCount: 3,
+        oxygenWave: false,
+        sporeRain: false,
+        frogHopCue: true,
+        nightGlowWave: false,
+        canopyLightBoost: 0,
+      });
+      this.hooks.onFrogCroak?.();
     }
   }
 }

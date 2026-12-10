@@ -777,6 +777,7 @@ export class HD2DRenderer {
       return;
     }
 
+    const agedTips = this.eco.pruneVitality < 0.78;
     if (p.species === 'vallisneria') {
       // Translucent ribbon blades with dark shadowed edge + bright central mid-vein + tapered curled tip
       for (let i = 0; i < pts.length - 1; i++) {
@@ -784,8 +785,20 @@ export class HD2DRenderer {
         const b = pts[i + 1];
         const prog = i / Math.max(1, pts.length - 1);
         const edgeCol = prog < 0.4 ? PALETTE.foliage.shadow : PALETTE.foliage.dark;
-        const veinCol = prog < 0.35 ? PALETTE.foliage.mid : prog < 0.72 ? PALETTE.foliage.bright : PALETTE.foliage.lit;
-        const rimCol = prog < 0.5 ? PALETTE.foliage.bright : PALETTE.foliage.rim;
+        const veinCol =
+          agedTips && prog > 0.65
+            ? '#9aa052'
+            : prog < 0.35
+              ? PALETTE.foliage.mid
+              : prog < 0.72
+                ? PALETTE.foliage.bright
+                : PALETTE.foliage.lit;
+        const rimCol =
+          agedTips && prog > 0.65
+            ? '#b8b15e'
+            : prog < 0.5
+              ? PALETTE.foliage.bright
+              : PALETTE.foliage.rim;
         const steps = 6;
         for (let k = 0; k <= steps; k++) {
           const px = Math.round(a.x + ((b.x - a.x) * k) / steps);
@@ -833,7 +846,12 @@ export class HD2DRenderer {
             : prog < 0.8
               ? PALETTE.ruby.mid
               : PALETTE.ruby.bright;
-      const tipCol = faded || prog < 0.34 ? PALETTE.foliage.lit : PALETTE.ruby.glow;
+      const tipCol =
+        agedTips && prog > 0.65
+          ? '#b8b15e'
+          : faded || prog < 0.34
+            ? PALETTE.foliage.lit
+            : PALETTE.ruby.glow;
       const span = prog > 0.82 ? 2 : i % 2 === 0 ? 4 : 3;
       const altY = i % 2 === 0 ? 0 : 1;
 
@@ -859,10 +877,10 @@ export class HD2DRenderer {
         ctx.fillRect(stemX + span, stemY - 1 + (1 - altY), 1, 1);
       }
       if (prog > 0.8) {
-        // Sunlit coral-crimson (or emerald if faded) crown rosette bud
+        // Sunlit coral-crimson (or emerald/aged) crown rosette bud
         ctx.fillStyle = faded ? PALETTE.foliage.lit : PALETTE.ruby.bright;
         ctx.fillRect(stemX - 2, Math.round(b.y) - 1, 5, 1);
-        ctx.fillStyle = faded ? PALETTE.foliage.rim : PALETTE.ruby.glow;
+        ctx.fillStyle = agedTips ? '#b8b15e' : faded ? PALETTE.foliage.rim : PALETTE.ruby.glow;
         ctx.fillRect(stemX - 1, Math.round(b.y) - 2, 3, 1);
         ctx.fillRect(stemX, Math.round(b.y) - 3, 1, 1);
       }
@@ -1834,6 +1852,14 @@ export class HD2DRenderer {
         if (idx === 0 && shrimpSig.action) {
           drawSignatureActionFx(ctx, sx, sy - 2, shrimpSig.action, t);
         }
+        if (sh.berried) {
+          const eggY = Math.round(sy - 2 + Math.sin(t * 6 + sh.phase) * 0.4);
+          const eggX = Math.round(sx - sh.facing * 1);
+          ctx.fillStyle = '#ffd866';
+          ctx.fillRect(eggX - 1, eggY, 1, 1);
+          ctx.fillStyle = '#ffae33';
+          ctx.fillRect(eggX + 1, eggY, 1, 1);
+        }
       };
 
       const drawAquaticTetra = (te: (typeof this.eco.tetras)[number], idx: number) => {
@@ -2039,8 +2065,19 @@ export class HD2DRenderer {
         ctx.fillRect(Math.round(fl.x), Math.round(fl.y) - 1, 1, 1);
       }
       for (const pel of this.eco.pellets) {
-        ctx.fillStyle = '#e8b954';
-        ctx.fillRect(Math.round(pel.x), Math.round(pel.y), 2, 1);
+        const px = Math.round(pel.x);
+        const py = Math.round(pel.y);
+        if (pel.age >= 45) {
+          ctx.fillStyle = 'rgba(218, 224, 218, 0.55)';
+          ctx.fillRect(px - 1, py - 1, 4, 3);
+          ctx.fillStyle = '#9a8f72';
+          ctx.fillRect(px, py, 2, 1);
+          ctx.fillStyle = 'rgba(195, 208, 198, 0.42)';
+          ctx.fillRect(px + Math.round(Math.sin(t * 2 + pel.x) * 0.6), py - 2, 1, 1);
+        } else {
+          ctx.fillStyle = '#e8b954';
+          ctx.fillRect(px, py, 2, 1);
+        }
       }
       for (const b of this.eco.bubbles) {
         ctx.fillStyle = b.bright ? '#ebffff' : '#96e4de';

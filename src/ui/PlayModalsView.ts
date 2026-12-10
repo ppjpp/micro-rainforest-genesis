@@ -38,7 +38,9 @@ import {
   type UpperWaterStyle,
   type WallPlantInstance,
 } from '../engine/LivingBackWall';
+import type { CareActionType } from '../engine/CareMomentum';
 import type { MicroClimateCrises } from '../engine/MicroClimateLoop';
+import type { MicroEventToolAction } from '../engine/MicroEventEngine';
 import type { GenesisController } from '../genesis/GenesisController';
 import type { EcosystemEngine } from '../pixel/EcosystemEngine';
 import type {
@@ -251,6 +253,7 @@ export interface PlayModalsContext {
   normalizePortraitSpeciesId: (id: string) => string;
   triggerLocateTrack: (speciesId: string, labelCn?: string) => void;
   buildPostcardMeta: () => PostcardMeta;
+  onEquipmentToolAction?: (action: MicroEventToolAction, careType: CareActionType) => void;
   showToast: (msg: string) => void;
   renderHud: () => void;
 }
@@ -273,6 +276,9 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
           ctx.setLighting(ctx.getLighting() === 'day' ? 'dusk' : ctx.getLighting() === 'dusk' ? 'night' : 'day');
           ctx.eco.lighting = ctx.getLighting();
           ctx.eqController.setLightPct(ctx.getLighting() === 'night' ? 8 : ctx.getLighting() === 'dusk' ? 40 : 75);
+          if (ctx.getLighting() !== 'day') {
+            ctx.onEquipmentToolAction?.('light_dim', 'equipment');
+          }
           ctx.renderHud();
         },
       },
@@ -663,12 +669,21 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
       const preset = ctx.eqController.setLightPct(v);
       ctx.setLighting(preset);
       ctx.eco.lighting = preset;
+      if (v <= 48) {
+        ctx.onEquipmentToolAction?.('light_dim', 'equipment');
+      }
     });
     makeEqSlider('slider-eq-heater', '🌡 恒温棒', 18, 30, Math.round(eqState.heaterTempC), '°C', (v) => {
       ctx.eqController.setHeaterTempC(v);
+      if (v <= 24) {
+        ctx.onEquipmentToolAction?.('heater_cool', 'equipment');
+      }
     });
     makeEqSlider('slider-eq-lid', '🫧 顶盖透气', 0, 100, Math.round(eqState.lidOpenPct), '%', (v) => {
       ctx.eqController.setLidOpenPct(v);
+      if (v >= 65) {
+        ctx.onEquipmentToolAction?.('lid_open', 'equipment');
+      }
     });
     card.appendChild(slidersWrap);
 
@@ -687,6 +702,7 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
       fb.addEventListener('click', () => {
         const factor = ctx.eqController.setFlowPreset(fl.id);
         ctx.eco.flowIntensity = factor;
+        ctx.onEquipmentToolAction?.('flow_adjust', 'equipment');
         ctx.renderHud();
       });
       flowRow.appendChild(fb);
@@ -702,6 +718,7 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
       ctx.audio.playWaterDrop();
       ctx.eco.ripples.push({ x: WORLD_W * 0.5, radius: 3, age: 0, life: 0.8 });
       ctx.showToast(wc.notice);
+      ctx.onEquipmentToolAction?.('water_change', 'water_change');
       ctx.renderHud();
     });
     flowRow.appendChild(siphonBtn);

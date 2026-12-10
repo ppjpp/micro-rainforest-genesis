@@ -9,12 +9,27 @@ export type MicroEventId =
   | 'pump_intake_clog'
   | 'mister_nozzle_clog';
 
+export type MicroEventTargetTool = 'scrub' | 'fan' | 'prune' | 'mist' | 'equipment';
+
+export type MicroEventToolAction =
+  | 'scrub_pump'
+  | 'flow_adjust'
+  | 'water_change'
+  | 'fan'
+  | 'heater_cool'
+  | 'lid_open'
+  | 'prune_duckweed'
+  | 'light_dim'
+  | 'mist';
+
 export interface ActiveMicroEvent {
   id: MicroEventId;
   category: MicroEventCategory;
   title: string;
   description: string;
   actionLabel: string;
+  targetTool: MicroEventTargetTool;
+  guideHint: string;
   persistent: boolean;
   elapsedSec: number;
   durationSec: number;
@@ -33,6 +48,7 @@ export interface MicroEventStepContext {
   isOverloaded: boolean;
   isNight: boolean;
   hasDriftwood: boolean;
+  pureObserve?: boolean;
 }
 
 export interface MicroEventStepResult {
@@ -56,6 +72,8 @@ interface MicroEventSpec {
   title: string;
   description: string;
   actionLabel: string;
+  targetTool: MicroEventTargetTool;
+  guideHint: string;
   persistent: boolean;
   durationSec: number;
   canTrigger: (ctx: MicroEventStepContext) => boolean;
@@ -67,7 +85,9 @@ const MICRO_EVENT_SPECS: readonly MicroEventSpec[] = [
     category: 'equipment',
     title: '水泵进水口残叶堵塞',
     description: '残叶糊住滤棉口，不清理不会自己通——水流会越变越细、水体逐渐发浊缺氧',
-    actionLabel: '🧽 轻清滤棉',
+    actionLabel: '🧽 去清理滤棉',
+    targetTool: 'scrub',
+    guideHint: '请用「擦壁」工具划过水体滤口，或在设备面板调节水流/换水疏通',
     persistent: true,
     durationSec: 0,
     canTrigger: () => true,
@@ -77,7 +97,9 @@ const MICRO_EVENT_SPECS: readonly MicroEventSpec[] = [
     category: 'environment',
     title: '午后热浪闷暑',
     description: '室温短时升至 29°C，水体饱和溶氧偏低，不降温会导致苔藓失水发蔫',
-    actionLabel: '🍃 开启微风降温',
+    actionLabel: '🍃 去起风降温',
+    targetTool: 'fan',
+    guideHint: '请长按「起风」散热，或在设备面板下调加热棒温度',
     persistent: false,
     durationSec: 120,
     canTrigger: (ctx) => !ctx.isNight,
@@ -87,7 +109,9 @@ const MICRO_EVENT_SPECS: readonly MicroEventSpec[] = [
     category: 'environment',
     title: '梅雨连绵潮气重',
     description: '外界湿度飙升，不通气会催生木石白霉且霉斑会留在缸内',
-    actionLabel: '🫧 通风除湿',
+    actionLabel: '🍃 去通风除湿',
+    targetTool: 'fan',
+    guideHint: '请长按「起风」通风，或在设备面板将顶盖透气口开大',
     persistent: false,
     durationSec: 130,
     canTrigger: () => true,
@@ -97,7 +121,9 @@ const MICRO_EVENT_SPECS: readonly MicroEventSpec[] = [
     category: 'biology',
     title: '水面浮萍悄然蔓延',
     description: '浮萍正不断铺满水面遮挡阳光，不捞除会越长越厚并压低夜间溶氧',
-    actionLabel: '✂️ 捞除多余浮萍',
+    actionLabel: '✂️ 去修剪捞萍',
+    targetTool: 'prune',
+    guideHint: '请切换「修剪」工具沿水面划过，捞除过密浮萍',
     persistent: true,
     durationSec: 0,
     canTrigger: () => true,
@@ -107,7 +133,9 @@ const MICRO_EVENT_SPECS: readonly MicroEventSpec[] = [
     category: 'biology',
     title: '老沉木二次吐黄',
     description: '古木深层单宁缓慢渗出，水色染上深琥珀茶色',
-    actionLabel: '💧 轻换水提透',
+    actionLabel: '💧 去虹吸换水',
+    targetTool: 'equipment',
+    guideHint: '请在设备面板执行一次「虹吸换水 25%」以稀释单宁提透',
     persistent: false,
     durationSec: 120,
     canTrigger: (ctx) => ctx.hasDriftwood,
@@ -117,7 +145,9 @@ const MICRO_EVENT_SPECS: readonly MicroEventSpec[] = [
     category: 'environment',
     title: '晴昼强阳斜射',
     description: '顶光偏强，不调柔顶灯会催生顽固绿水与缸壁绿藻',
-    actionLabel: '💡 柔和顶灯',
+    actionLabel: '💡 去调柔顶灯',
+    targetTool: 'equipment',
+    guideHint: '请在设备面板调低光照强度，或切换至暮光/夜色模式',
     persistent: false,
     durationSec: 110,
     canTrigger: (ctx) => !ctx.isNight,
@@ -127,12 +157,38 @@ const MICRO_EVENT_SPECS: readonly MicroEventSpec[] = [
     category: 'equipment',
     title: '雾化喷头水垢堵塞',
     description: '喷头结垢不出雾，不疏通湿度会持续滑落、苔藓逐渐发黄',
-    actionLabel: '💦 疏通喷头',
+    actionLabel: '💦 去喷雾疏通',
+    targetTool: 'mist',
+    guideHint: '请长按「喷雾」持续 1.5 秒冲开喷头水垢',
     persistent: true,
     durationSec: 0,
     canTrigger: () => true,
   },
 ];
+
+export function doesToolActionResolveMicroEvent(
+  eventId: MicroEventId,
+  action: MicroEventToolAction
+): boolean {
+  switch (eventId) {
+    case 'pump_intake_clog':
+      return action === 'scrub_pump' || action === 'flow_adjust' || action === 'water_change';
+    case 'heatwave':
+      return action === 'fan' || action === 'heater_cool';
+    case 'monsoon_muggy':
+      return action === 'fan' || action === 'lid_open';
+    case 'duckweed_bloom':
+      return action === 'prune_duckweed';
+    case 'wood_tannin_surge':
+      return action === 'water_change';
+    case 'harsh_noon':
+      return action === 'light_dim';
+    case 'mister_nozzle_clog':
+      return action === 'mist';
+    default:
+      return false;
+  }
+}
 
 function neutralEffects() {
   return {
@@ -188,10 +244,10 @@ function computeEffects(ev: ActiveMicroEvent | null) {
   return eff;
 }
 
-export function createInitialMicroEventState(initialEligibleDay = 3.5): MicroEventState {
+export function createInitialMicroEventState(initialEligibleDay = 1.0): MicroEventState {
   return {
     active: null,
-    nextEligibleDay: Math.max(2, initialEligibleDay),
+    nextEligibleDay: Math.max(1.0, initialEligibleDay),
     rotationIndex: 0,
     totalResolved: 0,
   };
@@ -205,7 +261,7 @@ export function resolveActiveMicroEvent(
     return { nextState: state, resolved: null };
   }
   const resolved = state.active;
-  const cooldownDays = 3 + (state.rotationIndex % 3); // 3-5 eco-days
+  const cooldownDays = 1.5 + (state.rotationIndex % 3) * 0.5; // 1.5 - 2.5 eco-days
   return {
     nextState: {
       active: null,
@@ -217,11 +273,32 @@ export function resolveActiveMicroEvent(
   };
 }
 
+export function tryResolveMicroEventByTool(
+  state: MicroEventState,
+  action: MicroEventToolAction,
+  currentSimDay: number
+): { nextState: MicroEventState; resolved: ActiveMicroEvent | null } {
+  if (!state.active || !doesToolActionResolveMicroEvent(state.active.id, action)) {
+    return { nextState: state, resolved: null };
+  }
+  return resolveActiveMicroEvent(state, currentSimDay);
+}
+
 export function stepMicroEvents(
   state: MicroEventState,
   ctx: MicroEventStepContext,
   dtSec: number
 ): MicroEventStepResult {
+  // Pure Observe mode pauses micro-event spawning, escalation, and timer ticks
+  if (ctx.pureObserve) {
+    return {
+      nextState: state,
+      justStarted: null,
+      justExpired: null,
+      effects: neutralEffects(),
+    };
+  }
+
   const dt = Math.max(0, Math.min(10, Number.isFinite(dtSec) ? dtSec : 0));
 
   if (state.active) {
@@ -231,7 +308,7 @@ export function stepMicroEvents(
         nextState: {
           ...state,
           active: null,
-          nextEligibleDay: Math.max(state.nextEligibleDay, Math.round((ctx.simDay + 3) * 10) / 10),
+          nextEligibleDay: Math.max(state.nextEligibleDay, Math.round((ctx.simDay + 1.5) * 10) / 10),
         },
         justStarted: null,
         justExpired: state.active,
@@ -241,7 +318,7 @@ export function stepMicroEvents(
     const nextElapsed = state.active.elapsedSec + dt;
     if (!state.active.persistent && state.active.durationSec > 0 && nextElapsed >= state.active.durationSec) {
       const expired = state.active;
-      const cooldownDays = 3 + (state.rotationIndex % 3);
+      const cooldownDays = 1.5 + (state.rotationIndex % 3) * 0.5;
       return {
         nextState: {
           ...state,
@@ -266,8 +343,8 @@ export function stepMicroEvents(
     };
   }
 
-  // Do not spawn brand-new events while under Emergency Protection, Day < 2, overloaded, or in cooldown
-  if (ctx.isProtected || ctx.simDay < 2 || ctx.isOverloaded || ctx.simDay < state.nextEligibleDay) {
+  // Do not spawn brand-new events while under Emergency Protection, Day < 1.0, overloaded, or in cooldown
+  if (ctx.isProtected || ctx.simDay < 1.0 || ctx.isOverloaded || ctx.simDay < state.nextEligibleDay) {
     return {
       nextState: state,
       justStarted: null,
@@ -286,6 +363,8 @@ export function stepMicroEvents(
         title: spec.title,
         description: spec.description,
         actionLabel: spec.actionLabel,
+        targetTool: spec.targetTool,
+        guideHint: spec.guideHint,
         persistent: spec.persistent,
         elapsedSec: 0,
         durationSec: spec.durationSec,

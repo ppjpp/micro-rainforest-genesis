@@ -54,6 +54,9 @@ export interface EcoLensSnapshot {
   backWallBioBonusPct?: number;
   upperWaterStyle?: 'high_cascade' | 'seep_curtain' | 'mist_dry';
   wallFloraCount?: number;
+  pruneVitality?: number;
+  decayingPellets?: number;
+  hungrySpeciesCount?: number;
 }
 
 export interface EcoDashboardCardSpec {
@@ -114,18 +117,24 @@ export function buildEcoDashboardModel(
     const plantGrade: EcoMetricGrade =
       no3 > 30 || gwPct >= 30 ? 'danger' : no3 > 22 || gwPct >= 15 ? 'warn' : 'good';
 
+    const vitalityPct = Math.round((snapshot.pruneVitality ?? 1) * 100);
+    const decayingCnt = snapshot.decayingPellets ?? 0;
+    const hungryCnt = snapshot.hungrySpeciesCount ?? 0;
+
     const cards: EcoDashboardCardSpec[] = [
       {
         id: 'load',
         title: '① 生物承载',
         value: `${bioLoad.toFixed(1)} / ${capU.toFixed(1)}U`,
         sub:
-          loadGrade === 'danger'
-            ? '已超载 · 排泄产氨偏快'
-            : loadGrade === 'warn'
-              ? '接近上限 · 谨慎添新'
-              : `余量 ${(capU - bioLoad).toFixed(1)}U · 稳态`,
-        grade: loadGrade,
+          hungryCnt > 0
+            ? `有 ${hungryCnt} 类生灵饥饿 · 职能减缓`
+            : loadGrade === 'danger'
+              ? '已超载 · 排泄产氨偏快'
+              : loadGrade === 'warn'
+                ? '接近上限 · 谨慎添新'
+                : `余量 ${(capU - bioLoad).toFixed(1)}U · 稳态`,
+        grade: hungryCnt > 0 && loadGrade === 'good' ? 'warn' : loadGrade,
         meterPct: loadPct,
         sweetMinPct: 0,
         sweetMaxPct: 85,
@@ -135,10 +144,12 @@ export function buildEcoDashboardModel(
         title: '② 硝化滤床',
         value: `NH₃ ${snapshot.ammonia.toFixed(2)} · NO₂ ${snapshot.nitrite.toFixed(2)}`,
         sub:
-          anaCnt > 0
-            ? `菌床 ${matPct}% · 厌氧黑斑 ${anaCnt} 处`
-            : `菌床 ${matPct}%${bioBonus > 0 ? ` · 背板挂菌+${bioBonus}%` : ''}`,
-        grade: filterGrade,
+          decayingCnt > 0
+            ? `残饵腐败 ${decayingCnt} 粒 · 菌床 ${matPct}%`
+            : anaCnt > 0
+              ? `菌床 ${matPct}% · 厌氧黑斑 ${anaCnt} 处`
+              : `菌床 ${matPct}%${bioBonus > 0 ? ` · 背板挂菌+${bioBonus}%` : ''}`,
+        grade: decayingCnt >= 2 && filterGrade === 'good' ? 'warn' : filterGrade,
         meterPct: clampPct(100 - toxPeak * 140),
       },
       {
@@ -146,9 +157,11 @@ export function buildEcoDashboardModel(
         title: '③ 植物净吸',
         value: `NO₃⁻ ${no3.toFixed(0)} ppm`,
         sub:
-          gwPct >= 15
-            ? `水草${floraCnt}${wallCnt > 0 ? `+壁植${wallCnt}` : ''} · 绿水 ${gwPct}%`
-            : `水草${floraCnt}${wallCnt > 0 ? `+壁植${wallCnt}` : ''} · 吸收平稳`,
+          vitalityPct < 78
+            ? `水草活力 ${vitalityPct}%（老化待剪）· 绿水 ${gwPct}%`
+            : gwPct >= 15
+              ? `水草${floraCnt}${wallCnt > 0 ? `+壁植${wallCnt}` : ''} · 绿水 ${gwPct}%`
+              : `水草${floraCnt}${wallCnt > 0 ? `+壁植${wallCnt}` : ''} · 活力 ${vitalityPct}%`,
         grade: plantGrade,
         meterPct: clampPct((no3 / 40) * 100),
         sweetMinPct: 8,
@@ -161,7 +174,12 @@ export function buildEcoDashboardModel(
     let actionLabel: string | null = null;
     let actionTarget: EcoDashboardActionTarget = null;
 
-    if (toxPeak > 0.25) {
+    if (decayingCnt > 0 && toxPeak > 0.15) {
+      verdict = '⚠️ 残饵腐败产氨偏高 → 建议减少投喂或立即轻换水';
+      verdictGrade = 'danger';
+      actionLabel = '💧 去换水';
+      actionTarget = 'care';
+    } else if (toxPeak > 0.25) {
       verdict = '⚠️ 氨氮/亚盐偏高 ← 硝化超负荷，建议立即轻换水或补菌';
       verdictGrade = 'danger';
       actionLabel = '💧 去换水';
@@ -171,16 +189,31 @@ export function buildEcoDashboardModel(
       verdictGrade = 'danger';
       actionLabel = '🌱 去种草';
       actionTarget = 'garden';
+    } else if (no3 > 25 && vitalityPct < 78) {
+      verdict = '💡 NO₃⁻ 偏高（水草老化未修剪）→ 建议修剪或轻换水';
+      verdictGrade = 'warn';
+      actionLabel = '✂️ 去修剪';
+      actionTarget = 'care';
+    } else if (no3 > 25 || gwPct >= 20) {
+      verdict = '💡 NO₃⁻ 偏高易起绿水 → 建议修剪水草或轻换水 25%';
+      verdictGrade = 'warn';
+      actionLabel = '💧 去换水';
+      actionTarget = 'care';
+    } else if (hungryCnt > 0) {
+      verdict = `💡 有 ${hungryCnt} 类生灵处于饥饿状态 → 建议投喂饵料或果蝇`;
+      verdictGrade = 'warn';
+      actionLabel = '🍤 去投喂';
+      actionTarget = 'care';
     } else if (anaCnt > 0) {
       verdict = `⚠️ 底床存在 ${anaCnt} 处薄垫厌氧区，需保持水流与底床透气`;
       verdictGrade = 'warn';
       actionLabel = '⚙️ 调水流';
       actionTarget = 'equipment';
-    } else if (no3 > 25 || gwPct >= 20) {
-      verdict = '💡 肥力偏高易起绿水 ← 建议多插水草或柔光控藻';
+    } else if (vitalityPct < 78) {
+      verdict = '💡 水草尖端开始老化，吸收肥力变慢 → 顺手修剪可恢复活力';
       verdictGrade = 'warn';
-      actionLabel = '🌱 插水草';
-      actionTarget = 'garden';
+      actionLabel = '✂️ 去修剪';
+      actionTarget = 'care';
     }
 
     return {

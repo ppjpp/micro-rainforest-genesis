@@ -31,6 +31,8 @@ export interface SaveEcoState {
   tannin: number;
   bloom: number;
   greenWater: number;
+  floraAgeDays?: number;
+  satietyBySpecies?: Record<string, number>;
 }
 
 export interface SaveCrisesState {
@@ -403,6 +405,19 @@ export class SaveManager {
         tannin: clamp(toFiniteNumber(rawEco.tannin, baseEco.tannin), 0, 1),
         bloom: clamp(toFiniteNumber(rawEco.bloom, baseEco.bloom), 0, 1),
         greenWater: clamp(toFiniteNumber(rawEco.greenWater, baseEco.greenWater), 0, 1),
+        ...(rawEco.floraAgeDays !== undefined
+          ? { floraAgeDays: clamp(toFiniteNumber(rawEco.floraAgeDays, 0), 0, 30) }
+          : {}),
+        ...(rawEco.satietyBySpecies && typeof rawEco.satietyBySpecies === 'object'
+          ? {
+              satietyBySpecies: Object.keys(rawEco.satietyBySpecies)
+                .slice(0, 16)
+                .reduce<Record<string, number>>((acc, k) => {
+                  acc[k] = clamp(toFiniteNumber(rawEco.satietyBySpecies?.[k], 82), 0, 100);
+                  return acc;
+                }, {}),
+            }
+          : {}),
       },
       crises: {
         whiteMold: clamp(toFiniteNumber(rawCrises.whiteMold, baseCrises.whiteMold), 0, 1),

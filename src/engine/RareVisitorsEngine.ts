@@ -1,4 +1,4 @@
-export const SECONDS_PER_GAME_DAY = 60;
+export const SECONDS_PER_GAME_DAY = 180;
 export const TADPOLE_METAMORPHOSIS_DAYS = 4;
 export const MAX_BROMELIAD_TADPOLES = 3;
 export const STRESS_CASUALTY_THRESHOLD_SEC = 30;
@@ -29,6 +29,7 @@ export interface LifecycleWorldState {
   nh3: number;
   doMgL: number;
   sanctuaryLock: boolean;
+  hasCareMomentum?: boolean;
   toxicityStressSec?: number;
   lastSpawnDay?: number;
   nextTadpoleId?: number;
@@ -57,9 +58,10 @@ export function stepRareVisitorsAndLifecycle(
   let newFledglingsCount = 0;
   let nh3Delta = 0;
 
-  // 1. Glass frog nocturnal visitor check & heartbeat animation
+  // 1. Glass frog nocturnal visitor check & heartbeat animation (gated by active care momentum)
+  const careGate = state.hasCareMomentum !== false;
   const idealGlassFrog =
-    state.isNight && state.humidityPct >= 82 && state.clarityPct >= 85 && state.ph <= 6.8;
+    careGate && state.isNight && state.humidityPct >= 82 && state.clarityPct >= 85 && state.ph <= 6.8;
   const leaveGlassFrog =
     !state.isNight || state.humidityPct < 75 || state.clarityPct < 78 || state.ph > 7.1;
 
@@ -97,6 +99,7 @@ export function stepRareVisitorsAndLifecycle(
   }
 
   const canHatch =
+    careGate &&
     state.bromeliadWater >= 0.45 &&
     state.adultFrogsCount >= 2 &&
     state.clarityPct >= 75 &&

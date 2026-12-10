@@ -1,4 +1,6 @@
+import { createCareMomentumState, type CareMomentumState } from '../engine/CareMomentum';
 import { createCarryingCapacityState, type CarryingCapacityState } from '../engine/CarryingCapacity';
+import { createSpeciesEcologyState, type SpeciesEcologyState } from '../engine/SpeciesEcology';
 import { createCutsceneDirectorState, type CutsceneDirectorState } from '../engine/CutsceneDirector';
 import type { EcoLensMode } from '../engine/EcoLensOverlay';
 import { createInitialDramaState, type MicroDramaState } from '../engine/MicroDramaEngine';
@@ -18,6 +20,8 @@ export interface ActiveInspectCardState {
   subtitle: string;
   badge?: string;
   careTip: string;
+  roleLine?: string;
+  satietyPct?: number;
   heroUid?: string;
   isMutated?: boolean;
   mutationTag?: string;
@@ -61,6 +65,9 @@ export interface PlaySessionState {
   cutsceneState: CutsceneDirectorState;
   signatureActionState: SignatureActionState;
   carryingState: CarryingCapacityState;
+  speciesEcoState: SpeciesEcologyState;
+  careMomentumState: CareMomentumState;
+  statefulNo3: number;
   microEventState: MicroEventState;
   pendingOfflineReportForNote: OfflineDigestReport | null;
 }
@@ -100,7 +107,10 @@ export function createPlaySessionState(): PlaySessionState {
     cutsceneState: createCutsceneDirectorState(),
     signatureActionState: createSignatureActionState(),
     carryingState: createCarryingCapacityState(),
-    microEventState: createInitialMicroEventState(3.5),
+    speciesEcoState: createSpeciesEcologyState(),
+    careMomentumState: createCareMomentumState(),
+    statefulNo3: 8,
+    microEventState: createInitialMicroEventState(1.0),
     pendingOfflineReportForNote: null,
   };
 }
@@ -114,7 +124,7 @@ export function resetPlaySessionState(
   mode: SessionTransitionMode,
   options: ResetSessionOptions = {}
 ): PlaySessionState {
-  const nextEventDay = options.nextMicroEventDay ?? 3.5;
+  const nextEventDay = options.nextMicroEventDay ?? 1.0;
   const dramaSeedSec = options.dramaSeedSec ?? 16;
 
   state.pureObserve = false;
@@ -150,6 +160,9 @@ export function resetPlaySessionState(
   state.cutsceneState = createCutsceneDirectorState();
   state.signatureActionState = createSignatureActionState();
   state.carryingState = createCarryingCapacityState();
+  state.speciesEcoState = createSpeciesEcologyState();
+  state.careMomentumState = createCareMomentumState();
+  state.statefulNo3 = 8;
   state.microEventState = createInitialMicroEventState(nextEventDay);
   state.pendingOfflineReportForNote = null;
 

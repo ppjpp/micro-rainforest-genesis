@@ -28,6 +28,36 @@ export interface MicroClimateInput {
   mossCoverage?: number;
   sweetSpotStreakDays?: number;
   unlockedMutations?: readonly string[];
+  shrimpEff?: number;
+  snailEff?: number;
+  gobyEff?: number;
+  crabEff?: number;
+  newtEff?: number;
+  hasCareMomentum?: boolean;
+}
+
+export interface NitrateBalanceInput {
+  bioloadU: number;
+  floraBiomassU: number;
+  pruneVitality: number;
+  detritusNo3PerSec?: number;
+  dtSec: number;
+}
+
+/**
+ * Stateful NO3 accumulation ODE (0..80 ppm).
+ * dNO3/dt = 0.011 * bioloadU - 0.0078 * floraBiomassU * pruneVitality + detritusNo3PerSec
+ */
+export function stepNitrateBalance(currentNo3: number, input: NitrateBalanceInput): number {
+  const safeCur = Number.isFinite(currentNo3) ? currentNo3 : 8;
+  const dt = Math.max(0.01, Math.min(10, Number.isFinite(input.dtSec) ? input.dtSec : 1));
+  const bioload = Math.max(0, Number.isFinite(input.bioloadU) ? input.bioloadU : 0);
+  const flora = Math.max(0, Number.isFinite(input.floraBiomassU) ? input.floraBiomassU : 0);
+  const vitality = Math.max(0.3, Math.min(1.2, Number.isFinite(input.pruneVitality) ? input.pruneVitality : 1));
+  const detritus = Math.max(0, Number.isFinite(input.detritusNo3PerSec ?? 0) ? (input.detritusNo3PerSec ?? 0) : 0);
+  const dNo3 = 0.011 * bioload - 0.0078 * flora * vitality + detritus;
+  const next = safeCur + dNo3 * dt;
+  return Math.max(0, Math.min(80, Math.round(next * 1000) / 1000));
 }
 
 export interface MicroClimateResult {
@@ -46,16 +76,19 @@ export function stepMicroClimate(input: MicroClimateInput): MicroClimateResult {
   const dt = clamp(input.dtSec, 0.001, 5.0);
   const c = input.currentCrises;
 
-  // 1. Aerial white mold: rises under high humidity (>88%) without ventilation or springtails
+  // 1. Aerial white mold: rises under high humidity (>88%) without active ventilation;
+  //    springtails strongly suppress growth (x0.35) rather than granting 100% immunity.
   let whiteMold = clamp(c.whiteMold, 0, 1);
-  if (input.humidityPct > 88 && !input.fanActive && !input.hasSpringtail) {
+  if (input.humidityPct > 88 && !input.fanActive) {
     const excess = (input.humidityPct - 88) / 12;
-    whiteMold = clamp(whiteMold + (0.012 + excess * 0.025) * dt, 0, 1);
+    const springtailMult = input.hasSpringtail ? 0.35 : 1.0;
+    const crabMult = 1 - 0.22 * Math.min(1, Math.max(0, input.crabEff ?? 0) / 2);
+    whiteMold = clamp(whiteMold + (0.012 + excess * 0.025) * springtailMult * crabMult * dt, 0, 1);
   } else {
     // Lingering mold only clears meaningfully with active ventilation, springtails, or dry air
     let clearRate = 0.0005;
     if (input.hasSpringtail) clearRate += 0.026;
-    if (input.fanActive) clearRate += 0.035;
+    if (input.fanActive) clearRate += 0.08;
     if (input.humidityPct < 75) clearRate += 0.008;
     whiteMold = clamp(whiteMold - clearRate * dt, 0, 1);
   }
@@ -64,7 +97,16 @@ export function stepMicroClimate(input: MicroClimateInput): MicroClimateResult {
   let greenWater = clamp(c.greenWater, 0, 1);
   let duckweedCover = clamp(c.duckweedCover, 0, 1);
   const brightLight = input.lighting === 'day' ? 1.0 : input.lighting === 'dusk' ? 0.35 : 0.0;
-  const grazerSuppression = Math.min(0.012, input.shrimpCount * 0.0008 + input.snailCount * 0.0018);
+  const hasExplicitRoles =
+    input.shrimpEff !== undefined || input.snailEff !== undefined || input.gobyEff !== undefined;
+  const grazerSuppression = hasExplicitRoles
+    ? Math.min(
+        0.018,
+        Math.max(0, input.shrimpEff ?? 0) * 0.0012 +
+          Math.max(0, input.snailEff ?? 0) * 0.0016 +
+          Math.max(0, input.gobyEff ?? 0) * 0.0014
+      )
+    : Math.min(0.012, input.shrimpCount * 0.0008 + input.snailCount * 0.0018);
 
   if (brightLight > 0.5 && input.no3 > 25) {
     const nutrientExcess = clamp((input.no3 - 25) / 30, 0.15, 1.0);
@@ -80,13 +122,16 @@ export function stepMicroClimate(input: MicroClimateInput): MicroClimateResult {
     }
   }
 
-  // 3. Planaria risk: rises only when organic NH3 overload coincides with low dissolved O2
+  // 3. Planaria risk: rises when organic NH3 overload coincides with low dissolved O2; fire newts actively suppress it
   let planaria = clamp(c.planaria, 0, 1);
+  const newtClear = Math.max(0, input.newtEff ?? 0) * 0.0035;
   if (input.nh3 > 0.35 && input.doMgL < 5.5) {
     const risk = clamp((input.nh3 - 0.35) * 0.6 + (5.5 - input.doMgL) * 0.25, 0.1, 1.0);
-    planaria = clamp(planaria + 0.015 * risk * dt, 0, 1);
+    planaria = clamp(planaria + (0.015 * risk - newtClear * 0.6) * dt, 0, 1);
   } else if (input.nh3 <= 0.18 && input.doMgL >= 6.5) {
-    planaria = clamp(planaria - 0.02 * dt, 0, 1);
+    planaria = clamp(planaria - (0.02 + newtClear) * dt, 0, 1);
+  } else if (newtClear > 0) {
+    planaria = clamp(planaria - newtClear * dt, 0, 1);
   }
 
   // 4. Sanctuary Lock prevents fatal collapse ONLY — crises stay clearly visible until the player cleans them!
@@ -121,11 +166,12 @@ export function stepMicroClimate(input: MicroClimateInput): MicroClimateResult {
   score -= planaria * 16;
   const sweetSpotScore = Math.round(clamp(score, 0, 100));
 
-  // 6. F2 rare color-morph mutation unlocking under sustained golden sweet spot
+  // 6. F2 rare color-morph mutation unlocking under sustained golden sweet spot + active care momentum
   const existing = new Set<string>(input.unlockedMutations ?? []);
   const newlyUnlockedMutations: string[] = [];
   const streakReady = (input.sweetSpotStreakDays ?? (input.simDay >= 7 ? 3 : 0)) >= 2;
-  if (sweetSpotScore >= 82 && input.simDay >= 7 && streakReady) {
+  const careGate = input.hasCareMomentum !== false;
+  if (careGate && sweetSpotScore >= 82 && input.simDay >= 7 && streakReady) {
     if (!existing.has('shrimp_goldback') && input.shrimpCount >= 4 && input.doMgL >= 7.8) {
       newlyUnlockedMutations.push('shrimp_goldback');
     }
