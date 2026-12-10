@@ -8,7 +8,6 @@ import { STEP6_FLORA_CAPS, type EcosystemEngine } from '../pixel/EcosystemEngine
 import type { LightingPreset } from '../pixel/palette';
 import type { BakedWorld } from '../pixel/WorldBaker';
 import type {
-  BackdropMood,
   DrainageType,
   EnclosureType,
   FlowLevel,
@@ -278,23 +277,6 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
       );
     }
     body.appendChild(deskRow);
-
-    appendGroupLabel(body, '③ 选一片远方森林');
-    const moodRow = document.createElement('div');
-    moodRow.className = 'genesis-options';
-    const moods: Array<{ id: BackdropMood; label: string }> = [
-      { id: 'emerald_mist', label: '🌿 晨雾翡翠林' },
-      { id: 'azure_cavern', label: '💎 秘境幽蓝谷' },
-      { id: 'amber_amazon', label: '🍂 琥珀亚马逊' },
-      { id: 'starlight_grotto', label: '✨ 幽光菌窟' },
-    ];
-    for (const md of moods) {
-      makeOptInto(moodRow, md.label, ctx.genesis.recipe.backdropMood === md.id, () => {
-        ctx.genesis.setBackdropMood(md.id);
-        ctx.audio.playGlassTap();
-      });
-    }
-    body.appendChild(moodRow);
 
     if (ctx.genesis.recipe.enclosure === 'semi_closed') {
       const slRow = document.createElement('div');

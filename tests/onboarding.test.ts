@@ -28,7 +28,7 @@ describe('OnboardingGuide', () => {
 
     const step1 = getGenesisStepPlainGuide(1);
     expect(step1.optionGroups[0].label).toBe('① 挑一个玻璃缸');
-    expect(step1.optionGroups[1].label).toBe('② 选一片远方森林');
+    expect(step1.optionGroups[1].label).toBe('② 选桌面展台风格');
 
     const step5 = getGenesisStepPlainGuide(5);
     expect(step5.optionGroups[0].label).toBe('① 挑几株先遣植物');

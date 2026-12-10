@@ -1,5 +1,7 @@
 export const ECO_DAY_SEC = 180;
 export const SATIETY_HUNGRY_THRESHOLD = 30;
+export const SATIETY_COMFORT_THRESHOLD = 70;
+export const SATIETY_FULL_THRESHOLD = 90;
 export const SATIETY_SELF_SUSTAIN_FLOOR = 40;
 export const SATIETY_OFFLINE_FLOOR = 30;
 
@@ -140,6 +142,28 @@ export function getSpeciesSpeedMultiplier(state: SpeciesEcologyState, speciesId:
   return getSpeciesSatiety(state, speciesId) < SATIETY_HUNGRY_THRESHOLD
     ? HUNGRY_SPEED_MULTIPLIER
     : 1.0;
+}
+
+/**
+ * Maps satiety (0-100) to food interest / appetite (0-1.2):
+ * - >= 90 (full): 0 (ignores fresh food so slower critters get a chance)
+ * - 70..90 (comfortably fed): linearly eases from 1.0 down to 0.25
+ * - 30..70 (normal): 1.0
+ * - < 30 (hungry): 1.2 (heightened foraging drive)
+ */
+export function getSpeciesFoodInterest(satiety: number): number {
+  const sat = clamp(satiety, 0, 100);
+  if (sat >= SATIETY_FULL_THRESHOLD) return 0;
+  if (sat > SATIETY_COMFORT_THRESHOLD) {
+    const t = (SATIETY_FULL_THRESHOLD - sat) / (SATIETY_FULL_THRESHOLD - SATIETY_COMFORT_THRESHOLD);
+    return Math.round((0.25 + t * 0.75) * 1000) / 1000;
+  }
+  if (sat < SATIETY_HUNGRY_THRESHOLD) return 1.2;
+  return 1.0;
+}
+
+export function getSpeciesAppetite(state: SpeciesEcologyState, speciesId: string): number {
+  return getSpeciesFoodInterest(getSpeciesSatiety(state, speciesId));
 }
 
 export function feedSpeciesSatiety(

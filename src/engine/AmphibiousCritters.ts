@@ -1,3 +1,5 @@
+import { getSpeciesFoodInterest } from './SpeciesEcology';
+
 export type AmphibiousSpecies = 'vampire_crab' | 'fire_newt' | 'stiphodon_goby';
 
 export type AmphibiousState =
@@ -112,6 +114,7 @@ export interface AmphibiousFoodPellet {
   y: number;
   settled: boolean;
   eaten: boolean;
+  age?: number;
 }
 
 export interface AmphibiousWaypoint {
@@ -135,7 +138,8 @@ export function stepAmphibiousCritters(
   pellets?: AmphibiousFoodPellet[],
   onCrabEatPellet?: (x: number, y: number, species?: AmphibiousSpecies) => void,
   nav?: AmphibiousNavHints,
-  speciesSpeedMult?: Record<string, number>
+  speciesSpeedMult?: Record<string, number>,
+  speciesSatiety?: Record<string, number>
 ): void {
   const dt = Math.max(0, Math.min(2.0, Number.isFinite(dtSec) ? dtSec : 0));
   let minX = clamp(waterfallX - 120, 28, Math.max(28, worldWidth - 140));
@@ -200,6 +204,7 @@ export function stepAmphibiousCritters(
   for (let i = 0; i < critters.length; i++) {
     const c = critters[i];
     const cdt = dt * (speciesSpeedMult?.[c.species] ?? 1);
+    const foodInterest = getSpeciesFoodInterest(speciesSatiety?.[c.species] ?? 70);
     const cSmoothK = Math.min(1, cdt * 6.0);
     c.phase += cdt * 3.2;
     c.stateTimer -= cdt;
@@ -207,15 +212,25 @@ export function stepAmphibiousCritters(
     if (c.species === 'vampire_crab') {
       const curRock = queryDirectFoothold(c.x, waterY + 2, waterY - 18, waterY + 10);
 
-      // Check for nearby shallow shrimp pellets within vertical reach so shore crabs cannot telekinetically eat deep benthic pellets
+      // Check for nearby shallow shrimp pellets within vertical reach; when full, ignore fresh pellets but keep cleaning decaying ones
       let targetPellet: AmphibiousFoodPellet | null = null;
       if (pellets && pellets.length > 0) {
-        let bestDist = 170;
+        const freshRange = foodInterest > 0 ? 170 * foodInterest : 0;
+        const decayingRange = Math.max(90, 170 * foodInterest);
+        let bestDist = Infinity;
+        let foundDecaying = false;
         for (let pi = 0; pi < pellets.length; pi++) {
           const pel = pellets[pi];
           if (pel.eaten || pel.y < waterY - 2 || Math.abs(pel.y - c.y) > 26) continue;
+          const isDecaying = (pel.age ?? 0) >= 45;
           const d = Math.abs(pel.x - c.x);
-          if (d < bestDist) {
+          if (isDecaying && d < decayingRange) {
+            if (!foundDecaying || d < bestDist) {
+              foundDecaying = true;
+              bestDist = d;
+              targetPellet = pel;
+            }
+          } else if (!foundDecaying && freshRange > 0 && d < freshRange && d < bestDist) {
             bestDist = d;
             targetPellet = pel;
           }
@@ -235,7 +250,8 @@ export function stepAmphibiousCritters(
         c.state = 'shore_patrol';
         c.desiredDepthLayer = 'front';
         c.facing = dx >= 0 ? 1 : -1;
-        const chaseX = clamp(c.x + c.facing * 28 * cdt, minX, maxX);
+        const chaseSpeed = 16 + 12 * Math.max(0.35, foodInterest);
+        const chaseX = clamp(c.x + c.facing * chaseSpeed * cdt, minX, maxX);
         const chaseRock = queryDirectFoothold(chaseX, waterY + 2, waterY - 18, waterY + 10);
         c.x = chaseX;
         const targetY = chaseRock
@@ -309,8 +325,8 @@ export function stepAmphibiousCritters(
       const swimMidY = Math.min(floorY - 2, waterY + 22);
 
       let newtPellet: AmphibiousFoodPellet | null = null;
-      if (pellets && pellets.length > 0) {
-        let bestDist = 175;
+      if (foodInterest > 0 && pellets && pellets.length > 0) {
+        let bestDist = 175 * foodInterest;
         for (let pi = 0; pi < pellets.length; pi++) {
           const pel = pellets[pi];
           if (pel.eaten || pel.y < waterY + 8) continue;
@@ -336,7 +352,7 @@ export function stepAmphibiousCritters(
         c.state = 'swim';
         c.desiredDepthLayer = 'front';
         if (Math.abs(dx) > 1.5) c.facing = dx >= 0 ? 1 : -1;
-        const step = Math.min(dist, 30 * cdt);
+        const step = Math.min(dist, (18 + 12 * foodInterest) * cdt);
         c.x = clamp(c.x + (dx / Math.max(0.001, dist)) * step, minX, maxX);
         c.y = clamp(c.y + (dy / Math.max(0.001, dist)) * step, waterY + 6, floorAt(c.x));
         continue;
@@ -445,8 +461,8 @@ export function stepAmphibiousCritters(
       };
 
       let gobyPellet: AmphibiousFoodPellet | null = null;
-      if (pellets && pellets.length > 0) {
-        let bestDist = 155;
+      if (foodInterest > 0 && pellets && pellets.length > 0) {
+        let bestDist = 155 * foodInterest;
         for (let pi = 0; pi < pellets.length; pi++) {
           const pel = pellets[pi];
           if (pel.eaten || !pel.settled || pel.y < waterY + 8) continue;
@@ -472,7 +488,7 @@ export function stepAmphibiousCritters(
         c.state = 'wet_graze';
         c.desiredDepthLayer = 'front';
         if (Math.abs(dx) > 1.0) c.facing = dx >= 0 ? 1 : -1;
-        c.x = clamp(c.x + c.facing * 22 * cdt, minX, maxX);
+        c.x = clamp(c.x + c.facing * (12 + 10 * foodInterest) * cdt, minX, maxX);
         const goalY = clamp(gobyPellet.y, waterY + 6, floorAt(c.x));
         approachY(goalY, 5.0, 26);
         c.y = clamp(c.y, waterY - 6, floorAt(c.x));

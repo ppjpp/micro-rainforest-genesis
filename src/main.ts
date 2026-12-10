@@ -43,7 +43,11 @@ import {
 } from './ui/CinemaSubtitleBar';
 import { platformBridge } from './bridge/PlatformBridge';
 import {
+  consumeCuttingForLeaf,
   consumeCuttingForPlant,
+  exchangeCuttings,
+  getFloraGuideEntry,
+  getTotalCuttingsCount,
   recordPrunedCuttings,
 } from './data/CuttingsMarket';
 import {
@@ -1915,6 +1919,7 @@ function bootstrap(): void {
         },
       };
     }
+    eco.speciesSatiety = { ...session.speciesEcoState.satietyBySpecies };
 
     lighting = payload.ecoState.light <= 5 ? 'night' : payload.ecoState.light <= 45 ? 'dusk' : 'day';
     eco.lighting = lighting;
@@ -2001,6 +2006,7 @@ function bootstrap(): void {
       eco.greenWater = microCrises.greenWater;
       eco.whiteMold = microCrises.whiteMold;
       session.speciesEcoState = applyOfflineSatietyDecay(session.speciesEcoState, offlineReport.simDayDelta);
+      eco.speciesSatiety = { ...session.speciesEcoState.satietyBySpecies };
       const segGain = Math.max(1, Math.min(3, Math.round(offlineReport.floraGrowthPoints / 6)));
       for (const st of eco.stems) {
         if (st.segments < st.maxSegments) {
@@ -2097,6 +2103,7 @@ function bootstrap(): void {
     clearCutsceneSubtitleDom();
     dismissOfflineNoteStrip();
     renderer.setActiveCutscene(null);
+    eco.speciesSatiety = { ...session.speciesEcoState.satietyBySpecies };
     eco.setVisualEcoMood(82, false);
     renderer.setPhase4Overlay({
       glassFrog: lifecycleState.glassFrog,
@@ -2460,13 +2467,19 @@ function bootstrap(): void {
         renderHud();
       });
 
+      const leafStock = getTotalCuttingsCount(cuttingsBasket);
       const leafBtn = document.createElement('button');
       leafBtn.id = 'btn-feed-leaf';
       leafBtn.className = `pill-btn${feedType === 'leaf' ? ' active' : ''}`;
-      leafBtn.textContent = '🍂 撒枯叶 (点缸喂鼠妇/黑水)';
+      if (leafStock <= 0) leafBtn.style.opacity = '0.55';
+      leafBtn.textContent = `🍂 撒枯叶 (余 ${leafStock})`;
       leafBtn.addEventListener('click', () => {
         feedType = 'leaf';
-        showToast('轻点缸内陆地或水面撒落枯叶：喂鼠妇与虾螺、入水缓释黑水单宁');
+        if (leafStock <= 0) {
+          showToast('🍂 枯叶来自修剪下的枝条，当前插条篮为空，先去「✂️ 修剪」成熟水草或垂藤吧');
+        } else {
+          showToast(`轻点缸内陆地或水面撒落枯叶（耗 1 枝插条，余 ${leafStock}）：喂鼠妇与虾螺、入水缓释黑水单宁`);
+        }
         renderHud();
       });
       sub.appendChild(pBtn);
@@ -2481,7 +2494,7 @@ function bootstrap(): void {
         toolMode = 'prune';
         lastGardenTool = 'prune';
         eco.releaseBrush();
-        showToast('划过水草或垂藤即可咔嚓剪枝，断枝将转化为扩繁插条');
+        showToast('划过成熟水草/垂藤可收获插条（种草或作枯叶），再剪矮株可疏株腾位');
         renderHud();
       });
 
@@ -2501,22 +2514,18 @@ function bootstrap(): void {
       sub.appendChild(plantSubBtn);
 
       if (toolMode === 'prune') {
-        const totalCuttings =
-          (cuttingsBasket.rotala || 0) +
-          (cuttingsBasket.vallisneria || 0) +
-          (cuttingsBasket.anubias || 0) +
-          (cuttingsBasket.fern_vine || 0);
+        const totalCuttings = getTotalCuttingsCount(cuttingsBasket);
         const basketBtn = document.createElement('button');
         basketBtn.id = 'btn-prune-basket-jump';
         basketBtn.className = 'pill-btn';
-        basketBtn.textContent = totalCuttings > 0 ? `🧺 插条篮 (${totalCuttings}) · 去种草` : '🧺 插条篮 (0) · 划过水草剪枝';
+        basketBtn.textContent = totalCuttings > 0 ? `🧺 插条篮 (${totalCuttings}) · 种草/枯叶` : '🧺 插条篮 (0) · 剪成熟枝条';
         basketBtn.addEventListener('click', () => {
           if (totalCuttings > 0) {
             toolMode = 'plant';
             lastGardenTool = 'plant';
             renderHud();
           } else {
-            showToast('✂️ 直接在画布上划过红宫廷、苦草或垂藤即可收获活体插条');
+            showToast('✂️ 直接在画布上划过成熟水草或垂藤即可收获插条（种草/作枯叶通用）');
           }
         });
         sub.appendChild(basketBtn);
@@ -3089,6 +3098,20 @@ function bootstrap(): void {
         showToast(`🍽 已切至投喂「${speciesLabel}」：${hint}`);
         renderHud();
       },
+      onExchangeCutting: (fromSpecies, toSpecies) => {
+        const res = exchangeCuttings(cuttingsBasket, fromSpecies, toSpecies, 3);
+        if (!res.ok) {
+          showToast('当前品种插条不足 3 枝，暂无法换种');
+          return;
+        }
+        cuttingsBasket = res.nextBasket;
+        const fromName = getFloraGuideEntry(fromSpecies)?.name || fromSpecies;
+        const toName = getFloraGuideEntry(toSpecies)?.name || toSpecies;
+        audio.playMossTap();
+        showToast(`🔄 已用 3 枝「${fromName}」换得 1 枝「${toName}」`);
+        persistPlaySlot(activeSaveSlot, true);
+        renderHud();
+      },
       onEquipmentToolAction: (action, careType) => handleMicroEventToolAction(action, careType),
       showToast,
       renderHud,
@@ -3121,6 +3144,7 @@ function bootstrap(): void {
   let downPos = { x: 0, y: 0 };
   let lastWorldPt: { x: number; y: number } | null = null;
   let lastCssPt = { x: 0, y: 0 };
+  let pruneDirty = false;
 
   const getLocalCss = (ev: PointerEvent) => {
     const rect = mountEl.getBoundingClientRect();
@@ -3288,6 +3312,7 @@ function bootstrap(): void {
         handleMicroEventToolAction('prune_duckweed', 'prune');
       }
       if (cuts > 0) {
+        pruneDirty = true;
         recordPlayCare('prune');
         microCrises.duckweedCover = Math.min(microCrises.duckweedCover, eco.duckweedCover);
         const spNames: Record<string, string> = {
@@ -3305,10 +3330,6 @@ function bootstrap(): void {
           cuttingsBasket = recordPrunedCuttings(cuttingsBasket, mappedSp, cnt);
           gainedLabels.push(`${spNames[mappedSp] || mappedSp} +${cnt}`);
         }
-        if (gainedLabels.length === 0) {
-          cuttingsBasket = recordPrunedCuttings(cuttingsBasket, 'rotala', cuts);
-          gainedLabels.push(`红宫廷 +${cuts}`);
-        }
         const pruneRating = evaluatePrunePropagation({
           prunedCount: eco.prunedCount,
           plantedFromCuttings: plantedFromCuttingsCount,
@@ -3317,7 +3338,12 @@ function bootstrap(): void {
           stemCount: eco.stems.length,
         });
         session.careMomentumState.lastPruneGrade = pruneRating.grade;
-        showToast(`✂️ 修剪入篮：${gainedLabels.join(' · ')} · [${pruneRating.label}]`);
+        if (gainedLabels.length > 0) {
+          const prefix = eco.lastUprootedCount > 0 ? '✂️ 疏株回收：' : '✂️ 修剪入篮：';
+          showToast(`${prefix}${gainedLabels.join(' · ')} · [${pruneRating.label}]`);
+        } else {
+          showToast('✂️ 轻修造型（未达成熟长度，暂不产出插条）· 活力回升');
+        }
       }
     } else if (toolMode === 'care' && wPt) {
       eco.scrubAt(wPt.x, wPt.y);
@@ -3432,6 +3458,11 @@ function bootstrap(): void {
 
     if (toolMode === 'care') {
       eco.releaseBrush();
+    }
+    if (toolMode === 'prune' && pruneDirty) {
+      pruneDirty = false;
+      persistPlaySlot(activeSaveSlot, true);
+      renderHud();
     }
 
     if (!pointerMoved && activePointers.size === 0) {
@@ -3581,8 +3612,18 @@ function bootstrap(): void {
           if (feedType === 'pellet') {
             eco.dropFood(wPt.x, wPt.y);
           } else if (feedType === 'leaf') {
+            const leafRes = consumeCuttingForLeaf(cuttingsBasket);
+            if (!leafRes.ok) {
+              showToast('🍂 枯叶来自修剪下的枝条，当前插条篮为空，先切「✂️ 修剪」剪几枝成熟水草吧');
+              return;
+            }
+            cuttingsBasket = leafRes.nextBasket;
             eco.scatterDryLeaves(wPt.x, wPt.y);
+            const usedName =
+              (leafRes.consumedSpecies && getFloraGuideEntry(leafRes.consumedSpecies)?.name) || '枝条';
+            showToast(`🍂 已将 1 枝「${usedName}」化作枯叶撒入缸内（篮余 ${getTotalCuttingsCount(cuttingsBasket)}）`);
             persistPlaySlot(activeSaveSlot, true);
+            renderHud();
           } else {
             eco.releaseFruitFlies(wPt.x, wPt.y);
           }
@@ -3600,7 +3641,7 @@ function bootstrap(): void {
           } else {
             const stock = cuttingsBasket[plantChoice] || 0;
             if (stock <= 0) {
-              showToast('当前品种插条为 0！先切到「修剪」剪几枝母株即可繁殖');
+              showToast('当前品种插条为 0！先切到「修剪」剪几枝成熟母株即可繁殖');
               return;
             }
             const ok =
@@ -3609,9 +3650,10 @@ function bootstrap(): void {
                 : eco.plantAt(wPt.x, wPt.y, plantChoice);
             if (!ok) {
               showToast(
-                plantChoice === 'fern_vine'
-                  ? '请点击沉木底缘或岩壁下方悬垂定植'
-                  : '请点击水面以下河沙处种草'
+                eco.lastPlantRejectReason ||
+                  (plantChoice === 'fern_vine'
+                    ? '请点击沉木底缘或岩壁下方悬垂定植'
+                    : '请点击水面以下河沙处种草')
               );
             } else {
               const used = consumeCuttingForPlant(cuttingsBasket, plantChoice);
@@ -3627,7 +3669,12 @@ function bootstrap(): void {
                   stemCount: eco.stems.length,
                 });
                 session.careMomentumState.lastPruneGrade = propRating.grade;
-                showToast(`🌱 扦插成功（余 ${cuttingsBasket[plantChoice] || 0}）· [${propRating.label}]`);
+                const capText =
+                  plantChoice === 'fern_vine'
+                    ? `${eco.vines.length}/8 藤`
+                    : `${eco.stems.length}/18 丛`;
+                showToast(`🌱 扦插成功（${capText} · 余 ${cuttingsBasket[plantChoice] || 0}）· [${propRating.label}]`);
+                persistPlaySlot(activeSaveSlot, true);
                 renderHud();
               }
             }
@@ -3960,6 +4007,18 @@ function bootstrap(): void {
     }
 
     eco.step(dtSec);
+    if (genesis.phase === 'play' && eco.eatenFeedEvents.length > 0) {
+      const fedList = eco.eatenFeedEvents.splice(0, eco.eatenFeedEvents.length);
+      for (let i = 0; i < fedList.length; i++) {
+        const sp = fedList[i].species;
+        session.speciesEcoState = feedSpeciesSatiety(
+          session.speciesEcoState,
+          sp,
+          fedList[i].foodType
+        );
+        eco.speciesSatiety[sp] = getSpeciesSatiety(session.speciesEcoState, sp);
+      }
+    }
     renderer.render();
 
     if (genesis.phase === 'play') {
@@ -4091,6 +4150,7 @@ function bootstrap(): void {
         eco.frogFloraBonus = ecoStep.roles.frogFloraBonus;
         for (const spKey of Object.keys(speciesCountsNow)) {
           eco.speciesSpeedMult[spKey] = getSpeciesSpeedMultiplier(session.speciesEcoState, spKey);
+          eco.speciesSatiety[spKey] = getSpeciesSatiety(session.speciesEcoState, spKey);
         }
         if (ecoStep.starvedSpeciesId) {
           const starvCas = eco.applySpeciesStarvationCasualty(ecoStep.starvedSpeciesId);

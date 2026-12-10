@@ -1780,13 +1780,14 @@ function paintSubstrateCutaway(
     }
   };
 
+  const pebbleRng = createRng(20261207 + recipe.hardscapeVariant * 131 + 97);
   const pebbleCount = Math.round(440 * Math.max(0.15, Math.min(1, drainageFill)));
   for (let i = 0; i < pebbleCount; i++) {
-    const px = Math.floor(rng() * WORLD_W);
-    const py = TANK_BOTTOM_Y - 21 + Math.floor(rng() * 20);
-    const rx = 2 + Math.floor(rng() * 3.2);
-    const ry = 1.4 + rng() * 1.4;
-    drawOvalPebble(px, py, rx, ry, rng());
+    const px = Math.floor(pebbleRng() * WORLD_W);
+    const py = TANK_BOTTOM_Y - 21 + Math.floor(pebbleRng() * 20);
+    const rx = 2 + Math.floor(pebbleRng() * 3.2);
+    const ry = 1.4 + pebbleRng() * 1.4;
+    drawOvalPebble(px, py, rx, ry, pebbleRng());
   }
 }
 
@@ -3074,14 +3075,18 @@ export function bakeWorld(
   drainageFill = 1,
   substrateFill = 1
 ): BakedWorld {
-  const rng = createRng(20261207 + recipe.hardscapeVariant * 131);
+  const baseSeed = 20261207 + recipe.hardscapeVariant * 131;
+  const bgRng = createRng(baseSeed + 11);
+  const substrateRng = createRng(baseSeed + 23);
+  const floraRng = createRng(baseSeed + 37);
+  const backWallRng = createRng(baseSeed + 53);
   const waterY = getRecipeWaterY(recipe.enclosure);
   const sandProfile = computeSculptedSandProfile(recipe.sculptOffsets, waterY);
 
   const farW = WORLD_W + FAR_PARALLAX_PAD * 2;
   const midBackW = WORLD_W + MIDBACK_PARALLAX_PAD * 2;
 
-  const bgCanopyCanvas = bakeBackgroundCanopy(rng, buildStage, waterY, recipe.backdropMood);
+  const bgCanopyCanvas = bakeBackgroundCanopy(bgRng, buildStage, waterY, recipe.backdropMood);
   const farHardscapeCanvas = makePixelCanvas(farW, WORLD_H);
   const midBackCanvas = makePixelCanvas(midBackW, WORLD_H);
   const midHardscapeCanvas = makePixelCanvas(WORLD_W, WORLD_H);
@@ -3106,7 +3111,7 @@ export function bakeWorld(
 
   if (midCtx) {
     paintRecedingRiverbed(farCtx, farW, midBackCtx, midBackW, sandProfile, recipe, buildStage);
-    paintSubstrateCutaway(midCtx, sandProfile, recipe, buildStage, drainageFill, substrateFill, rng);
+    paintSubstrateCutaway(midCtx, sandProfile, recipe, buildStage, drainageFill, substrateFill, substrateRng);
 
     if (hasHardscape) {
       const hs = buildHardscapeForRecipe(farCtx, farW, midBackCtx, midBackW, midCtx, frontCtx, recipe, waterY);
@@ -3125,7 +3130,7 @@ export function bakeWorld(
       }
 
       if ((buildStage === 'flora' || buildStage === 'complete') && recipe.starterFlora.indexOf('carpet') !== -1) {
-        paintUnderwaterCarpet(midCtx, sandProfile, rng);
+        paintUnderwaterCarpet(midCtx, sandProfile, floraRng);
       }
     }
   }
@@ -3138,12 +3143,12 @@ export function bakeWorld(
     const radScale = buildStage === 'flora' ? 0.48 : 1.05;
     if (mMidCtx) {
       for (const [mx, my, mr] of midMossSpots) {
-        paintMossCluster(mMidCtx, surfaceTopMask, mx, my, 1, mr * radScale, rng, waterY);
+        paintMossCluster(mMidCtx, surfaceTopMask, mx, my, 1, mr * radScale, floraRng, waterY);
       }
     }
     if (mFrontCtx) {
       for (const [fx, fy, fr] of frontMossSpots) {
-        paintMossCluster(mFrontCtx, surfaceTopMask, fx, fy, 2, fr * radScale, rng, waterY);
+        paintMossCluster(mFrontCtx, surfaceTopMask, fx, fy, 2, fr * radScale, floraRng, waterY);
       }
     }
   }
@@ -3284,7 +3289,7 @@ export function bakeWorld(
   const backWallStyle = resolveBackWallStyle(recipe.hardscape, recipe.backWallStyle);
   const upperWaterStyle = resolveUpperWaterStyle(recipe.flowLevel, recipe.upperWaterStyle);
   const backWallCanvas = bakeLivingBackWallCanvas(
-    rng,
+    backWallRng,
     backWallStyle,
     recipe.backdropMood,
     waterY,

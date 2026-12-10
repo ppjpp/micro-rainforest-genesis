@@ -410,4 +410,77 @@ describe('AmphibiousCritters', () => {
     expect(normalDx).toBeGreaterThan(15);
     expect(slowDx).toBeCloseTo(normalDx * 0.5, 2);
   });
+
+  it('prevents full amphibious critters from hogging fresh pellets, keeps full newt basking, and lets full crab clean decaying pellets', () => {
+    const waterY = 210;
+    const waterfallX = 120;
+    const critters = createInitialAmphibiousCritters(waterY, waterfallX, 640);
+    const crab = critters[0];
+    const newt = critters[1];
+    const goby = critters[2];
+
+    crab.x = 200;
+    crab.y = waterY;
+    crab.state = 'shore_patrol';
+    newt.x = 220;
+    newt.y = waterY - 4;
+    newt.state = 'bask';
+    newt.stateTimer = 4.0;
+    goby.x = 260;
+    goby.y = 255;
+    goby.state = 'cling';
+
+    const freshPellets = [
+      { x: 206, y: waterY + 4, settled: true, eaten: false, age: 0 },
+      { x: 266, y: 255, settled: true, eaten: false, age: 0 },
+    ];
+    const eatenBy: string[] = [];
+    const querySurface = (x: number, _hintY: number) => ({ x, y: waterY - 4 });
+
+    for (let i = 0; i < 12; i++) {
+      stepAmphibiousCritters(
+        critters,
+        querySurface,
+        waterY,
+        waterfallX,
+        0.2,
+        () => 260,
+        640,
+        freshPellets,
+        (_x, _y, sp) => {
+          if (sp) eatenBy.push(sp);
+        },
+        undefined,
+        undefined,
+        { vampire_crab: 96, fire_newt: 96, stiphodon_goby: 96 }
+      );
+    }
+
+    expect(freshPellets.every((p) => !p.eaten)).toBe(true);
+    expect(eatenBy).toEqual([]);
+    expect(newt.state).toBe('bask');
+
+    // Decaying pellet (age >= 45) near full crab is still scavenged
+    const decayingPellet = [{ x: crab.x + 8, y: waterY + 4, settled: true, eaten: false, age: 50 }];
+    for (let i = 0; i < 12; i++) {
+      stepAmphibiousCritters(
+        [crab],
+        querySurface,
+        waterY,
+        waterfallX,
+        0.2,
+        () => 260,
+        640,
+        decayingPellet,
+        (_x, _y, sp) => {
+          if (sp) eatenBy.push(sp);
+        },
+        undefined,
+        undefined,
+        { vampire_crab: 96 }
+      );
+    }
+    expect(decayingPellet[0].eaten).toBe(true);
+    expect(eatenBy).toEqual(['vampire_crab']);
+  });
 });

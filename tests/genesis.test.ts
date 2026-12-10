@@ -131,11 +131,16 @@ describe('GenesisController 26s showcase & 7-step build flow', () => {
     expect(gc.substrateFill).toBe(1);
     expect(gc.needsRebake).toBe(true);
 
-    // Step 4 waits for hardscape selection & animates drop-in -> Step 5 (hold valve water fill)
+    // Step 4 waits for hardscape selection & auto-matches backdropMood -> Step 5 (hold valve water fill)
     gc.goNextStep();
     expect(gc.stepIndex).toBe(4);
     expect(gc.getBuildStage()).toBe('substrate');
+    gc.setHardscape('lava_cavern');
+    expect(gc.recipe.backdropMood).toBe('starlight_grotto');
+    gc.setHardscape('azalea_wood');
+    expect(gc.recipe.backdropMood).toBe('emerald_mist');
     gc.setHardscape('seiryu_cliff');
+    expect(gc.recipe.backdropMood).toBe('azure_cavern');
     expect(gc.getBuildStage()).toBe('hardscape');
     expect(gc.getRevealMetrics().hardscapeDropOffsetY).toBeLessThan(0);
     gc.setFocalFeature('grotto_pool');

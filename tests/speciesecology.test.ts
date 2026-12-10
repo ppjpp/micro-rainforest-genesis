@@ -4,6 +4,8 @@ import {
   FEED_REQUIRED_SPECIES,
   HUNGRY_ROLE_EFFICIENCY,
   HUNGRY_SPEED_MULTIPLIER,
+  SATIETY_COMFORT_THRESHOLD,
+  SATIETY_FULL_THRESHOLD,
   SATIETY_OFFLINE_FLOOR,
   SATIETY_SELF_SUSTAIN_FLOOR,
   SELF_SUSTAINING_SPECIES,
@@ -12,6 +14,8 @@ import {
   computeSpeciesRoles,
   createSpeciesEcologyState,
   feedSpeciesSatiety,
+  getSpeciesAppetite,
+  getSpeciesFoodInterest,
   getSpeciesRoleInfo,
   getSpeciesSatiety,
   getSpeciesSpeedMultiplier,
@@ -277,5 +281,87 @@ describe('Species Ecology Closed-Loop Contract', () => {
     const slowDx = ecoSlow.snails[0].x - 220;
     expect(normalDx).toBeGreaterThan(1.5);
     expect(slowDx).toBeCloseTo(normalDx * 0.5, 2);
+  });
+
+  it('computes satiety-driven food interest curve across hungry, normal, comfort, and full bands', () => {
+    expect(getSpeciesFoodInterest(20)).toBe(1.2);
+    expect(getSpeciesFoodInterest(50)).toBe(1.0);
+    expect(getSpeciesFoodInterest(SATIETY_COMFORT_THRESHOLD)).toBe(1.0);
+    expect(getSpeciesFoodInterest(80)).toBeCloseTo(0.625, 3);
+    expect(getSpeciesFoodInterest(SATIETY_FULL_THRESHOLD)).toBe(0);
+    expect(getSpeciesFoodInterest(100)).toBe(0);
+
+    const state = createSpeciesEcologyState(['tetra', 'cobalt_frog'], 95);
+    expect(getSpeciesAppetite(state, 'tetra')).toBe(0);
+    expect(getSpeciesAppetite(state, 'cobalt_frog')).toBe(0);
+  });
+
+  it('stops full tetras, frogs, shrimp, and snails from grabbing fresh food while letting full scavengers clean decaying pellets', () => {
+    const eco = makeBareEco();
+    eco.introduceFaunaSpecies('tetra');
+    eco.introduceFaunaSpecies('cobalt_frog');
+    eco.introduceFaunaSpecies('shrimp');
+    eco.introduceFaunaSpecies('snail');
+    eco.speciesSatiety = {
+      tetra: 96,
+      cobalt_frog: 96,
+      shrimp: 96,
+      snail: 96,
+    };
+    eco.eatenFeedEvents = [];
+
+    const t = eco.tetras[0];
+    t.x = 240;
+    t.y = eco.waterY + 24;
+    const f = eco.frogs[0];
+    f.state = 'idle';
+    const sh = eco.shrimps[0];
+    sh.x = 180;
+    sh.mode = 'forage';
+    const sn = eco.snails[0];
+    sn.x = 340;
+    sn.dir = 1;
+
+    // Fresh food near full tetra, frog, shrimp, and snail must be ignored
+    eco.pellets.push(
+      { x: t.x + 2, y: t.y, vx: 0, vy: 0, settled: false, eaten: false, age: 0 },
+      { x: sh.x + 12, y: eco.sandProfile[Math.round(sh.x + 12)] - 1, vx: 0, vy: 0, settled: true, eaten: false, age: 0 },
+      { x: sn.x + 2, y: eco.sandProfile[Math.round(sn.x + 2)] - 1, vx: 0, vy: 0, settled: true, eaten: false, age: 0 }
+    );
+    eco.fruitFlies.push({
+      id: 1001,
+      x: f.x + 14,
+      y: f.y - 6,
+      vx: 0,
+      vy: 0,
+      anchorX: f.x + 14,
+      anchorY: f.y - 6,
+      phase: 0,
+      caught: false,
+      age: 0,
+    });
+
+    for (let i = 0; i < 15; i++) {
+      eco.step(0.05);
+    }
+
+    expect(eco.eatenFeedEvents.length).toBe(0);
+    expect(eco.pellets.every((p) => !p.eaten)).toBe(true);
+    expect(eco.fruitFlies[0].caught).toBe(false);
+
+    // Decaying pellet (age >= 45) near full snail is still cleaned up
+    eco.pellets.push({
+      x: sn.x + 2,
+      y: eco.sandProfile[Math.round(sn.x + 2)] - 1,
+      vx: 0,
+      vy: 0,
+      settled: true,
+      eaten: false,
+      age: 50,
+    });
+    for (let i = 0; i < 8; i++) {
+      eco.step(0.05);
+    }
+    expect(eco.eatenFeedEvents.some((ev) => ev.species === 'snail')).toBe(true);
   });
 });

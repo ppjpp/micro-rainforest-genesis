@@ -175,3 +175,104 @@ export function computeFloraNitrateAbsorption(stemCounts: Record<string, number>
   }
   return Math.round(total * 100) / 100;
 }
+
+export const PLANTABLE_CUTTING_SPECIES = ['rotala', 'vallisneria', 'anubias', 'fern_vine'] as const;
+export type PlantableCuttingSpecies = (typeof PLANTABLE_CUTTING_SPECIES)[number];
+
+export function getTotalCuttingsCount(basket: Record<string, number>): number {
+  let total = 0;
+  const keys = Object.keys(basket);
+  for (let i = 0; i < keys.length; i++) {
+    const v = basket[keys[i]];
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+      total += Math.floor(v);
+    }
+  }
+  return total;
+}
+
+export function consumeCuttingForLeaf(
+  basket: Record<string, number>
+): { ok: boolean; consumedSpecies: string | null; nextBasket: Record<string, number> } {
+  const nextBasket: Record<string, number> = {};
+  const keys = Object.keys(basket);
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    const v = basket[k];
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+      nextBasket[k] = Math.min(MAX_CUTTINGS_PER_SPECIES, Math.floor(v));
+    }
+  }
+
+  let bestSpecies: string | null = null;
+  let bestCount = 0;
+  for (let i = 0; i < PLANTABLE_CUTTING_SPECIES.length; i++) {
+    const sp = PLANTABLE_CUTTING_SPECIES[i];
+    const cnt = nextBasket[sp] ?? 0;
+    if (cnt > bestCount) {
+      bestCount = cnt;
+      bestSpecies = sp;
+    }
+  }
+  if (!bestSpecies) {
+    const remKeys = Object.keys(nextBasket);
+    for (let i = 0; i < remKeys.length; i++) {
+      const k = remKeys[i];
+      if (nextBasket[k] > bestCount) {
+        bestCount = nextBasket[k];
+        bestSpecies = k;
+      }
+    }
+  }
+
+  if (!bestSpecies || bestCount < 1) {
+    return { ok: false, consumedSpecies: null, nextBasket };
+  }
+
+  const remaining = bestCount - 1;
+  if (remaining <= 0) {
+    delete nextBasket[bestSpecies];
+  } else {
+    nextBasket[bestSpecies] = remaining;
+  }
+  return { ok: true, consumedSpecies: bestSpecies, nextBasket };
+}
+
+export function exchangeCuttings(
+  basket: Record<string, number>,
+  fromSpecies: string,
+  toSpecies: string,
+  cost = 3
+): { ok: boolean; nextBasket: Record<string, number> } {
+  const nextBasket: Record<string, number> = {};
+  const keys = Object.keys(basket);
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    const v = basket[k];
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+      nextBasket[k] = Math.min(MAX_CUTTINGS_PER_SPECIES, Math.floor(v));
+    }
+  }
+
+  const req = Math.max(1, Math.floor(cost));
+  if (!fromSpecies || !toSpecies || fromSpecies === toSpecies) {
+    return { ok: false, nextBasket };
+  }
+  const avail = nextBasket[fromSpecies] ?? 0;
+  if (avail < req) {
+    return { ok: false, nextBasket };
+  }
+  const toExists = nextBasket[toSpecies] !== undefined;
+  const remainingFrom = avail - req;
+  if (remainingFrom <= 0) {
+    delete nextBasket[fromSpecies];
+  } else {
+    nextBasket[fromSpecies] = remainingFrom;
+  }
+  if (!toExists && Object.keys(nextBasket).length >= MAX_CUTTING_SPECIES) {
+    nextBasket[fromSpecies] = avail;
+    return { ok: false, nextBasket };
+  }
+  nextBasket[toSpecies] = Math.min(MAX_CUTTINGS_PER_SPECIES, (nextBasket[toSpecies] ?? 0) + 1);
+  return { ok: true, nextBasket };
+}

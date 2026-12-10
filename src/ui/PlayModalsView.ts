@@ -2,7 +2,7 @@ import type { AudioEngine, AudioTrackName } from '../audio/AudioEngine';
 import type { PlaySessionState } from '../app/SessionState';
 import { platformBridge } from '../bridge/PlatformBridge';
 import { formatAppVersionLabel } from '../data/AppVersion';
-import { FLORA_GUIDE_CATALOG } from '../data/CuttingsMarket';
+import { FLORA_GUIDE_CATALOG, PLANTABLE_CUTTING_SPECIES } from '../data/CuttingsMarket';
 import {
   getWeatherModifier,
   type DailyChronicleEntry,
@@ -256,6 +256,7 @@ export interface PlayModalsContext {
   buildPostcardMeta: () => PostcardMeta;
   getHeroLiveStatus: (species: string) => HeroLiveStatus;
   onQuickFeedSpecies?: (feedType: 'pellet' | 'fly' | 'leaf', speciesLabel: string) => void;
+  onExchangeCutting?: (fromSpecies: string, toSpecies: string) => void;
   onEquipmentToolAction?: (action: MicroEventToolAction, careType: CareActionType) => void;
   showToast: (msg: string) => void;
   renderHud: () => void;
@@ -1083,7 +1084,7 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
       const jumpSupply = document.createElement('button');
       jumpSupply.id = 'btn-museum-open-supply';
       jumpSupply.className = 'opt-pill active';
-      jumpSupply.style.marginBottom = '8px';
+      jumpSupply.style.marginBottom = '6px';
       jumpSupply.textContent = '🌿 需要迎新鱼虾蛙、补菌剂或补种石斛兰？点此打开「生态补给」 →';
       jumpSupply.addEventListener('click', () => {
         ctx.session.wondersModalOpen = false;
@@ -1091,6 +1092,12 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
         ctx.renderHud();
       });
       card.appendChild(jumpSupply);
+
+      const loopNote = document.createElement('div');
+      loopNote.className = 'wonder-hint';
+      loopNote.style.marginBottom = '8px';
+      loopNote.textContent = '✂️ 修剪成熟枝 → 插条篮（既可扦插造景，也可直接作枯叶投喂鼠妇/虾螺与缓释黑水）';
+      card.appendChild(loopNote);
 
       const list = document.createElement('div');
       list.className = 'wonders-grid';
@@ -1106,6 +1113,30 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
         fh.textContent = `${fl.ecoTags.slice(0, 2).join(' / ')} · 吸氮 ${fl.nitrateUptake}`;
         item.appendChild(ft);
         item.appendChild(fh);
+        const isPlantable = (PLANTABLE_CUTTING_SPECIES as readonly string[]).indexOf(fl.id) !== -1;
+        if (isPlantable && count >= 3 && ctx.onExchangeCutting) {
+          let targetId: string = PLANTABLE_CUTTING_SPECIES[0];
+          let lowestStock = Infinity;
+          for (let pi = 0; pi < PLANTABLE_CUTTING_SPECIES.length; pi++) {
+            const cand = PLANTABLE_CUTTING_SPECIES[pi];
+            if (cand === fl.id) continue;
+            const candCnt = ctx.cuttingsBasket[cand] || 0;
+            if (candCnt < lowestStock) {
+              lowestStock = candCnt;
+              targetId = cand;
+            }
+          }
+          const targetEntry = FLORA_GUIDE_CATALOG.find((x) => x.id === targetId);
+          const exBtn = document.createElement('button');
+          exBtn.id = `btn-exchange-cutting-${fl.id}`;
+          exBtn.className = 'opt-pill';
+          exBtn.style.marginTop = '6px';
+          exBtn.textContent = `🔄 3枝换「${targetEntry?.name || targetId}」`;
+          exBtn.addEventListener('click', () => {
+            ctx.onExchangeCutting!(fl.id, targetId);
+          });
+          item.appendChild(exBtn);
+        }
         list.appendChild(item);
       }
       card.appendChild(list);

@@ -55,12 +55,12 @@ export const GRADUATION_TOAST_TEXT =
 export const STEP_PLAIN_GUIDE: readonly GenesisStepPlainGuide[] = [
   {
     step: 1,
-    title: '第 1 步 · 选缸体与远景',
-    plainSubtitle: '挑一个喜欢的玻璃方缸，再选一片窗外森林当作它的背景气氛。',
-    gestureHint: '👇 点选下方选项即可实时预览缸体与远景光影',
+    title: '第 1 步 · 选缸体与展台',
+    plainSubtitle: '挑一个喜欢的玻璃方缸，再选一款衬托它的桌面展台风格。',
+    gestureHint: '👇 点选下方选项即可实时预览缸体与展台质感',
     optionGroups: [
-      { label: '① 挑一个玻璃缸', hint: '决定水深、透气感与桌面支架造型' },
-      { label: '② 选一片远方森林', hint: '设定晨雾、正午阳光或幽林夜色' },
+      { label: '① 挑一个玻璃缸', hint: '决定水深、透气感与顶盖造型' },
+      { label: '② 选桌面展台风格', hint: '搭配浅原木、微水泥或黑曜石底座' },
     ],
   },
   {

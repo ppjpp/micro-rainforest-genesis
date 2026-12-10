@@ -76,6 +76,12 @@ export function getRecipeWaterY(enclosure: EnclosureType): number {
   return enclosure === 'deep_stream' ? 198 : WATER_Y;
 }
 
+export function resolveBackdropMoodForHardscape(hardscape: HardscapeType): BackdropMood {
+  if (hardscape === 'seiryu_cliff') return 'azure_cavern';
+  if (hardscape === 'lava_cavern') return 'starlight_grotto';
+  return 'emerald_mist';
+}
+
 export function computeBaseHumidity(recipe: Pick<WorldRecipe, 'enclosure' | 'lidOpenPct'>): number {
   if (recipe.enclosure === 'open') return 62;
   if (recipe.enclosure === 'deep_stream') return 76;

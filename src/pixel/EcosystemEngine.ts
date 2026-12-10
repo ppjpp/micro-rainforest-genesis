@@ -5,6 +5,7 @@ import {
   stepAmphibiousCritters,
   type AmphibiousCritter,
 } from '../engine/AmphibiousCritters';
+import { getSpeciesFoodInterest } from '../engine/SpeciesEcology';
 import type { RareHighlightId } from '../engine/CareMomentum';
 import type { ForestReactionCue } from '../engine/CutsceneDirector';
 import {
@@ -418,6 +419,12 @@ export const STEP6_FLORA_CAPS: Record<StarterFloraId, number> = {
   carpet: 5,
 };
 
+export const PLAY_MAX_STEMS = 18;
+export const PLAY_MAX_STEMS_PER_SPECIES = 6;
+export const PLAY_MAX_VINES = 8;
+export const PLAY_STEM_MIN_SPACING_PX = 14;
+export const PLAY_VINE_MIN_SPACING_PX = 18;
+
 export interface FloraLayoutSnapshot {
   hasBromeliad: boolean;
   bromeliadPos: { x: number; y: number };
@@ -458,6 +465,7 @@ export class EcosystemEngine {
   public dissolvedPelletCount = 0;
   public eatenFeedEvents: Array<{ species: string; foodType: 'pellet' | 'fly' }> = [];
   public speciesSpeedMult: Record<string, number> = {};
+  public speciesSatiety: Record<string, number> = {};
   public frogFloraBonus = 0;
   public waterSource: WaterSourceType = 'rainwater';
   public focalFeature: FocalFeature = 'tiered_falls';
@@ -484,6 +492,9 @@ export class EcosystemEngine {
   public frogBathingCount = 0;
   public lastCutSpeciesCounts: Record<string, number> = {};
   public prunedCount = 0;
+  public lastUprootedCount = 0;
+  public lastShapedCount = 0;
+  public lastPlantRejectReason: string | null = null;
   public hasTadpole = false;
   public hasTreeFrog = true;
   public hasDendrobium = true;
@@ -1543,15 +1554,44 @@ export class EcosystemEngine {
   public cutAlongSegment(x0: number, y0: number, x1: number, y1: number): number {
     let cuts = 0;
     this.lastCutSpeciesCounts = {};
+    this.lastUprootedCount = 0;
+    this.lastShapedCount = 0;
     const hitRadiusSq = 38;
 
-    for (const p of this.stems) {
-      if (p.segments <= 1) continue;
+    for (let i = this.stems.length - 1; i >= 0; i--) {
+      const p = this.stems[i];
       const pts = getStemJoints(p, this.elapsed, this.windWaveX, this.windEnergy);
+      if (p.segments <= 2) {
+        for (let s = 0; s < pts.length; s++) {
+          const pt = pts[s];
+          if (distPointToSegSq(pt.x, pt.y, x0, y0, x1, y1) <= hitRadiusSq) {
+            this.stems.splice(i, 1);
+            this.cutFragments.push({
+              kind: 'water',
+              color: p.species === 'rotala' ? '#a82c42' : '#2b6b35',
+              tipColor: p.species === 'rotala' ? '#ff828c' : '#80c250',
+              x: pt.x,
+              y: pt.y,
+              vx: (Math.random() - 0.5) * 9,
+              vy: -16 - Math.random() * 8,
+              len: Math.max(6, Math.min(18, p.segments * p.segLen)),
+              age: 0,
+              life: 14,
+              phase: Math.random() * 6.28,
+            });
+            this.lastCutSpeciesCounts[p.species] = (this.lastCutSpeciesCounts[p.species] || 0) + 1;
+            this.lastUprootedCount++;
+            cuts++;
+            break;
+          }
+        }
+        continue;
+      }
       for (let s = 2; s < pts.length; s++) {
         const pt = pts[s];
         if (distPointToSegSq(pt.x, pt.y, x0, y0, x1, y1) <= hitRadiusSq) {
-          const cutSegs = p.segments - (s - 1);
+          const origSegs = p.segments;
+          const cutSegs = origSegs - (s - 1);
           p.segments = Math.max(1, s - 1);
           p.regrowTimer = 8.0;
           this.cutFragments.push({
@@ -1567,20 +1607,51 @@ export class EcosystemEngine {
             life: 14,
             phase: Math.random() * 6.28,
           });
-          this.lastCutSpeciesCounts[p.species] = (this.lastCutSpeciesCounts[p.species] || 0) + 1;
+          if (origSegs >= 5 && cutSegs >= 2) {
+            this.lastCutSpeciesCounts[p.species] = (this.lastCutSpeciesCounts[p.species] || 0) + 1;
+          } else {
+            this.lastShapedCount++;
+          }
           cuts++;
           break;
         }
       }
     }
 
-    for (const v of this.vines) {
-      if (v.segments <= 2) continue;
+    for (let i = this.vines.length - 1; i >= 0; i--) {
+      const v = this.vines[i];
       const pts = getVineJoints(v, this.elapsed, this.windWaveX, this.windEnergy);
+      if (v.segments <= 3) {
+        for (let s = 0; s < pts.length; s++) {
+          const pt = pts[s];
+          if (distPointToSegSq(pt.x, pt.y, x0, y0, x1, y1) <= hitRadiusSq) {
+            this.vines.splice(i, 1);
+            this.cutFragments.push({
+              kind: 'air',
+              color: '#2b6b35',
+              tipColor: '#80c250',
+              x: pt.x,
+              y: pt.y,
+              vx: (Math.random() - 0.5) * 16 + this.windEnergy * 20,
+              vy: 18,
+              len: Math.max(6, Math.min(18, v.segments * v.segLen)),
+              age: 0,
+              life: 12,
+              phase: Math.random() * 6.28,
+            });
+            this.lastCutSpeciesCounts.fern_vine = (this.lastCutSpeciesCounts.fern_vine || 0) + 1;
+            this.lastUprootedCount++;
+            cuts++;
+            break;
+          }
+        }
+        continue;
+      }
       for (let s = 2; s < pts.length; s++) {
         const pt = pts[s];
         if (distPointToSegSq(pt.x, pt.y, x0, y0, x1, y1) <= hitRadiusSq) {
-          const cutSegs = v.segments - (s - 1);
+          const origSegs = v.segments;
+          const cutSegs = origSegs - (s - 1);
           v.segments = Math.max(2, s - 1);
           v.regrowTimer = 10.0;
           this.cutFragments.push({
@@ -1596,7 +1667,11 @@ export class EcosystemEngine {
             life: 12,
             phase: Math.random() * 6.28,
           });
-          this.lastCutSpeciesCounts.fern_vine = (this.lastCutSpeciesCounts.fern_vine || 0) + 1;
+          if (origSegs >= 6 && cutSegs >= 2) {
+            this.lastCutSpeciesCounts.fern_vine = (this.lastCutSpeciesCounts.fern_vine || 0) + 1;
+          } else {
+            this.lastShapedCount++;
+          }
           cuts++;
           break;
         }
@@ -1629,8 +1704,37 @@ export class EcosystemEngine {
     return count;
   }
 
-  public plantAt(wx: number, wy: number, species: StemSpecies): boolean {
-    if (wy < this.waterY + 4 || wx < 24 || wx > WORLD_W - 24) return false;
+  public plantAt(
+    wx: number,
+    wy: number,
+    species: StemSpecies,
+    options?: { bypassPlayLimits?: boolean }
+  ): boolean {
+    this.lastPlantRejectReason = null;
+    if (wy < this.waterY + 4 || wx < 24 || wx > WORLD_W - 24) {
+      this.lastPlantRejectReason = '请点击水面以下河沙处种草';
+      return false;
+    }
+    if (!options?.bypassPlayLimits) {
+      if (this.stems.length >= PLAY_MAX_STEMS) {
+        this.lastPlantRejectReason = `底床水草已满 (${this.stems.length}/${PLAY_MAX_STEMS} 丛)，先对矮株再剪一刀疏株或直接作枯叶吧`;
+        return false;
+      }
+      let sameCount = 0;
+      for (let i = 0; i < this.stems.length; i++) {
+        if (this.stems[i].species === species) sameCount++;
+      }
+      if (sameCount >= PLAY_MAX_STEMS_PER_SPECIES) {
+        this.lastPlantRejectReason = `该品种水草已达 ${PLAY_MAX_STEMS_PER_SPECIES} 丛上限，可换种其他品种或直接作枯叶`;
+        return false;
+      }
+      for (let i = 0; i < this.stems.length; i++) {
+        if (Math.abs(this.stems[i].x - wx) < PLAY_STEM_MIN_SPACING_PX) {
+          this.lastPlantRejectReason = '这处太挤啦，挪开一点再插或先对矮株再剪一刀疏株';
+          return false;
+        }
+      }
+    }
     const baseY = this.sandAt(wx);
     const maxSegments = species === 'vallisneria' ? 13 : species === 'rotala' ? 12 : species === 'anubias' ? 3 : 2;
     this.stems.push({
@@ -1662,10 +1766,30 @@ export class EcosystemEngine {
     return true;
   }
 
-  public plantVineAt(wx: number, wy: number): boolean {
-    if (wy >= this.waterY - 14 || wx < 24 || wx > WORLD_W - 24) return false;
+  public plantVineAt(wx: number, wy: number, options?: { bypassPlayLimits?: boolean }): boolean {
+    this.lastPlantRejectReason = null;
+    if (wy >= this.waterY - 14 || wx < 24 || wx > WORLD_W - 24) {
+      this.lastPlantRejectReason = '请点击沉木底缘或岩壁下方悬垂定植';
+      return false;
+    }
     const under = this.undersidePointAt(wx, wy, 48);
-    if (!under || under.y < 32 || under.y >= this.waterY - 18) return false;
+    if (!under || under.y < 32 || under.y >= this.waterY - 18) {
+      this.lastPlantRejectReason = '请点击沉木底缘或岩壁下方悬垂定植';
+      return false;
+    }
+    if (!options?.bypassPlayLimits) {
+      if (this.vines.length >= PLAY_MAX_VINES) {
+        this.lastPlantRejectReason = `悬垂藤蔓已满 (${this.vines.length}/${PLAY_MAX_VINES} 藤)，先剪短株疏藤或直接作枯叶吧`;
+        return false;
+      }
+      for (let i = 0; i < this.vines.length; i++) {
+        const v = this.vines[i];
+        if (Math.hypot(v.x - under.x, v.anchorY - under.y) < PLAY_VINE_MIN_SPACING_PX) {
+          this.lastPlantRejectReason = '这里已经有垂藤啦，换一处木石底缘再挂吧';
+          return false;
+        }
+      }
+    }
     this.vines.push({
       id: this.nextId++,
       x: under.x,
@@ -1755,7 +1879,7 @@ export class EcosystemEngine {
     }
     const stemSp: StemSpecies = species === 'carpet' ? 'anubias' : species;
     const defaultX = stemSp === 'rotala' ? 144 : stemSp === 'vallisneria' ? 256 : 214;
-    this.plantAt(defaultX, this.waterY + 24, stemSp);
+    this.plantAt(defaultX, this.waterY + 24, stemSp, { bypassPlayLimits: true });
   }
 
   public removeStep6FloraSpecies(species: StarterFloraId): void {
@@ -1892,7 +2016,7 @@ export class EcosystemEngine {
           hint: `该水草已达美观上限 (${cap}/${cap} 丛)，已为你调整最后一丛的位置`,
         };
       }
-      this.plantAt(cx, Math.max(this.waterY + 10, wy), sp);
+      this.plantAt(cx, Math.max(this.waterY + 10, wy), sp, { bypassPlayLimits: true });
       const nextCount = this.getStep6FloraCount(species);
       return {
         ok: true,
@@ -2283,7 +2407,7 @@ export class EcosystemEngine {
         st.regrowTimer -= sec;
         if (st.regrowTimer <= 0) {
           st.segments += 1;
-          st.regrowTimer = 9.0;
+          st.regrowTimer = 9.0 + Math.min(13.0, Math.max(0, this.stems.length - 12) * 2.1);
         }
       }
       if (this.lightBlend < 1.3 && this.greenWater < 0.35 && this.ammoniaLevel < 0.45 && st.segments >= 3) {
@@ -2326,7 +2450,7 @@ export class EcosystemEngine {
         v.regrowTimer -= sec;
         if (v.regrowTimer <= 0) {
           v.segments += 1;
-          v.regrowTimer = 11.0;
+          v.regrowTimer = 11.0 + Math.min(9.0, Math.max(0, this.vines.length - 5) * 3.0);
         }
       }
     }
@@ -2383,7 +2507,8 @@ export class EcosystemEngine {
           shoreLandings: this.hooks.getShoreLandings?.(),
           waterfallLedges: this.hooks.getWaterfallLedges?.(),
         },
-        this.speciesSpeedMult
+        this.speciesSpeedMult,
+        this.speciesSatiety
       );
     }
     this.updateMorpho(sec);
@@ -2624,9 +2749,10 @@ export class EcosystemEngine {
       f.vy *= Math.pow(0.25, sec);
       f.x = Math.max(24, Math.min(WORLD_W - 24, f.x + f.vx * sec));
       f.y = Math.max(28, Math.min(this.waterY - 10, f.y + f.vy * sec));
-      for (let ai = 0; ai < this.amphibiousCritters.length; ai++) {
+      const newtInterest = getSpeciesFoodInterest(this.speciesSatiety.fire_newt ?? 70);
+      for (let ai = 0; newtInterest > 0 && ai < this.amphibiousCritters.length; ai++) {
         const ac = this.amphibiousCritters[ai];
-        if (ac.species === 'fire_newt' && ac.y <= this.waterY + 10 && Math.hypot(f.x - ac.x, f.y - (ac.y - 4)) < 32) {
+        if (ac.species === 'fire_newt' && ac.y <= this.waterY + 10 && Math.hypot(f.x - ac.x, f.y - (ac.y - 4)) < 32 * newtInterest) {
           f.caught = true;
           this.eatenFeedEvents.push({ species: 'fire_newt', foodType: 'fly' });
           this.hooks.onTongueSnap?.();
@@ -2757,20 +2883,24 @@ export class EcosystemEngine {
     const shouldHide = isNight || toxicStress > 0.35 || this.humidityPct < 55;
 
     for (const f of this.frogs) {
-      const fSec = sec * (this.speciesSpeedMult[f.species === 'cobalt' ? 'cobalt_frog' : 'golden_frog'] ?? 1);
+      const frogSp = f.species === 'cobalt' ? 'cobalt_frog' : 'golden_frog';
+      const fSec = sec * (this.speciesSpeedMult[frogSp] ?? 1);
+      const frogInterest = getSpeciesFoodInterest(this.speciesSatiety[frogSp] ?? 70);
       f.blinkTimer -= fSec;
       if (f.blinkTimer <= -0.15) f.blinkTimer = 2.2 + Math.random() * 3.8;
 
       if (!shouldHide && f.state === 'idle') {
         f.isHiding = false;
         let nearestFly: FruitFly | null = null;
-        let bestDist = 72;
-        for (const fly of this.fruitFlies) {
-          if (fly.caught) continue;
-          const d = Math.hypot(fly.x - f.x, fly.y - (f.y - 6));
-          if (d < bestDist) {
-            bestDist = d;
-            nearestFly = fly;
+        if (frogInterest > 0) {
+          let bestDist = 72 * frogInterest;
+          for (const fly of this.fruitFlies) {
+            if (fly.caught) continue;
+            const d = Math.hypot(fly.x - f.x, fly.y - (f.y - 6));
+            if (d < bestDist) {
+              bestDist = d;
+              nearestFly = fly;
+            }
           }
         }
         if (nearestFly) {
@@ -2932,6 +3062,7 @@ export class EcosystemEngine {
 
   private updateTetras(sec: number): void {
     const toxicStress = this.getEffectiveToxicStress();
+    const tetraInterest = getSpeciesFoodInterest(this.speciesSatiety.tetra ?? 70);
     for (let i = 0; i < this.tetras.length; i++) {
       const t = this.tetras[i];
       if (t.flipCooldown > 0) t.flipCooldown = Math.max(0, t.flipCooldown - sec);
@@ -2940,13 +3071,15 @@ export class EcosystemEngine {
       let ay = 0;
 
       let targetPellet: FoodPellet | null = null;
-      let bestP = 96;
-      for (const pel of this.pellets) {
-        if (pel.eaten || pel.age >= 45 || pel.y < this.waterY + 2) continue;
-        const d = Math.hypot(pel.x - t.x, pel.y - t.y);
-        if (d < bestP) {
-          bestP = d;
-          targetPellet = pel;
+      let bestP = 96 * tetraInterest;
+      if (tetraInterest > 0) {
+        for (const pel of this.pellets) {
+          if (pel.eaten || pel.age >= 45 || pel.y < this.waterY + 2) continue;
+          const d = Math.hypot(pel.x - t.x, pel.y - t.y);
+          if (d < bestP) {
+            bestP = d;
+            targetPellet = pel;
+          }
         }
       }
 
@@ -2965,8 +3098,8 @@ export class EcosystemEngine {
             gravity: 0,
           });
         } else {
-          ax += ((targetPellet.x - t.x) / bestP) * 110;
-          ay += ((targetPellet.y - t.y) / bestP) * 85;
+          ax += ((targetPellet.x - t.x) / bestP) * (110 * tetraInterest);
+          ay += ((targetPellet.y - t.y) / bestP) * (85 * tetraInterest);
         }
       } else {
         let cohX = 0;
@@ -3026,7 +3159,7 @@ export class EcosystemEngine {
       t.vy += ay * sec;
       const spd = Math.hypot(t.vx, t.vy);
       const speedMult = this.speciesSpeedMult.tetra ?? 1;
-      const maxSpd = (targetPellet ? 54 : 34 + toxicStress * 26) * speedMult;
+      const maxSpd = (targetPellet ? 34 + 20 * tetraInterest : 34 + toxicStress * 26) * speedMult;
       const minSpd = 14 * speedMult;
       if (spd > maxSpd) {
         t.vx = (t.vx / spd) * maxSpd;
@@ -3059,6 +3192,9 @@ export class EcosystemEngine {
 
   private updateShrimps(sec: number): void {
     sec *= this.speciesSpeedMult.shrimp ?? 1;
+    const shrimpInterest = getSpeciesFoodInterest(this.speciesSatiety.shrimp ?? 70);
+    const decayingRange = 84 * Math.max(0.5, shrimpInterest);
+    const freshRange = shrimpInterest > 0 ? 58 * shrimpInterest : 0;
     for (const sh of this.shrimps) {
       sh.timer -= sec;
       const floorY = this.sandAt(sh.x) - 2;
@@ -3108,26 +3244,26 @@ export class EcosystemEngine {
         }
       } else {
         let nearPellet: FoodPellet | null = null;
-        let minD = 84;
+        let minD = Infinity;
         let foundDecaying = false;
         for (const p of this.pellets) {
           if (!p.settled || p.eaten) continue;
           const d = Math.abs(p.x - sh.x);
           const isDecaying = p.age >= 45;
-          if (isDecaying && d < 84) {
+          if (isDecaying && d < decayingRange) {
             if (!foundDecaying || d < minD) {
               foundDecaying = true;
               minD = d;
               nearPellet = p;
             }
-          } else if (!foundDecaying && d < Math.min(58, minD)) {
+          } else if (!foundDecaying && freshRange > 0 && d < Math.min(freshRange, minD)) {
             minD = d;
             nearPellet = p;
           }
         }
         if (nearPellet) {
           sh.facing = nearPellet.x >= sh.x ? 1 : -1;
-          sh.x += sh.facing * 20 * sec;
+          sh.x += sh.facing * (6 + 14 * Math.max(0.4, shrimpInterest)) * sec;
           if (minD < 5) {
             nearPellet.eaten = true;
             this.eatenFeedEvents.push({ species: 'shrimp', foodType: 'pellet' });
@@ -3184,6 +3320,7 @@ export class EcosystemEngine {
 
   private updateSnails(sec: number): void {
     sec *= this.speciesSpeedMult.snail ?? 1;
+    const snailInterest = getSpeciesFoodInterest(this.speciesSatiety.snail ?? 70);
     const mineralBoost = this.waterSource === 'spring_mineral' ? 1.25 : 1.0;
     for (const sn of this.snails) {
       if (sn.tuckTimer > 0) {
@@ -3221,7 +3358,7 @@ export class EcosystemEngine {
             snailPellet = p;
             break;
           }
-          if (!snailPellet) snailPellet = p;
+          if (snailInterest > 0 && !snailPellet) snailPellet = p;
         }
       }
       if (snailPellet) {

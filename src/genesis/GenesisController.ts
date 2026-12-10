@@ -5,6 +5,7 @@ import {
   cloneRecipe,
   computeRecipeChemistrySummary,
   createDefaultEmptyRecipe,
+  resolveBackdropMoodForHardscape,
   type BackdropMood,
   type DrainageType,
   type EnclosureType,
@@ -474,6 +475,7 @@ export class GenesisController {
 
   public setHardscape(hardscape: HardscapeType): void {
     this.recipe.hardscape = hardscape;
+    this.recipe.backdropMood = resolveBackdropMoodForHardscape(hardscape);
     this.step4HardscapeSelected = true;
     this.hardscapeDropTimer = 0.55;
     this.needsRebake = true;
