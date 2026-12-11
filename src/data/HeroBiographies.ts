@@ -223,11 +223,21 @@ export function breedNextGeneration(
   const dayLabel = formatDayPrefix(dayInt);
 
   const strippedBase =
-    parent.name.replace(/^小/, '').replace(/^星斑·/, '').split('·')[0] || parent.name;
+    parent.name.replace(/^(小|星斑·|金背·|霓虹·|血焰·|耀斑·)/, '').split('·')[0] || parent.name;
   let childName = '';
   const hasMutation = Boolean(mutationTag && mutationTag.trim().length > 0);
   if (hasMutation) {
-    childName = `星斑·${strippedBase}`;
+    const mutPrefix =
+      mutationTag === 'shrimp_goldback'
+        ? '金背·'
+        : mutationTag === 'tetra_neon_glow'
+          ? '霓虹·'
+          : mutationTag === 'rotala_crimson'
+            ? '血焰·'
+            : mutationTag === 'frog_starlight'
+              ? '星斑·'
+              : '耀斑·';
+    childName = `${mutPrefix}${strippedBase}`;
   } else if (nextGen === 1) {
     childName = `小${strippedBase}`;
   } else {

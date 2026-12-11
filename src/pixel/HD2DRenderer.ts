@@ -1160,16 +1160,30 @@ export class HD2DRenderer {
       isBlue &&
       this.phase4Overlay &&
       this.phase4Overlay.unlockedMutations.indexOf('frog_starlight') !== -1;
-    const canUseHiDefFrog = (f.state === 'idle' || f.state === 'crouch') && f.blinkTimer >= 0;
+    const canUseHiDefFrog =
+      (f.state === 'idle' || f.state === 'crouch' || f.state === 'stalk' || f.state === 'bathing') &&
+      f.blinkTimer >= 0;
     const hiFrogCanvas = canUseHiDefFrog
       ? renderHiDefFaunaCanvas(hasStarlight ? HID_FROG_COBALT_STARLIGHT : isBlue ? HID_FROG_COBALT : HID_FROG_GOLDEN)
       : null;
     const starFrog =
-      !hiFrogCanvas && hasStarlight && f.state === 'idle' && f.blinkTimer >= 0
+      !hiFrogCanvas && hasStarlight && f.blinkTimer >= 0
         ? renderRareCritterAsset(FROG_STARLIGHT_IDLE)
         : null;
     ctx.save();
     if (satVis.satAlpha < 1) ctx.globalAlpha *= satVis.satAlpha;
+    if (hasStarlight) {
+      const pulse = 0.55 + 0.45 * Math.sin(this.eco.elapsed * 3.4 + f.x * 0.08);
+      const auraR = 9 + pulse * 2.5;
+      const auraGrad = ctx.createRadialGradient(fx, fy - 6, 1, fx, fy - 6, auraR);
+      auraGrad.addColorStop(0, `rgba(125, 249, 255, ${(0.26 + pulse * 0.14).toFixed(2)})`);
+      auraGrad.addColorStop(0.55, `rgba(116, 86, 255, ${(0.16 + pulse * 0.08).toFixed(2)})`);
+      auraGrad.addColorStop(1, 'rgba(72, 42, 180, 0)');
+      ctx.fillStyle = auraGrad;
+      ctx.beginPath();
+      ctx.arc(fx, fy - 6, auraR, 0, Math.PI * 2);
+      ctx.fill();
+    }
     if (scaleX !== 1 || scaleY !== 1) {
       ctx.translate(fx, fy);
       ctx.scale(scaleX, scaleY);
@@ -1182,8 +1196,19 @@ export class HD2DRenderer {
     } else {
       this.drawSprite(ctx, frame, fx, fy);
     }
+    if (hasStarlight) {
+      const tw = this.eco.elapsed * 4.2 + f.x * 0.13;
+      const mx1 = Math.round(fx + Math.cos(tw) * 6);
+      const my1 = Math.round(fy - 10 + Math.sin(tw * 1.3) * 2.2);
+      const mx2 = Math.round(fx - Math.cos(tw * 0.8) * 5);
+      const my2 = Math.round(fy - 5 - Math.sin(tw) * 2.0);
+      ctx.fillStyle = 'rgba(255, 245, 165, 0.9)';
+      ctx.fillRect(mx1, my1, 1, 1);
+      ctx.fillStyle = 'rgba(130, 250, 255, 0.85)';
+      ctx.fillRect(mx2, my2, 1, 1);
+    }
     if (f.state !== 'leap' && f.state !== 'sleep' && Math.sin(this.eco.elapsed * 3.2 + f.x * 0.1) > 0.35) {
-      ctx.fillStyle = isBlue ? 'rgba(155, 226, 255, 0.72)' : 'rgba(255, 233, 125, 0.72)';
+      ctx.fillStyle = hasStarlight ? 'rgba(255, 243, 161, 0.88)' : isBlue ? 'rgba(155, 226, 255, 0.72)' : 'rgba(255, 233, 125, 0.72)';
       ctx.fillRect(Math.round(fx + f.facing * 2) - 1, Math.round(fy - 3), 2, 1);
     }
     if (this.eco.lightBlend > 1.25 && f.state !== 'sleep' && f.blinkTimer >= 0) {
@@ -2013,10 +2038,14 @@ export class HD2DRenderer {
             this.drawSprite(ctx, sh.facing === 1 ? pair.right : pair.left, sx, sy);
           }
         }
+        if (hasGoldback && idx % 2 === 0 && Math.sin(t * 4.8 + sh.phase) > 0.15) {
+          ctx.fillStyle = 'rgba(255, 240, 120, 0.9)';
+          ctx.fillRect(Math.round(sx - sh.facing * 1), Math.round(sy - 5), 3, 1);
+        }
         const antWave = Math.sin(t * 7.5 + sh.phase) > 0 ? -1 : 0;
         const antX = Math.round(sx + sh.facing * 5);
         const antY = Math.round(sy - 4 + antWave);
-        ctx.fillStyle = 'rgba(255, 214, 198, 0.56)';
+        ctx.fillStyle = hasGoldback && idx % 2 === 0 ? 'rgba(255, 238, 150, 0.82)' : 'rgba(255, 214, 198, 0.56)';
         ctx.fillRect(antX, antY, 2, 1);
         ctx.fillRect(antX + sh.facing * 2, antY - 1, 1, 1);
         if (sh.mode !== 'flee') {

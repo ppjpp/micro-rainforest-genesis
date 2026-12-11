@@ -860,11 +860,34 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
         empty.textContent = '当前缸内暂未迎入首批生灵，开启开缸或放入鱼虾蛙后将自动生成个体小传。';
         list.appendChild(empty);
       } else {
-        const enriched = rawBios.map((b, idx) => ({
-          b,
-          idx,
-          status: ctx.getHeroLiveStatus(b.species),
-        }));
+        const maxGenBySpecies = new Map<string, number>();
+        for (let i = 0; i < rawBios.length; i++) {
+          const normSp = ctx.normalizePortraitSpeciesId(rawBios[i].species);
+          const prev = maxGenBySpecies.get(normSp) ?? -1;
+          if (rawBios[i].gen > prev) maxGenBySpecies.set(normSp, rawBios[i].gen);
+        }
+
+        const enriched = rawBios.map((b, idx) => {
+          const normSp = ctx.normalizePortraitSpeciesId(b.species);
+          const isSuperseded = b.gen < (maxGenBySpecies.get(normSp) ?? b.gen);
+          const liveStatus = ctx.getHeroLiveStatus(b.species);
+          const status: HeroLiveStatus = isSuperseded
+            ? {
+                ...liveStatus,
+                inTank: false,
+                count: 0,
+                berriedCount: 0,
+                satietyPct: null,
+                isHungry: false,
+                moodTone: 'away',
+                moodLabel: '先代谱系',
+                activityText: '血脉已传至后代，留存于博物志谱系',
+                careAlert: null,
+                recommendedFeed: null,
+              }
+            : liveStatus;
+          return { b, idx, status };
+        });
 
         const activeSpeciesSet = new Set<string>();
         const countedSpeciesSet = new Set<string>();

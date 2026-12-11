@@ -77,7 +77,7 @@ describe('HeroBiographies', () => {
 
     const mutant = breedNextGeneration(f1, 30, '荧光星斑');
     expect(mutant.gen).toBe(2);
-    expect(mutant.name).toBe('星斑·蓝宝');
+    expect(mutant.name).toBe('耀斑·蓝宝');
     expect(mutant.mutationTag).toBe('荧光星斑');
     expect(mutant.seenByUser).toBe(false);
     expect(mutant.events).toHaveLength(2);
@@ -121,7 +121,7 @@ describe('HeroBiographies', () => {
     expect(summary[0]).toContain('第 21 日');
     expect(summary[0]).toContain('pH 6.5');
     expect(summary[1]).toContain('7 / 18');
-    expect(summary[2]).toContain('星斑·蓝宝');
+    expect(summary[2]).toContain('耀斑·蓝宝');
     expect(summary[2]).toContain('琥珀金瞳');
   });
 });

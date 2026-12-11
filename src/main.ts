@@ -4515,11 +4515,36 @@ function bootstrap(): void {
           showToast(`⚠️ ${ce}`);
         }
         if (lcRes.newFledglingsCount > 0 && heroBios.length > 0) {
-          const parentBio =
-            heroBios.find((b) => b.species === 'cobalt_dart' || b.species === 'golden_dart') ?? heroBios[0];
-          const mutForChild = mutationsUnlocked.find((m) =>
-            parentBio.species.indexOf('shrimp') !== -1 ? m.indexOf('shrimp') !== -1 : m.indexOf('frog') !== -1
-          );
+          const hasCobaltInTank = eco.frogs.some((f) => f.species === 'cobalt');
+          const hasGoldenInTank = eco.frogs.some((f) => f.species === 'golden');
+          const latestBySp = (sp: string): HeroRecord | undefined => {
+            let best: HeroRecord | undefined;
+            for (let i = 0; i < heroBios.length; i++) {
+              if (heroBios[i].species === sp && (!best || heroBios[i].gen > best.gen)) {
+                best = heroBios[i];
+              }
+            }
+            return best;
+          };
+          const cobaltParent = hasCobaltInTank ? latestBySp('cobalt_dart') : undefined;
+          const goldenParent = hasGoldenInTank ? latestBySp('golden_dart') : undefined;
+          let parentBio: HeroRecord;
+          if (cobaltParent && goldenParent) {
+            parentBio =
+              goldenParent.gen < cobaltParent.gen
+                ? goldenParent
+                : cobaltParent.gen < goldenParent.gen
+                  ? cobaltParent
+                  : Math.floor(simDay) % 2 === 0
+                    ? cobaltParent
+                    : goldenParent;
+          } else {
+            parentBio = cobaltParent ?? goldenParent ?? heroBios[0];
+          }
+          const mutForChild =
+            parentBio.species === 'cobalt_dart'
+              ? mutationsUnlocked.find((m) => m === 'frog_starlight')
+              : undefined;
           const child = breedNextGeneration(parentBio, simDay, mutForChild);
           heroBios = [child].concat(heroBios).slice(0, 24);
           eco.grantBreathingHalo(child.species);
@@ -4548,6 +4573,19 @@ function bootstrap(): void {
         session.careMomentumState = shrimpRes.nextState;
         eco.syncBerriedShrimps(shrimpRes.berriedTargetCount);
         if (shrimpRes.hatchedCount > 0 && eco.spawnBabyShrimp(SHRIMP_BREED_CAP) && shrimpRes.eventMessage) {
+          let latestShrimp: HeroRecord | undefined;
+          for (let i = 0; i < heroBios.length; i++) {
+            const b = heroBios[i];
+            if ((b.species === 'cherry_shrimp' || b.species === 'shrimp') && (!latestShrimp || b.gen > latestShrimp.gen)) {
+              latestShrimp = b;
+            }
+          }
+          if (latestShrimp && simDay - latestShrimp.bornDay >= 6) {
+            const shrimpMut = mutationsUnlocked.find((m) => m === 'shrimp_goldback');
+            const shrimpChild = breedNextGeneration(latestShrimp, simDay, shrimpMut);
+            heroBios = [shrimpChild].concat(heroBios).slice(0, 24);
+            eco.grantBreathingHalo('cherry_shrimp');
+          }
           showToast(`🦐 ${shrimpRes.eventMessage}`);
         }
 
