@@ -44,7 +44,7 @@ export const ZH_MESSAGES = {
   'cc.worldMenu': '世界存档',
   'cc.worldSlotSub': '槽位 #{slot} · D{day}',
   'cc.pureObserve': '纯享壁纸',
-  'cc.pureObserveSub': '隐藏全部控件',
+  'cc.pureObserveSub': '横屏全景 · 隐藏控件',
   'cc.pureExit': '退出纯享',
 
   'common.close': '关闭',

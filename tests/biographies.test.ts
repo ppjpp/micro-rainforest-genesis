@@ -2,8 +2,10 @@ import { describe, it, expect } from 'vitest';
 import {
   MAX_HERO_RECORDS,
   MAX_HERO_EVENTS,
+  MAX_HERO_GEN,
   createStarterHeroBios,
   appendHeroMilestone,
+  canBreedNextGeneration,
   breedNextGeneration,
   formatFieldCardSummary,
   translateSpeciesName,
@@ -82,6 +84,14 @@ describe('HeroBiographies', () => {
     expect(mutant.seenByUser).toBe(false);
     expect(mutant.events).toHaveLength(2);
     expect(mutant.events[1]).toContain('荧光星斑');
+
+    expect(MAX_HERO_GEN).toBe(3);
+    expect(canBreedNextGeneration(f2)).toBe(true);
+    const f3 = breedNextGeneration(f2, 36);
+    expect(f3.gen).toBe(3);
+    expect(canBreedNextGeneration(f3)).toBe(false);
+    const clamped = breedNextGeneration(f3, 48);
+    expect(clamped.gen).toBe(MAX_HERO_GEN);
   });
 
   it('translates species names, mutation tags, stories, and tracks unseen arrivals', () => {

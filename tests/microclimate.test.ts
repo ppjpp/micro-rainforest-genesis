@@ -126,4 +126,66 @@ describe('MicroClimateLoop crisis evolution & F2 mutations', () => {
     });
     expect(withGreen).toBeLessThan(withoutGreen);
   });
+
+  it('unlocks shrimp_snow in cool clear low-NO3 water and snail_ivory in warm tannin clean water', () => {
+    const snowRes = stepMicroClimate(
+      makeBaseInput({
+        simDay: 10,
+        sweetSpotStreakDays: 3,
+        tempC: 21.5,
+        no3: 10,
+        tanninLevel: 0.12,
+        shrimpCount: 6,
+      })
+    );
+    expect(snowRes.newlyUnlockedMutations).toContain('shrimp_snow');
+
+    const ivoryRes = stepMicroClimate(
+      makeBaseInput({
+        simDay: 10,
+        sweetSpotStreakDays: 3,
+        tempC: 24,
+        no3: 12,
+        nh3: 0.03,
+        doMgL: 7.8,
+        tanninLevel: 0.35,
+        snailCount: 2,
+      })
+    );
+    expect(ivoryRes.newlyUnlockedMutations).toContain('snail_ivory');
+  });
+
+  it('enforces explicit streak and species gates for frog_starlight and rotala_crimson', () => {
+    const noStreak = stepMicroClimate(
+      makeBaseInput({
+        simDay: 12,
+        humidityPct: 82,
+        nh3: 0.02,
+        no3: 10,
+        doMgL: 8.4,
+        lighting: 'night',
+        tanninLevel: 0.45,
+        mossCoverage: 0.6,
+      })
+    );
+    expect(noStreak.newlyUnlockedMutations).toHaveLength(0);
+
+    const missingSpecies = stepMicroClimate(
+      makeBaseInput({
+        simDay: 12,
+        sweetSpotStreakDays: 3,
+        humidityPct: 82,
+        nh3: 0.02,
+        no3: 10,
+        doMgL: 8.4,
+        lighting: 'night',
+        tanninLevel: 0.45,
+        mossCoverage: 0.6,
+        frogCount: 0,
+        rotalaCount: 0,
+      })
+    );
+    expect(missingSpecies.newlyUnlockedMutations).not.toContain('frog_starlight');
+    expect(missingSpecies.newlyUnlockedMutations).not.toContain('rotala_crimson');
+  });
 });

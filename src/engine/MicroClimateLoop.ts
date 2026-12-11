@@ -21,6 +21,8 @@ export interface MicroClimateInput {
   shrimpCount: number;
   snailCount: number;
   tetraCount?: number;
+  frogCount?: number;
+  rotalaCount?: number;
   floatingPlantCover: number;
   woodBiofilm: number;
   currentCrises: MicroClimateCrises;
@@ -175,17 +177,42 @@ export function stepMicroClimate(input: MicroClimateInput): MicroClimateResult {
   // 6. F2 rare color-morph mutation unlocking under sustained golden sweet spot + active care momentum
   const existing = new Set<string>(input.unlockedMutations ?? []);
   const newlyUnlockedMutations: string[] = [];
-  const streakReady = (input.sweetSpotStreakDays ?? (input.simDay >= 7 ? 3 : 0)) >= 2;
+  const streakReady = (input.sweetSpotStreakDays ?? 0) >= 2;
   const careGate = input.hasCareMomentum !== false;
   if (careGate && sweetSpotScore >= 82 && input.simDay >= 7 && streakReady) {
     if (!existing.has('shrimp_goldback') && input.shrimpCount >= 4 && input.doMgL >= 7.8) {
       newlyUnlockedMutations.push('shrimp_goldback');
     }
-    if (!existing.has('rotala_crimson') && (input.tanninLevel ?? 0) >= 0.35 && input.nh3 <= 0.1) {
+    if (
+      !existing.has('shrimp_snow') &&
+      input.shrimpCount >= 4 &&
+      input.tempC <= 22.5 &&
+      input.no3 <= 14 &&
+      (input.tanninLevel ?? 0) <= 0.25
+    ) {
+      newlyUnlockedMutations.push('shrimp_snow');
+    }
+    if (
+      !existing.has('snail_ivory') &&
+      input.snailCount >= 1 &&
+      input.no3 <= 18 &&
+      input.nh3 <= 0.08 &&
+      input.doMgL >= 7.4 &&
+      (input.tanninLevel ?? 0) >= 0.25
+    ) {
+      newlyUnlockedMutations.push('snail_ivory');
+    }
+    if (
+      !existing.has('rotala_crimson') &&
+      (input.rotalaCount === undefined || input.rotalaCount >= 1) &&
+      (input.tanninLevel ?? 0) >= 0.35 &&
+      input.nh3 <= 0.1
+    ) {
       newlyUnlockedMutations.push('rotala_crimson');
     }
     if (
       !existing.has('frog_starlight') &&
+      (input.frogCount === undefined || input.frogCount >= 1) &&
       (input.lighting === 'night' || (input.mossCoverage ?? 0) >= 0.5) &&
       input.humidityPct >= 75
     ) {

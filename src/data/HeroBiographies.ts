@@ -1,5 +1,6 @@
 export const MAX_HERO_RECORDS = 24;
 export const MAX_HERO_EVENTS = 12;
+export const MAX_HERO_GEN = 3;
 
 export type HeroSpeciesId =
   | 'cobalt_dart'
@@ -14,7 +15,9 @@ export type HeroSpeciesId =
   | 'glow_limpet'
   | 'glass_frog'
   | 'morpho'
-  | 'treefrog';
+  | 'treefrog'
+  | 'otocinclus'
+  | 'amano_shrimp';
 
 export interface HeroRecord {
   uid: string;
@@ -49,6 +52,8 @@ const SPECIES_NAME_POOLS: Record<string, readonly string[]> = {
   glass_frog: ['晶心', '露影', '澄空', '夜珀'],
   morpho: ['幽蝶', '蓝羽', '森翼', '幻彩'],
   treefrog: ['翠影', '夜鸣', '绿叶', '眠枝'],
+  otocinclus: ['青吸', '溪影', '净叶', '小精'],
+  amano_shrimp: ['大和', '晶须', '清藻', '白羽'],
 };
 
 const SPECIES_ALIAS_MAP: Record<string, HeroSpeciesId> = {
@@ -71,6 +76,10 @@ const SPECIES_ALIAS_MAP: Record<string, HeroSpeciesId> = {
   glass_frog: 'glass_frog',
   morpho: 'morpho',
   treefrog: 'treefrog',
+  otocinclus: 'otocinclus',
+  oto: 'otocinclus',
+  amano: 'amano_shrimp',
+  amano_shrimp: 'amano_shrimp',
 };
 
 const SPECIES_CN_MAP: Record<string, string> = {
@@ -83,6 +92,8 @@ const SPECIES_CN_MAP: Record<string, string> = {
   vampire_crab: '吸血鬼小泽蟹',
   fire_newt: '东方红腹蝾螈',
   stiphodon_goby: '攀岩吸盘虾虎',
+  otocinclus: '小精灵鱼',
+  amano_shrimp: '大和藻虾',
   glow_limpet: '夜光溪螺',
   glass_frog: '透明玻璃蛙',
   morpho: '蓝闪蝶',
@@ -213,30 +224,38 @@ export function appendHeroMilestone(
   return next;
 }
 
+export function canBreedNextGeneration(parent: HeroRecord): boolean {
+  return Math.floor(parent.gen) < MAX_HERO_GEN;
+}
+
 export function breedNextGeneration(
   parent: HeroRecord,
   simDay: number,
   mutationTag?: string
 ): HeroRecord {
-  const nextGen = Math.max(1, Math.floor(parent.gen) + 1);
+  const nextGen = Math.min(MAX_HERO_GEN, Math.max(1, Math.floor(parent.gen) + 1));
   const dayInt = Math.max(1, Math.round(simDay));
   const dayLabel = formatDayPrefix(dayInt);
 
   const strippedBase =
-    parent.name.replace(/^(小|星斑·|金背·|霓虹·|血焰·|耀斑·)/, '').split('·')[0] || parent.name;
+    parent.name.replace(/^(小|星斑·|金背·|玉白·|象牙·|霓虹·|血焰·|耀斑·)/, '').split('·')[0] || parent.name;
   let childName = '';
   const hasMutation = Boolean(mutationTag && mutationTag.trim().length > 0);
   if (hasMutation) {
     const mutPrefix =
       mutationTag === 'shrimp_goldback'
         ? '金背·'
-        : mutationTag === 'tetra_neon_glow'
-          ? '霓虹·'
-          : mutationTag === 'rotala_crimson'
-            ? '血焰·'
-            : mutationTag === 'frog_starlight'
-              ? '星斑·'
-              : '耀斑·';
+        : mutationTag === 'shrimp_snow'
+          ? '玉白·'
+          : mutationTag === 'snail_ivory'
+            ? '象牙·'
+            : mutationTag === 'tetra_neon_glow'
+              ? '霓虹·'
+              : mutationTag === 'rotala_crimson'
+                ? '血焰·'
+                : mutationTag === 'frog_starlight'
+                  ? '星斑·'
+                  : '耀斑·';
     childName = `${mutPrefix}${strippedBase}`;
   } else if (nextGen === 1) {
     childName = `小${strippedBase}`;

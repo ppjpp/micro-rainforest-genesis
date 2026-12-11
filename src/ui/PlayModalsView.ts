@@ -1154,9 +1154,13 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
               ? ctx.eco.hasBromeliad
               : fl.id === 'orchid'
                 ? ctx.eco.hasDendrobium
-                : fl.id === 'fern_vine'
-                  ? ctx.eco.vines.length > 0
-                  : ctx.eco.stems.some((s) => s.species === fl.id);
+                : fl.id === 'monstera'
+                  ? ctx.eco.monsteraLeaves.length > 0
+                  : fl.id === 'pitcher'
+                    ? ctx.eco.pitcherPlants.length > 0
+                    : fl.id === 'fern_vine'
+                      ? ctx.eco.vines.length > 0
+                      : ctx.eco.stems.some((s) => s.species === fl.id);
         const item = document.createElement('div');
         item.className = `wonder-item${count > 0 || isInTank ? ' unlocked' : ''}`;
         const ft = document.createElement('div');
@@ -1362,6 +1366,8 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
       { id: 'orchid', label: '🦋补石斛兰', wx: 188, wy: 122 },
       { id: 'bromeliad', label: '🌺补积水凤梨', wx: 360, wy: 146 },
       { id: 'flytrap', label: '🪲补捕蝇草', wx: 264, wy: 186 },
+      { id: 'monstera', label: '🌿补龟背竹', wx: 52, wy: 74 },
+      { id: 'pitcher', label: '🪴补猪笼草', wx: 468, wy: 68 },
     ];
     for (const lf of lateFloras) {
       if (ctx.world.recipe.starterFlora.indexOf(lf.id) === -1) {

@@ -203,6 +203,32 @@ describe('SaveManager 3-slot persistence & validation', () => {
     expect(loadedClamped?.ecoState.carryingCapacity).toBe(11.5);
     expect(loadedClamped?.ecoState.totalCasualties).toBe(0);
   });
+
+  it('preserves heroBiographies mutationTag/seenByUser and ecoState playMossStrokes/sweetSpotStreakDays', () => {
+    const mgr = new SaveManager(makeMockStorage());
+    const payload = makeSamplePayload('血脉存档测试');
+    payload.ecoState.playMossStrokes = 14;
+    payload.ecoState.sweetSpotStreakDays = 4.5;
+    payload.heroBiographies = [
+      {
+        uid: 'cobalt_f2',
+        species: 'cobalt_dart',
+        name: '星斑·蓝宝',
+        gen: 2,
+        bornDay: 69,
+        events: ['D69 觉醒稀有变异'],
+        mutationTag: 'frog_starlight',
+        seenByUser: true,
+      },
+    ];
+    expect(mgr.saveSlot(2, payload).ok).toBe(true);
+
+    const loaded = mgr.loadSlot(2);
+    expect(loaded?.ecoState.playMossStrokes).toBe(14);
+    expect(loaded?.ecoState.sweetSpotStreakDays).toBe(4.5);
+    expect(loaded?.heroBiographies[0].mutationTag).toBe('frog_starlight');
+    expect(loaded?.heroBiographies[0].seenByUser).toBe(true);
+  });
 });
 
 describe('AudioEngine 4-track mixer & sleep timer in headless Node environment', () => {

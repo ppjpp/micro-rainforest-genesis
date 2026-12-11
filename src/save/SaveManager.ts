@@ -36,6 +36,8 @@ export interface SaveEcoState {
   satietyBySpecies?: Record<string, number>;
   carryingCapacity?: number;
   totalCasualties?: number;
+  playMossStrokes?: number;
+  sweetSpotStreakDays?: number;
 }
 
 export interface SaveCrisesState {
@@ -52,6 +54,8 @@ export interface SaveHeroBio {
   gen: number;
   bornDay: number;
   events: string[];
+  mutationTag?: string;
+  seenByUser?: boolean;
 }
 
 export interface SaveAudioPrefs {
@@ -380,6 +384,10 @@ export class SaveManager {
           gen: Math.max(0, Math.floor(toFiniteNumber(b.gen, 0))),
           bornDay: Math.max(0, toFiniteNumber(b.bornDay, 1)),
           events: toStringArray(b.events, 12),
+          ...(typeof b.mutationTag === 'string' && b.mutationTag.trim().length > 0
+            ? { mutationTag: b.mutationTag.trim().slice(0, 32) }
+            : {}),
+          ...(b.seenByUser !== undefined ? { seenByUser: Boolean(b.seenByUser) } : {}),
         });
       }
     }
@@ -427,6 +435,12 @@ export class SaveManager {
           : {}),
         ...(rawEco.totalCasualties !== undefined
           ? { totalCasualties: Math.max(0, Math.floor(toFiniteNumber(rawEco.totalCasualties, 0))) }
+          : {}),
+        ...(rawEco.playMossStrokes !== undefined
+          ? { playMossStrokes: clamp(Math.floor(toFiniteNumber(rawEco.playMossStrokes, 0)), 0, 200) }
+          : {}),
+        ...(rawEco.sweetSpotStreakDays !== undefined
+          ? { sweetSpotStreakDays: clamp(toFiniteNumber(rawEco.sweetSpotStreakDays, 0), 0, 365) }
           : {}),
       },
       crises: {

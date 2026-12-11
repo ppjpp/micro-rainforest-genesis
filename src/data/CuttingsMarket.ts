@@ -93,6 +93,36 @@ export const FLORA_GUIDE_CATALOG: readonly FloraGuideEntry[] = [
     ecoTags: ['招引蓝闪蝶', '高阶花景'],
     description: '附生于古木高枝的兰花簇，白天盛放时可吸引大蓝闪蝶停落采蜜。',
   },
+  {
+    id: 'marimo',
+    name: '绿藻球',
+    latinShort: 'Aegagropila linnaei',
+    tempRangeC: [16, 26],
+    lightLevel: 'low',
+    nitrateUptake: 0.55,
+    ecoTags: ['耐阴净水', '虾类游乐场'],
+    description: '丝绒质感的圆形绿藻球，适合静置前景底砂，供樱花虾攀爬啃食微藻。',
+  },
+  {
+    id: 'monstera',
+    name: '龟背竹阔叶',
+    latinShort: 'Monstera deliciosa',
+    tempRangeC: [18, 30],
+    lightLevel: 'mid',
+    nitrateUptake: 0.35,
+    ecoTags: ['林冠遮阴', '高湿阔叶'],
+    description: '标志性裂叶雨林阔叶，悬垂缸壁上方营造深邃林冠光影与局部遮阴。',
+  },
+  {
+    id: 'pitcher',
+    name: '悬挂猪笼草',
+    latinShort: 'Nepenthes alata',
+    tempRangeC: [20, 30],
+    lightLevel: 'mid',
+    nitrateUptake: 0.3,
+    ecoTags: ['捕虫奇景', '林冠垂挂'],
+    description: '叶尖特化成捕虫笼的热带藤本，高湿环境下笼口泛蜜光，点缀上层生态。',
+  },
 ];
 
 export function getFloraGuideEntry(species: string): FloraGuideEntry | undefined {
@@ -176,7 +206,7 @@ export function computeFloraNitrateAbsorption(stemCounts: Record<string, number>
   return Math.round(total * 100) / 100;
 }
 
-export const PLANTABLE_CUTTING_SPECIES = ['rotala', 'ludwigia', 'vallisneria', 'anubias', 'fern_vine'] as const;
+export const PLANTABLE_CUTTING_SPECIES = ['rotala', 'ludwigia', 'vallisneria', 'anubias', 'marimo', 'fern_vine'] as const;
 export type PlantableCuttingSpecies = (typeof PLANTABLE_CUTTING_SPECIES)[number];
 
 export function getTotalCuttingsCount(basket: Record<string, number>): number {

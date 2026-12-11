@@ -182,6 +182,7 @@ export class HD2DRenderer {
   private cssH = 667;
   private dpr = 1;
   private viewportMode: ViewportMode = 'play';
+  private pureLandscape = false;
   private genesisOverlay: GenesisVisualOverlay | null = null;
   private phase4Overlay: Phase4VisualOverlay | null = null;
   private extraSprites: Record<string, HTMLCanvasElement | null> = {};
@@ -286,6 +287,23 @@ export class HD2DRenderer {
     this.clampCameraTargets();
   }
 
+  public setPureLandscape(enabled: boolean): void {
+    if (this.pureLandscape === enabled) return;
+    this.pureLandscape = enabled;
+    if (enabled) {
+      this.overviewDockBottom = false;
+      this.overviewDockShiftY = 0;
+      this.macroTrack = null;
+    }
+    this.recomputeTankRect();
+    if (this.camPreset === 'overview') {
+      this.targetZoom = this.getOverviewZoom();
+      this.targetCamX = WORLD_W * 0.5;
+      this.targetCamY = WORLD_H * 0.5;
+    }
+    this.clampCameraTargets();
+  }
+
   public setActiveCutscene(cutscene: ActiveCutscene | null): void {
     this.activeCutscene = cutscene;
   }
@@ -338,6 +356,20 @@ export class HD2DRenderer {
   }
 
   private recomputeTankRect(): void {
+    if (this.pureLandscape && this.viewportMode === 'play') {
+      const availW = Math.max(260, this.cssW - 24);
+      const availH = Math.max(200, this.cssH - 18);
+      const fitScale = Math.min(availW / WORLD_W, availH / WORLD_H);
+      const tw = Math.max(240, Math.round(WORLD_W * fitScale));
+      const th = Math.max(150, Math.round(WORLD_H * fitScale));
+      this.tankRect = {
+        x: Math.round((this.cssW - tw) * 0.5),
+        y: Math.round((this.cssH - th) * 0.5),
+        w: tw,
+        h: th,
+      };
+      return;
+    }
     if (this.viewportMode === 'showcase') {
       this.tankRect = {
         x: 6,
@@ -366,7 +398,7 @@ export class HD2DRenderer {
 
   public resize(width: number, height: number): void {
     this.cssW = Math.max(280, width);
-    this.cssH = Math.max(420, height);
+    this.cssH = Math.max(260, height);
     const isAndroid = /Android/i.test(navigator.userAgent);
     this.dpr = Math.min(window.devicePixelRatio || 1, isAndroid ? 1.5 : 2.0);
     this.screenCanvas.width = Math.round(this.cssW * this.dpr);
@@ -942,7 +974,10 @@ export class HD2DRenderer {
     }
 
     // Layered HD-2D coral-crimson Rotala whorls: dark back-layer leaves + vibrant front opposing leaflets + glowing crown bud
-    const faded = this.eco.rotalaRedness < 0.45;
+    const hasCrimsonRotala =
+      (this.phase4Overlay?.unlockedMutations ?? []).indexOf('rotala_crimson') !== -1;
+    const faded = this.eco.rotalaRedness < (hasCrimsonRotala ? 0.25 : 0.45);
+    const crimsonPulse = hasCrimsonRotala ? 0.5 + 0.5 * Math.sin(t * 2.6 + p.phase) : 0;
     for (let i = 0; i < pts.length - 1; i++) {
       const a = pts[i];
       const b = pts[i + 1];
@@ -952,28 +987,44 @@ export class HD2DRenderer {
 
       const backLeafCol = faded
         ? PALETTE.foliage.shadow
-        : prog < 0.32
-          ? PALETTE.foliage.shadow
-          : PALETTE.ruby.deep;
+        : hasCrimsonRotala
+          ? prog < 0.2
+            ? PALETTE.foliage.shadow
+            : '#521226'
+          : prog < 0.32
+            ? PALETTE.foliage.shadow
+            : PALETTE.ruby.deep;
       const leafCol = faded
         ? prog < 0.35
           ? PALETTE.foliage.dark
           : prog < 0.72
             ? PALETTE.foliage.mid
             : PALETTE.foliage.bright
-        : prog < 0.28
-          ? PALETTE.foliage.mid
-          : prog < 0.54
-            ? PALETTE.ruby.dark
-            : prog < 0.8
-              ? PALETTE.ruby.mid
-              : PALETTE.ruby.bright;
+        : hasCrimsonRotala
+          ? prog < 0.18
+            ? '#742038'
+            : prog < 0.45
+              ? '#b01c42'
+              : prog < 0.75
+                ? '#e62e58'
+                : '#ff5273'
+          : prog < 0.28
+            ? PALETTE.foliage.mid
+            : prog < 0.54
+              ? PALETTE.ruby.dark
+              : prog < 0.8
+                ? PALETTE.ruby.mid
+                : PALETTE.ruby.bright;
       const tipCol =
         agedTips && prog > 0.65
           ? '#b8b15e'
-          : faded || prog < 0.34
+          : faded || (!hasCrimsonRotala && prog < 0.34)
             ? PALETTE.foliage.lit
-            : PALETTE.ruby.glow;
+            : hasCrimsonRotala
+              ? prog > 0.7
+                ? '#ffd27d'
+                : '#ff8da1'
+              : PALETTE.ruby.glow;
       const span = prog > 0.82 ? 2 : i % 2 === 0 ? 4 : 3;
       const altY = i % 2 === 0 ? 0 : 1;
 
@@ -983,7 +1034,7 @@ export class HD2DRenderer {
       ctx.fillRect(stemX + 1, stemY + (2 - altY), Math.max(1, span - 1), 1);
 
       // Central stem
-      ctx.fillStyle = prog > 0.48 && !faded ? PALETTE.ruby.deep : PALETTE.foliage.shadow;
+      ctx.fillStyle = (hasCrimsonRotala ? prog > 0.25 : prog > 0.48) && !faded ? PALETTE.ruby.deep : PALETTE.foliage.shadow;
       ctx.fillRect(stemX, Math.round(b.y), 1, Math.ceil(p.segLen));
 
       // Front angled left & right rounded leaflets curving upward
@@ -999,11 +1050,18 @@ export class HD2DRenderer {
         ctx.fillRect(stemX + span, stemY - 1 + (1 - altY), 1, 1);
       }
       if (prog > 0.8) {
-        // Sunlit coral-crimson (or emerald/aged) crown rosette bud
-        ctx.fillStyle = faded ? PALETTE.foliage.lit : PALETTE.ruby.bright;
+        // Sunlit coral-crimson (or mutated blood-lotus) crown rosette bud
+        ctx.fillStyle = faded ? PALETTE.foliage.lit : hasCrimsonRotala ? '#ff4770' : PALETTE.ruby.bright;
         ctx.fillRect(stemX - 2, Math.round(b.y) - 1, 5, 1);
-        ctx.fillStyle = agedTips ? '#b8b15e' : faded ? PALETTE.foliage.rim : PALETTE.ruby.glow;
+        ctx.fillStyle = agedTips
+          ? '#b8b15e'
+          : faded
+            ? PALETTE.foliage.rim
+            : hasCrimsonRotala
+              ? '#ff9b73'
+              : PALETTE.ruby.glow;
         ctx.fillRect(stemX - 1, Math.round(b.y) - 2, 3, 1);
+        ctx.fillStyle = hasCrimsonRotala && !faded && !agedTips && crimsonPulse > 0.45 ? '#ffe7a0' : ctx.fillStyle;
         ctx.fillRect(stemX, Math.round(b.y) - 3, 1, 1);
       }
     }
@@ -2010,24 +2068,25 @@ export class HD2DRenderer {
         this.drawContactShadow(ctx, sh.x, sh.y + 2, 6, shShadowAlpha);
         const sx = sh.x + (idx === 0 ? shrimpSig.ox : 0);
         const sy = sh.y + 2 + (idx === 0 ? shrimpSig.oy : 0);
-        const hiAsset =
-          hasGoldback && idx % 2 === 0
-            ? HID_SHRIMP_GOLDBACK_A
-            : hasSnow && (idx % 2 === 1 || !hasGoldback)
-              ? HID_SHRIMP_SNOW_A
-              : Math.sin(t * 9 + sh.phase) > 0
-                ? HID_SHRIMP_WALK_A
-                : HID_SHRIMP_WALK_B;
+        const isGoldbackShrimp = hasGoldback && idx === 0;
+        const isSnowShrimp = hasSnow && (hasGoldback ? idx === 1 : idx === 0);
+        const hiAsset = isGoldbackShrimp
+          ? HID_SHRIMP_GOLDBACK_A
+          : isSnowShrimp
+            ? HID_SHRIMP_SNOW_A
+            : Math.sin(t * 9 + sh.phase) > 0
+              ? HID_SHRIMP_WALK_A
+              : HID_SHRIMP_WALK_B;
         const hiCanvas = renderHiDefFaunaCanvas(hiAsset);
         if (hiCanvas) {
           this.drawRareSpriteCanvas(ctx, hiCanvas, sx, sy, sh.facing === 1);
         } else {
           const rareAsset =
-            sh.mode !== 'flee' && hasGoldback && idx % 2 === 0
+            sh.mode !== 'flee' && isGoldbackShrimp
               ? Math.sin(t * 9 + sh.phase) > 0
                 ? SHRIMP_GOLDBACK_A
                 : SHRIMP_GOLDBACK_B
-              : sh.mode !== 'flee' && hasSnow && (idx % 2 === 1 || !hasGoldback)
+              : sh.mode !== 'flee' && isSnowShrimp
                 ? SHRIMP_SNOW_CRYSTAL
                 : null;
           const rareCanvas = rareAsset ? renderRareCritterAsset(rareAsset) : null;
@@ -2038,14 +2097,14 @@ export class HD2DRenderer {
             this.drawSprite(ctx, sh.facing === 1 ? pair.right : pair.left, sx, sy);
           }
         }
-        if (hasGoldback && idx % 2 === 0 && Math.sin(t * 4.8 + sh.phase) > 0.15) {
+        if (isGoldbackShrimp && Math.sin(t * 4.8 + sh.phase) > 0.15) {
           ctx.fillStyle = 'rgba(255, 240, 120, 0.9)';
           ctx.fillRect(Math.round(sx - sh.facing * 1), Math.round(sy - 5), 3, 1);
         }
         const antWave = Math.sin(t * 7.5 + sh.phase) > 0 ? -1 : 0;
         const antX = Math.round(sx + sh.facing * 5);
         const antY = Math.round(sy - 4 + antWave);
-        ctx.fillStyle = hasGoldback && idx % 2 === 0 ? 'rgba(255, 238, 150, 0.82)' : 'rgba(255, 214, 198, 0.56)';
+        ctx.fillStyle = isGoldbackShrimp ? 'rgba(255, 238, 150, 0.82)' : 'rgba(255, 214, 198, 0.56)';
         ctx.fillRect(antX, antY, 2, 1);
         ctx.fillRect(antX + sh.facing * 2, antY - 1, 1, 1);
         if (sh.mode !== 'flee') {
@@ -2088,7 +2147,8 @@ export class HD2DRenderer {
           ctx.rotate(pitch);
           ctx.translate(-tx, -(ty - 2));
         }
-        const hiAsset = hasNeonGlowTetra
+        const isNeonGlowTetra = hasNeonGlowTetra && idx === 0;
+        const hiAsset = isNeonGlowTetra
           ? tailFlip
             ? HID_TETRA_NEON_GLOW_A
             : HID_TETRA_NEON_GLOW_B
@@ -2286,9 +2346,10 @@ export class HD2DRenderer {
           this.drawContactShadow(ctx, sn.x, sn.y + 3, 6);
           const snx = sn.x + (snIdx === 0 ? snailSig.ox : 0);
           const sny = sn.y + 3 + (snIdx === 0 ? snailSig.oy : 0);
+          const isIvorySnail = hasIvorySnail && snIdx === 0;
           let drewSnail = false;
           if (sn.tuckTimer <= 0 && sn.turnTimer <= 0) {
-            const snailAsset = hasIvorySnail
+            const snailAsset = isIvorySnail
               ? HID_SNAIL_IVORY_A
               : Math.sin(t * 4.2 + sn.x * 0.1) > 0
                 ? HID_SNAIL_GLIDE_A
@@ -2301,7 +2362,7 @@ export class HD2DRenderer {
           }
           if (!drewSnail) {
             const ivoryCanvas =
-              sn.tuckTimer <= 0 && sn.turnTimer <= 0 && hasIvorySnail
+              sn.tuckTimer <= 0 && sn.turnTimer <= 0 && isIvorySnail
                 ? renderRareCritterAsset(SNAIL_IVORY_GLIDE)
                 : null;
             if (ivoryCanvas) {

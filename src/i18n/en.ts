@@ -46,7 +46,7 @@ export const EN_MESSAGES: Record<I18nKey, string> = {
   'cc.worldMenu': 'Save Slots',
   'cc.worldSlotSub': 'Slot #{slot} · Day {day}',
   'cc.pureObserve': 'Wallpaper',
-  'cc.pureObserveSub': 'Hide all HUD',
+  'cc.pureObserveSub': 'Landscape full tank',
   'cc.pureExit': 'Exit View',
 
   'common.close': 'Close',

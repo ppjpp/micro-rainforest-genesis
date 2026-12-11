@@ -62,6 +62,7 @@ import {
 import {
   appendHeroMilestone,
   breedNextGeneration,
+  canBreedNextGeneration,
   countUnseenHeroArrivals,
   createStarterHeroBios,
   formatFieldCardSummary,
@@ -1083,6 +1084,8 @@ function bootstrap(): void {
 
   const MUTATION_LABELS: Record<string, string> = {
     shrimp_goldback: '✨ 鎏金背脊虾 (F2)',
+    shrimp_snow: '❄️ 水晶玉白虾 (F2)',
+    snail_ivory: '🤍 象牙瓷白螺 (F2)',
     rotala_crimson: '🌺 血焰红宫廷 (F2)',
     frog_starlight: '🌟 星斑幽光蛙 (F2)',
     tetra_neon_glow: '💠 荧光霓虹灯鱼 (F2)',
@@ -1827,6 +1830,8 @@ function bootstrap(): void {
         satietyBySpecies: { ...session.speciesEcoState.satietyBySpecies },
         carryingCapacity: Math.round(session.carryingState.carryingCapacity * 100) / 100,
         totalCasualties: session.carryingState.totalCasualties,
+        playMossStrokes: session.playMossStrokes,
+        sweetSpotStreakDays: Math.round(session.sweetSpotStreakDays * 100) / 100,
       },
       crises: {
         whiteMold: Math.round(microCrises.whiteMold * 100) / 100,
@@ -1899,6 +1904,8 @@ function bootstrap(): void {
       : Math.max(5.5, splitFaunaLoad(payload.recipe.starterFauna).totalLoad * 1.05);
     session.carryingState = createCarryingCapacityState(restoredCap, payload.ecoState.doMgL || 8.0);
     session.carryingState.totalCasualties = Math.max(0, Math.floor(payload.ecoState.totalCasualties ?? 0));
+    session.playMossStrokes = Math.max(0, Math.floor(payload.ecoState.playMossStrokes ?? 0));
+    session.sweetSpotStreakDays = Math.max(0, payload.ecoState.sweetSpotStreakDays ?? 0);
     mutationsUnlocked = payload.mutationsUnlocked.slice();
     cuttingsBasket = { ...(payload.cuttingsBasket || {}) };
     heroBios =
@@ -2118,7 +2125,7 @@ function bootstrap(): void {
     plantedFromCuttingsCount = 0;
     highlightPulseAccum = 0;
     session.hadSevereCrisis = !finalCycleSnap.isCycled;
-    session.sweetSpotStreakDays = finalCycleSnap.isCycled ? 2 : 0;
+    session.sweetSpotStreakDays = 0;
     session.playMossStrokes = genesis.mossStrokes;
     const initCap = Math.max(6.5, splitFaunaLoad(finalRecipe.starterFauna).totalLoad + 1.5);
     session.carryingState = createCarryingCapacityState(initCap, finalCycleSnap.dissolvedO2 || 8.0);
@@ -2375,7 +2382,33 @@ function bootstrap(): void {
     });
   };
 
+  let pureLandscapeApplied = false;
+  const syncPureLandscapeLayout = (forceResize = false) => {
+    const active = session.pureObserve && genesis.phase === 'play';
+    if (active) {
+      const needRotate = window.innerHeight > window.innerWidth;
+      stageShell.classList.toggle('pure-landscape-rotated', needRotate);
+      stageShell.classList.toggle('pure-landscape-native', !needRotate);
+      if (!pureLandscapeApplied || forceResize) {
+        pureLandscapeApplied = true;
+        renderer.setPureLandscape(true);
+        renderer.resize(mountEl.clientWidth, mountEl.clientHeight);
+        renderer.setCameraPreset('overview');
+      }
+    } else if (pureLandscapeApplied || forceResize) {
+      const wasApplied = pureLandscapeApplied;
+      pureLandscapeApplied = false;
+      stageShell.classList.remove('pure-landscape-rotated', 'pure-landscape-native');
+      renderer.setPureLandscape(false);
+      renderer.resize(mountEl.clientWidth, mountEl.clientHeight);
+      if (wasApplied) {
+        renderer.setCameraPreset(camPreset);
+      }
+    }
+  };
+
   const renderPlayHud = () => {
+    syncPureLandscapeLayout();
     if (session.pureObserve) {
       const topSpacer = document.createElement('div');
       const exitBtn = document.createElement('button');
@@ -2608,6 +2641,7 @@ function bootstrap(): void {
           { id: 'ludwigia', label: '🍁 红丁香' },
           { id: 'vallisneria', label: '🌾 苦草' },
           { id: 'anubias', label: '🍀 小水榕' },
+          { id: 'marimo', label: '🟢 绿藻球' },
           { id: 'fern_vine', label: '🪴 垂吊藤' },
           { id: 'moss', label: '🟢 点苔藓', unlimited: true },
         ];
@@ -3196,6 +3230,7 @@ function bootstrap(): void {
   };
 
   const renderHud = () => {
+    syncPureLandscapeLayout();
     hudRoot.innerHTML = '';
     sleepCountdownEl = null;
     showcaseActCaptionEl = null;
@@ -3225,6 +3260,9 @@ function bootstrap(): void {
 
   const getLocalCss = (ev: PointerEvent) => {
     const rect = mountEl.getBoundingClientRect();
+    if (stageShell.classList.contains('pure-landscape-rotated')) {
+      return { x: ev.clientY - rect.top, y: rect.right - ev.clientX };
+    }
     return { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
   };
 
@@ -3404,7 +3442,7 @@ function bootstrap(): void {
         for (const sp of Object.keys(eco.lastCutSpeciesCounts)) {
           const cnt = eco.lastCutSpeciesCounts[sp] || 0;
           if (cnt <= 0) continue;
-          const mappedSp = sp === 'marimo' ? 'anubias' : sp;
+          const mappedSp = sp;
           cuttingsBasket = recordPrunedCuttings(cuttingsBasket, mappedSp, cnt);
           gainedLabels.push(`${spNames[mappedSp] || mappedSp} +${cnt}`);
         }
@@ -3813,7 +3851,7 @@ function bootstrap(): void {
   );
 
   window.addEventListener('resize', () => {
-    renderer.resize(mountEl.clientWidth, mountEl.clientHeight);
+    syncPureLandscapeLayout(true);
   });
 
   // Block mobile long-press context menu & accidental text selection outside text inputs
@@ -4343,6 +4381,8 @@ function bootstrap(): void {
           shrimpCount: eco.shrimps.length,
           snailCount: eco.snails.length,
           tetraCount: eco.tetras.length,
+          frogCount: eco.frogs.filter((f) => f.species === 'cobalt').length,
+          rotalaCount: eco.stems.filter((p) => p.species === 'rotala').length,
           floatingPlantCover: microCrises.duckweedCover,
           woodBiofilm: eco.woodBiofilm,
           currentCrises: microCrises,
@@ -4358,7 +4398,10 @@ function bootstrap(): void {
           crabEff: ecoStep.roles.crabEff,
           newtEff: ecoStep.roles.newtEff,
         });
-        const totalWallAlgaeClear = (ecoStep.roles.gobyAlgaeClearRate + ecoStep.roles.limpetAlgaeClearRate) * 0.06 * evalDt;
+        const rareAq = renderer.getRareAquaticPositions();
+        const otoBonusClear = rareAq.oto ? 0.00012 * evalDt : 0;
+        const totalWallAlgaeClear =
+          (ecoStep.roles.gobyAlgaeClearRate + ecoStep.roles.limpetAlgaeClearRate) * 0.06 * evalDt + otoBonusClear;
         if (totalWallAlgaeClear > 0) {
           for (let r = 23; r <= 32; r++) {
             for (let c = 0; c < 64; c++) {
@@ -4368,6 +4411,39 @@ function bootstrap(): void {
               }
             }
           }
+        }
+        if (rareAq.amano && microRes.nextCrises.greenWater > 0) {
+          microRes.nextCrises.greenWater = Math.max(0, microRes.nextCrises.greenWater - 0.0004 * evalDt);
+        }
+        if (rareAq.oto && !heroBios.some((b) => b.species === 'otocinclus')) {
+          heroBios = ([
+            {
+              uid: `otocinclus_f0_${Math.round(simDay * 10)}`,
+              species: 'otocinclus',
+              name: '青吸',
+              gen: 0,
+              bornDay: Math.max(1, Math.round(simDay)),
+              events: [`D${Math.max(1, Math.round(simDay))} 稀客驻缸：受清澈草景吸引入驻，协助啃食缸壁微藻`],
+              seenByUser: false,
+            },
+          ] as HeroRecord[])
+            .concat(heroBios)
+            .slice(0, 24);
+        }
+        if (rareAq.amano && !heroBios.some((b) => b.species === 'amano_shrimp')) {
+          heroBios = ([
+            {
+              uid: `amano_shrimp_f0_${Math.round(simDay * 10)}`,
+              species: 'amano_shrimp',
+              name: '大和',
+              gen: 0,
+              bornDay: Math.max(1, Math.round(simDay)),
+              events: [`D${Math.max(1, Math.round(simDay))} 稀客驻缸：巡游水草丛协助压制绿水与残饵`],
+              seenByUser: false,
+            },
+          ] as HeroRecord[])
+            .concat(heroBios)
+            .slice(0, 24);
         }
         microCrises = microRes.nextCrises;
         lastSweetSpotScore = microRes.sweetSpotScore;
@@ -4391,11 +4467,13 @@ function bootstrap(): void {
               const targetSp =
                 m === 'shrimp_goldback' || m === 'shrimp_snow'
                   ? 'cherry_shrimp'
-                  : m === 'frog_starlight'
-                    ? 'cobalt_dart'
-                    : m === 'tetra_neon_glow'
-                      ? 'ember_tetra'
-                      : 'rotala';
+                  : m === 'snail_ivory'
+                    ? 'mystery_snail'
+                    : m === 'frog_starlight'
+                      ? 'cobalt_dart'
+                      : m === 'tetra_neon_glow'
+                        ? 'tetra'
+                        : 'rotala';
               eco.grantBreathingHalo(targetSp);
               if (heroBios.length > 0) {
                 const matchBio = heroBios.find((b) => b.species === targetSp) ?? heroBios[0];
@@ -4526,9 +4604,11 @@ function bootstrap(): void {
             }
             return best;
           };
-          const cobaltParent = hasCobaltInTank ? latestBySp('cobalt_dart') : undefined;
-          const goldenParent = hasGoldenInTank ? latestBySp('golden_dart') : undefined;
-          let parentBio: HeroRecord;
+          const rawCobaltParent = hasCobaltInTank ? latestBySp('cobalt_dart') : undefined;
+          const rawGoldenParent = hasGoldenInTank ? latestBySp('golden_dart') : undefined;
+          const cobaltParent = rawCobaltParent && canBreedNextGeneration(rawCobaltParent) ? rawCobaltParent : undefined;
+          const goldenParent = rawGoldenParent && canBreedNextGeneration(rawGoldenParent) ? rawGoldenParent : undefined;
+          let parentBio: HeroRecord | undefined;
           if (cobaltParent && goldenParent) {
             parentBio =
               goldenParent.gen < cobaltParent.gen
@@ -4539,26 +4619,30 @@ function bootstrap(): void {
                     ? cobaltParent
                     : goldenParent;
           } else {
-            parentBio = cobaltParent ?? goldenParent ?? heroBios[0];
+            parentBio = cobaltParent ?? goldenParent;
           }
-          const mutForChild =
-            parentBio.species === 'cobalt_dart'
-              ? mutationsUnlocked.find((m) => m === 'frog_starlight')
-              : undefined;
-          const child = breedNextGeneration(parentBio, simDay, mutForChild);
-          heroBios = [child].concat(heroBios).slice(0, 24);
-          eco.grantBreathingHalo(child.species);
-          triggerCutscene({
-            kind: 'offspring_born',
-            title: `${child.name} (第${child.gen + 1}代) 破水新生`,
-            subtitle: child.mutationTag
-              ? `${translateMutationTag(child.mutationTag)} · 林冠晨露同贺新生`
-              : '凤梨积水杯中完成变态，踏上湿润苔阶',
-            badge: '新生礼赞',
-            focusSpecies: child.species,
-            accentColor: child.mutationTag ? 'gold' : 'emerald',
-          });
-          renderHud();
+          if (parentBio) {
+            const mutForChild =
+              parentBio.species === 'cobalt_dart'
+                ? mutationsUnlocked.find((m) => m === 'frog_starlight')
+                : undefined;
+            const child = breedNextGeneration(parentBio, simDay, mutForChild);
+            heroBios = [child].concat(heroBios).slice(0, 24);
+            eco.grantBreathingHalo(child.species);
+            triggerCutscene({
+              kind: 'offspring_born',
+              title: `${child.name} (第${child.gen + 1}代) 破水新生`,
+              subtitle: child.mutationTag
+                ? `${translateMutationTag(child.mutationTag)} · 林冠晨露同贺新生`
+                : '凤梨积水杯中完成变态，踏上湿润苔阶',
+              badge: '新生礼赞',
+              focusSpecies: child.species,
+              accentColor: child.mutationTag ? 'gold' : 'emerald',
+            });
+            renderHud();
+          } else {
+            showToast('🐸 凤梨积水杯中有幼蛙成功上岸，现有血脉已达 F3 稳态');
+          }
         }
 
         const shrimpRes = stepShrimpBerriedBreeding(session.careMomentumState, {
@@ -4580,13 +4664,55 @@ function bootstrap(): void {
               latestShrimp = b;
             }
           }
-          if (latestShrimp && simDay - latestShrimp.bornDay >= 6) {
-            const shrimpMut = mutationsUnlocked.find((m) => m === 'shrimp_goldback');
+          if (latestShrimp && canBreedNextGeneration(latestShrimp) && simDay - latestShrimp.bornDay >= 6) {
+            const shrimpMut =
+              mutationsUnlocked.find((m) => (m === 'shrimp_snow' || m === 'shrimp_goldback') && m !== latestShrimp.mutationTag) ??
+              mutationsUnlocked.find((m) => m === 'shrimp_goldback' || m === 'shrimp_snow');
             const shrimpChild = breedNextGeneration(latestShrimp, simDay, shrimpMut);
             heroBios = [shrimpChild].concat(heroBios).slice(0, 24);
             eco.grantBreathingHalo('cherry_shrimp');
           }
           showToast(`🦐 ${shrimpRes.eventMessage}`);
+        }
+
+        if (
+          careSummary.hasMomentum &&
+          lastSweetSpotScore >= 84 &&
+          !session.carryingState.overloaded &&
+          !session.carryingState.protected &&
+          heroBios.length > 0
+        ) {
+          const breedCandidates: Array<{ countKey: string; bioSp: string; mutId?: string }> = [
+            { countKey: 'tetra', bioSp: 'tetra', mutId: 'tetra_neon_glow' },
+            { countKey: 'snail', bioSp: 'mystery_snail', mutId: 'snail_ivory' },
+            { countKey: 'glow_limpet', bioSp: 'glow_limpet' },
+            { countKey: 'stiphodon_goby', bioSp: 'stiphodon_goby' },
+            { countKey: 'vampire_crab', bioSp: 'vampire_crab' },
+            { countKey: 'fire_newt', bioSp: 'fire_newt' },
+          ];
+          let pickedParent: HeroRecord | null = null;
+          let pickedMut: string | undefined;
+          for (let ci = 0; ci < breedCandidates.length; ci++) {
+            const cand = breedCandidates[ci];
+            if ((speciesCountsNow[cand.countKey] ?? 0) <= 0) continue;
+            let latest: HeroRecord | undefined;
+            for (let bi = 0; bi < heroBios.length; bi++) {
+              if (heroBios[bi].species === cand.bioSp && (!latest || heroBios[bi].gen > latest.gen)) {
+                latest = heroBios[bi];
+              }
+            }
+            if (!latest || !canBreedNextGeneration(latest) || simDay - latest.bornDay < 10) continue;
+            if (!pickedParent || latest.gen < pickedParent.gen) {
+              pickedParent = latest;
+              pickedMut = cand.mutId && mutationsUnlocked.indexOf(cand.mutId) !== -1 ? cand.mutId : undefined;
+            }
+          }
+          if (pickedParent) {
+            const nextGenChild = breedNextGeneration(pickedParent, simDay, pickedMut);
+            heroBios = [nextGenChild].concat(heroBios).slice(0, 24);
+            eco.grantBreathingHalo(nextGenChild.species);
+            showToast(`✨ 血脉延续：${nextGenChild.name} (第${nextGenChild.gen + 1}代) 在微境中诞生成长`);
+          }
         }
 
         const hlRes = stepRareHighlights(
