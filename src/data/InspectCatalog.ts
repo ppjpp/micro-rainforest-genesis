@@ -108,11 +108,11 @@ export const INSPECT_CATALOG: readonly InspectProfile[] = [
     careTip: '在古木枝头种一株石斛兰，白天就更容易招引它停落。',
   },
   {
-    id: 'glow_jelly',
-    nameCn: '星萤水母',
+    id: 'glow_limpet',
+    nameCn: '夜光溪螺',
     category: '水中精灵',
-    tagline: '晶莹剔透的淡水荧光微境水母，昼间如浮冰轻舞，入夜绽出幽蓝紫星晕。',
-    careTip: '偏好洁净低氨水体，会滤食悬浮微藻净化绿水，切到萤夜模式观赏最佳。',
+    tagline: '源自新西兰清溪的淡水发光帽贝（Latia neritoides），唯一已知能主动生物发光的淡水螺类。',
+    careTip: '昼伏夜出、自持刮食岩面与底床藻膜；夜间轻点它的半透明小壳会绽出一缕翡翠绿萤光。',
   },
 
   // 沉水植物 (6)
@@ -264,7 +264,7 @@ const INSPECT_ALIAS: Record<string, string> = {
   crab: 'vampire_crab',
   newt: 'fire_newt',
   goby: 'stiphodon_goby',
-  jelly: 'glow_jelly',
+  limpet: 'glow_limpet',
 };
 
 export function getInspectProfile(id: string): InspectProfile {

@@ -53,7 +53,7 @@ export const FAUNA_LOAD_WEIGHTS: Record<string, number> = {
   tetra: 1.0,
   vampire_crab: 1.0,
   stiphodon_goby: 1.0,
-  glow_jelly: 1.0,
+  glow_limpet: 0.5,
   cobalt_frog: 1.5,
   golden_frog: 1.5,
   fire_newt: 1.5,

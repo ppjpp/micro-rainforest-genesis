@@ -92,10 +92,11 @@ import {
   HID_SHRIMP_WALK_B,
   HID_SNAIL_GLIDE_A,
   HID_SNAIL_GLIDE_B,
-  HID_JELLY_PULSE_A,
-  HID_JELLY_PULSE_B,
-  HID_JELLY_VIOLET_A,
+  HID_LIMPET_GLIDE_A,
+  HID_LIMPET_GLIDE_B,
   HID_SNAIL_IVORY_A,
+  HID_TETRA_NEON_GLOW_A,
+  HID_TETRA_NEON_GLOW_B,
   HID_TETRA_SWIM_A,
   HID_TETRA_SWIM_B,
   renderHiDefFaunaCanvas,
@@ -468,8 +469,8 @@ export class HD2DRenderer {
     if ((key === 'neon_tetra' || key === 'ember_tetra' || key === 'tetra') && this.eco.tetras.length > 0) {
       return { x: this.eco.tetras[0].x, y: this.eco.tetras[0].y };
     }
-    if ((key === 'glow_jelly' || key === 'jelly') && this.eco.glowJellies.length > 0) {
-      return { x: this.eco.glowJellies[0].x, y: this.eco.glowJellies[0].y };
+    if ((key === 'glow_limpet' || key === 'limpet') && this.eco.glowLimpets.length > 0) {
+      return { x: this.eco.glowLimpets[0].x, y: this.eco.glowLimpets[0].y - 2 };
     }
     if ((key === 'rubber_isopod' || key === 'isopod') && this.eco.isopods.length > 0) {
       return { x: this.eco.isopods[0].x, y: this.eco.isopods[0].y - 3 };
@@ -1915,11 +1916,12 @@ export class HD2DRenderer {
       const hasGoldback = unlockedMut.indexOf('shrimp_goldback') !== -1;
       const hasSnow = unlockedMut.indexOf('shrimp_snow') !== -1;
       const hasIvorySnail = unlockedMut.indexOf('snail_ivory') !== -1;
+      const hasNeonGlowTetra = unlockedMut.indexOf('tetra_neon_glow') !== -1;
 
       const shrimpSig = this.getSignaturePose('cherry_shrimp');
       const tetraSig = this.getSignaturePose('neon_tetra');
       const snailSig = this.getSignaturePose('mystery_snail');
-      const jellySig = this.getSignaturePose('glow_jelly');
+      const limpetSig = this.getSignaturePose('glow_limpet');
 
       const drawAquaticShrimp = (sh: (typeof this.eco.shrimps)[number], idx: number) => {
         const shShadowAlpha = sh.mode === 'flee' || sh.mode === 'dart' ? 0.35 : 0.85;
@@ -2000,7 +2002,13 @@ export class HD2DRenderer {
           ctx.rotate(pitch);
           ctx.translate(-tx, -(ty - 2));
         }
-        const hiAsset = tailFlip ? HID_TETRA_SWIM_A : HID_TETRA_SWIM_B;
+        const hiAsset = hasNeonGlowTetra
+          ? tailFlip
+            ? HID_TETRA_NEON_GLOW_A
+            : HID_TETRA_NEON_GLOW_B
+          : tailFlip
+            ? HID_TETRA_SWIM_A
+            : HID_TETRA_SWIM_B;
         const hiCanvas = renderHiDefFaunaCanvas(hiAsset);
         if (hiCanvas) {
           this.drawRareSpriteCanvas(ctx, hiCanvas, tx, ty, te.facing === 1);
@@ -2009,19 +2017,23 @@ export class HD2DRenderer {
           this.drawSprite(ctx, te.facing === 1 ? pair.right : pair.left, tx, ty);
         }
         const iridWave = Math.sin(t * 5.2 + te.phase + te.x * 0.06 * te.facing);
-        if (iridWave > 0.15) {
-          const glintA = Math.min(0.82, (0.28 + iridWave * 0.45) * satVis.sheenScale);
-          ctx.fillStyle = `rgba(128, 250, 255, ${glintA.toFixed(2)})`;
-          ctx.fillRect(Math.round(tx + te.facing * 1) - 1, Math.round(ty - 6), 3, 1);
-          ctx.fillStyle = `rgba(255, 92, 122, ${(glintA * 0.85).toFixed(2)})`;
-          ctx.fillRect(Math.round(tx - te.facing * 2) - 1, Math.round(ty - 4), 2, 1);
+        if (iridWave > 0.15 || hasNeonGlowTetra) {
+          const glintA = Math.min(0.92, ((hasNeonGlowTetra ? 0.5 : 0.28) + Math.max(0, iridWave) * 0.45) * satVis.sheenScale);
+          ctx.fillStyle = hasNeonGlowTetra
+            ? `rgba(88, 255, 232, ${glintA.toFixed(2)})`
+            : `rgba(128, 250, 255, ${glintA.toFixed(2)})`;
+          ctx.fillRect(Math.round(tx + te.facing * 1) - 1, Math.round(ty - 6), hasNeonGlowTetra ? 4 : 3, 1);
+          ctx.fillStyle = hasNeonGlowTetra
+            ? `rgba(255, 92, 232, ${(glintA * 0.9).toFixed(2)})`
+            : `rgba(255, 92, 122, ${(glintA * 0.85).toFixed(2)})`;
+          ctx.fillRect(Math.round(tx - te.facing * 2) - 1, Math.round(ty - 4), hasNeonGlowTetra ? 3 : 2, 1);
         }
         if (Math.sin(t * (tailFreq * 1.15) + te.phase) > 0.15) {
-          ctx.fillStyle = 'rgba(210, 245, 255, 0.52)';
+          ctx.fillStyle = hasNeonGlowTetra ? 'rgba(130, 255, 240, 0.72)' : 'rgba(210, 245, 255, 0.52)';
           ctx.fillRect(Math.round(tx - te.facing * 1), Math.round(ty - 2), 1, 1);
         }
         if (this.eco.lightBlend > 1.25) {
-          ctx.fillStyle = 'rgba(204, 248, 255, 0.62)';
+          ctx.fillStyle = hasNeonGlowTetra ? 'rgba(120, 255, 238, 0.88)' : 'rgba(204, 248, 255, 0.62)';
           ctx.fillRect(Math.round(tx + te.facing * 5), Math.round(ty - 6), 1, 1);
         }
         this.drawAnimalCausticGlint(ctx, tx, ty - 2, activeWaterY, t, te.phase);
@@ -2031,49 +2043,24 @@ export class HD2DRenderer {
         }
       };
 
-      const drawAquaticGlowJelly = (j: (typeof this.eco.glowJellies)[number], idx: number) => {
-        const jx = j.x + (idx === 0 ? jellySig.ox : 0);
-        const jy = j.y + (idx === 0 ? jellySig.oy : 0);
-        const pulse = Math.sin(j.pulsePhase);
-        const scaleX = 1.0 - pulse * 0.08;
-        const scaleY = 1.0 + pulse * 0.09;
-        const nightFactor = Math.max(0.28, Math.min(1.0, this.eco.lightBlend * 0.55 + j.glowBoost * 0.6));
-        const tentacleColor = j.hue === 'violet'
-          ? `rgba(196, 162, 255, ${(0.42 + nightFactor * 0.42).toFixed(2)})`
-          : `rgba(128, 246, 255, ${(0.42 + nightFactor * 0.42).toFixed(2)})`;
-
-        ctx.save();
-        ctx.fillStyle = tentacleColor;
-        for (let ti = -1; ti <= 1; ti++) {
-          const sway = Math.sin(t * 4.2 + j.pulsePhase + ti * 1.1) * 1.4;
-          const bx = Math.round(jx + ti * 2.5);
-          ctx.fillRect(bx, Math.round(jy + 1), 1, 3);
-          ctx.fillRect(Math.round(bx + sway * 0.6), Math.round(jy + 4), 1, 3);
-          ctx.fillRect(Math.round(bx + sway), Math.round(jy + 7), 1, 2);
-        }
-
-        ctx.translate(jx, jy);
-        ctx.scale(scaleX, scaleY);
-        ctx.translate(-jx, -jy);
-        const hiAsset =
-          j.hue === 'violet'
-            ? HID_JELLY_VIOLET_A
-            : pulse > 0.25
-              ? HID_JELLY_PULSE_B
-              : HID_JELLY_PULSE_A;
+      const drawAquaticGlowLimpet = (l: (typeof this.eco.glowLimpets)[number], idx: number) => {
+        const lx = l.x + (idx === 0 ? limpetSig.ox : 0);
+        const ly = l.y + 2 + (idx === 0 ? limpetSig.oy : 0);
+        const nightFactor = Math.max(0.22, Math.min(1.0, this.eco.lightBlend * 0.55 + l.glowBoost * 0.7));
+        this.drawContactShadow(ctx, lx, ly + 1, 5);
+        const hiAsset = Math.sin(t * 3.6 + l.phase) > 0 ? HID_LIMPET_GLIDE_A : HID_LIMPET_GLIDE_B;
         const hiCanvas = renderHiDefFaunaCanvas(hiAsset);
         if (hiCanvas) {
-          this.drawRareSpriteCanvas(ctx, hiCanvas, jx, jy + 3, true);
+          this.drawRareSpriteCanvas(ctx, hiCanvas, lx, ly + 1, l.dir === 1);
         }
-        if (nightFactor > 0.35) {
-          ctx.fillStyle = j.hue === 'violet'
-            ? `rgba(232, 206, 255, ${(nightFactor * 0.55).toFixed(2)})`
-            : `rgba(202, 254, 255, ${(nightFactor * 0.55).toFixed(2)})`;
-          ctx.fillRect(Math.round(jx - 2), Math.round(jy - 5), 4, 1);
+        if (nightFactor > 0.3) {
+          const shimmer = 0.75 + Math.sin(t * 3.2 + l.phase) * 0.25;
+          ctx.fillStyle = `rgba(110, 255, 184, ${(nightFactor * 0.65 * shimmer).toFixed(2)})`;
+          ctx.fillRect(Math.round(lx - 3), Math.round(ly - 1), 6, 1);
         }
-        ctx.restore();
-        if (idx === 0 && jellySig.action) {
-          drawSignatureActionFx(ctx, jx, jy - 2, jellySig.action, t);
+        this.drawWetSpecular(ctx, lx, ly - 3, 2, 0.55);
+        if (idx === 0 && limpetSig.action) {
+          drawSignatureActionFx(ctx, lx, ly - 2, limpetSig.action, t);
         }
       };
 
@@ -2108,7 +2095,7 @@ export class HD2DRenderer {
       const dofAlpha = (isHero: boolean) => (trackActive && !isHero ? 0.8 : 1.0);
 
       // Back-layer aquatic fauna: Y-sorted + subtle 0.88x depth scale + aerial water-veil separation
-      const backAquatic: Array<{ y: number; x: number; kind: 'tetra' | 'shrimp' | 'glow_jelly'; idx: number }> = [];
+      const backAquatic: Array<{ y: number; x: number; kind: 'tetra' | 'shrimp' | 'glow_limpet'; idx: number }> = [];
       for (let tIdx = 0; tIdx < this.eco.tetras.length; tIdx++) {
         if (this.eco.tetras[tIdx].depth === 'back') {
           backAquatic.push({ y: this.eco.tetras[tIdx].y, x: this.eco.tetras[tIdx].x, kind: 'tetra', idx: tIdx });
@@ -2119,9 +2106,9 @@ export class HD2DRenderer {
           backAquatic.push({ y: this.eco.shrimps[sIdx].y, x: this.eco.shrimps[sIdx].x, kind: 'shrimp', idx: sIdx });
         }
       }
-      for (let jIdx = 0; jIdx < this.eco.glowJellies.length; jIdx++) {
-        if (this.eco.glowJellies[jIdx].depth === 'back') {
-          backAquatic.push({ y: this.eco.glowJellies[jIdx].y, x: this.eco.glowJellies[jIdx].x, kind: 'glow_jelly', idx: jIdx });
+      for (let lIdx = 0; lIdx < this.eco.glowLimpets.length; lIdx++) {
+        if (this.eco.glowLimpets[lIdx].depth === 'back') {
+          backAquatic.push({ y: this.eco.glowLimpets[lIdx].y, x: this.eco.glowLimpets[lIdx].x, kind: 'glow_limpet', idx: lIdx });
         }
       }
       backAquatic.sort((a, b) => a.y - b.y);
@@ -2131,8 +2118,8 @@ export class HD2DRenderer {
         const isHero =
           item.kind === 'tetra'
             ? trackedKey.indexOf('tetra') !== -1
-            : item.kind === 'glow_jelly'
-              ? trackedKey.indexOf('jelly') !== -1
+            : item.kind === 'glow_limpet'
+              ? trackedKey.indexOf('limpet') !== -1
               : trackedKey.indexOf('shrimp') !== -1;
         ctx.save();
         ctx.globalAlpha = 0.82 * dofAlpha(isHero);
@@ -2140,7 +2127,7 @@ export class HD2DRenderer {
         ctx.scale(0.88, 0.88);
         ctx.translate(-item.x, -item.y);
         if (item.kind === 'tetra') drawAquaticTetra(this.eco.tetras[item.idx], item.idx);
-        else if (item.kind === 'glow_jelly') drawAquaticGlowJelly(this.eco.glowJellies[item.idx], item.idx);
+        else if (item.kind === 'glow_limpet') drawAquaticGlowLimpet(this.eco.glowLimpets[item.idx], item.idx);
         else drawAquaticShrimp(this.eco.shrimps[item.idx], item.idx);
         ctx.restore();
       }
@@ -2161,7 +2148,7 @@ export class HD2DRenderer {
       }
 
       // Front-layer aquatic fauna: unified Y-depth sorting + overlap separation shadow when two critters cross
-      const frontAquatic: Array<{ y: number; x: number; kind: 'snail' | 'shrimp' | 'tetra' | 'glow_jelly'; idx: number }> = [];
+      const frontAquatic: Array<{ y: number; x: number; kind: 'snail' | 'shrimp' | 'tetra' | 'glow_limpet'; idx: number }> = [];
       for (let snIdx = 0; snIdx < this.eco.snails.length; snIdx++) {
         frontAquatic.push({ y: this.eco.snails[snIdx].y, x: this.eco.snails[snIdx].x, kind: 'snail', idx: snIdx });
       }
@@ -2175,9 +2162,9 @@ export class HD2DRenderer {
           frontAquatic.push({ y: this.eco.tetras[tIdx].y, x: this.eco.tetras[tIdx].x, kind: 'tetra', idx: tIdx });
         }
       }
-      for (let jIdx = 0; jIdx < this.eco.glowJellies.length; jIdx++) {
-        if (this.eco.glowJellies[jIdx].depth === 'front') {
-          frontAquatic.push({ y: this.eco.glowJellies[jIdx].y, x: this.eco.glowJellies[jIdx].x, kind: 'glow_jelly', idx: jIdx });
+      for (let lIdx = 0; lIdx < this.eco.glowLimpets.length; lIdx++) {
+        if (this.eco.glowLimpets[lIdx].depth === 'front') {
+          frontAquatic.push({ y: this.eco.glowLimpets[lIdx].y, x: this.eco.glowLimpets[lIdx].x, kind: 'glow_limpet', idx: lIdx });
         }
       }
       frontAquatic.sort((a, b) => a.y - b.y);
@@ -2199,8 +2186,8 @@ export class HD2DRenderer {
             ? trackedKey.indexOf('snail') !== -1
             : item.kind === 'shrimp'
               ? trackedKey.indexOf('shrimp') !== -1
-              : item.kind === 'glow_jelly'
-                ? trackedKey.indexOf('jelly') !== -1
+              : item.kind === 'glow_limpet'
+                ? trackedKey.indexOf('limpet') !== -1
                 : trackedKey.indexOf('tetra') !== -1;
         ctx.save();
         ctx.globalAlpha = dofAlpha(isHero);
@@ -2252,8 +2239,8 @@ export class HD2DRenderer {
           }
         } else if (item.kind === 'shrimp') {
           drawAquaticShrimp(this.eco.shrimps[item.idx], item.idx);
-        } else if (item.kind === 'glow_jelly') {
-          drawAquaticGlowJelly(this.eco.glowJellies[item.idx], item.idx);
+        } else if (item.kind === 'glow_limpet') {
+          drawAquaticGlowLimpet(this.eco.glowLimpets[item.idx], item.idx);
         } else {
           drawAquaticTetra(this.eco.tetras[item.idx], item.idx);
         }
@@ -2793,10 +2780,13 @@ export class HD2DRenderer {
       this.drawLayeredVolumetricBeams(ctx, drawX, drawY, waterScreenY, pixelScale, beamAlpha, lv > 0.5, showWaterContact);
     }
 
-    // Nocturnal Bioluminescence Halos (plus underwater glow_jelly luminescence)
+    // Nocturnal Bioluminescence Halos (plus freshwater glow_limpet & F2 neon-glow tetra luminescence)
     const bioStrength = Math.min(1, lv * 0.55);
-    const hasGlowJellies = this.eco.glowJellies.length > 0;
-    if (bioStrength > 0.08 || hasGlowJellies) {
+    const hasGlowLimpets = this.eco.glowLimpets.length > 0;
+    const hasNeonGlowTetraHalo = Boolean(
+      this.phase4Overlay && this.phase4Overlay.unlockedMutations.indexOf('tetra_neon_glow') !== -1
+    );
+    if (bioStrength > 0.08 || hasGlowLimpets) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       const drawHalo = (wx: number, wy: number, rad: number, rgb: string, a: number) => {
@@ -2825,13 +2815,19 @@ export class HD2DRenderer {
           const blink = Math.max(0, 0.35 + Math.sin(this.eco.elapsed * 2.8 + ff.phase) * 0.65);
           drawHalo(ff.x, ff.y, 15, ff.warm ? '255, 235, 130' : '140, 255, 195', bioStrength * 0.34 * blink);
         }
+        if (hasNeonGlowTetraHalo) {
+          for (let ti = 0; ti < this.eco.tetras.length; ti++) {
+            const te = this.eco.tetras[ti];
+            const tPulse = 0.8 + Math.sin(this.eco.elapsed * 3.4 + te.phase) * 0.2;
+            drawHalo(te.x, te.y - 1, 14 * tPulse, ti % 2 === 0 ? '82, 255, 232' : '248, 108, 236', bioStrength * 0.34 * tPulse);
+          }
+        }
       }
-      for (const j of this.eco.glowJellies) {
-        const jPulse = 0.78 + Math.sin(j.pulsePhase) * 0.22;
-        const baseA = 0.09 + bioStrength * 0.48 + j.glowBoost * 0.34;
-        const rad = (20 + bioStrength * 14 + j.glowBoost * 10) * jPulse;
-        const rgb = j.hue === 'violet' ? '168, 138, 255' : '72, 238, 255';
-        drawHalo(j.x, j.y - 2, rad, rgb, Math.min(0.75, baseA * jPulse));
+      for (const l of this.eco.glowLimpets) {
+        const lPulse = 0.82 + Math.sin(this.eco.elapsed * 2.4 + l.phase) * 0.18;
+        const baseA = 0.05 + bioStrength * 0.46 + l.glowBoost * 0.42;
+        const rad = (14 + bioStrength * 12 + l.glowBoost * 10) * lPulse;
+        drawHalo(l.x, l.y - 1, rad, '78, 255, 168', Math.min(0.75, baseA * lPulse));
       }
       ctx.restore();
     }

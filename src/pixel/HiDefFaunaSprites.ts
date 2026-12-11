@@ -209,6 +209,34 @@ export const HID_TETRA_SWIM_B: PixelGridAsset = {
   legend: HID_TETRA_SWIM_A.legend,
 };
 
+export const HID_TETRA_NEON_GLOW_A: PixelGridAsset = {
+  width: 18,
+  height: 11,
+  rows: HID_TETRA_SWIM_A.rows,
+  legend: {
+    o: '#12224a',
+    H: '#f0ffff',
+    d: '#1b5e7a',
+    C: '#58ffe8',
+    c: '#18e0c8',
+    E: '#0c162e',
+    W: '#ffffff',
+    S: '#d8ffff',
+    R: '#ff5ce8',
+    r: '#d232ff',
+    k: '#781ea8',
+    f: '#7ef8ff',
+    F: '#e6ffff',
+  },
+};
+
+export const HID_TETRA_NEON_GLOW_B: PixelGridAsset = {
+  width: 18,
+  height: 11,
+  rows: HID_TETRA_SWIM_B.rows,
+  legend: HID_TETRA_NEON_GLOW_A.legend,
+};
+
 export const HID_OTO_SWIM: PixelGridAsset = {
   width: 16,
   height: 7,
@@ -562,73 +590,47 @@ export const HID_MORPHO: PixelGridAsset = {
   },
 };
 
-export const HID_JELLY_PULSE_A: PixelGridAsset = {
+export const HID_LIMPET_GLIDE_A: PixelGridAsset = {
   width: 14,
-  height: 14,
+  height: 9,
   rows: [
+    '..............',
     '....oooooo....',
-    '..ooHCCCCBoo..',
-    '.oHCCWWWWCCBo.',
-    '.oCCWVVVVWCCo.',
-    'oCCCVVWWVVCCCo',
-    'oBCCCCCCCCCCBo',
-    '.ooBCCCCCCBoo.',
-    '..o.t.vv.t.o..',
-    '..t.t.v..t.t..',
-    '.t..v..v..v.t.',
-    '..t.t.v..t..t.',
-    '...t..v.t..t..',
-    '....t...v.....',
+    '..ooHSSSSSoo..',
+    '.oHSSAAAAASSo.',
+    '.oSAaGWWGaASo.',
+    'oGGGGGggGGGGGo',
+    'ooggGGGGGGggoo',
+    '..oooooooooo..',
     '..............',
   ],
   legend: {
-    o: '#144c6e',
-    H: '#e8ffff',
-    W: '#ffffff',
-    C: '#6ef2ff',
-    B: '#28b4e8',
-    V: '#9e8cff',
-    v: '#c8b8ff',
-    t: '#96f6ff',
+    o: '#16382c',
+    H: '#e6fff2',
+    S: '#78b896',
+    A: '#4e8a6b',
+    a: '#34664e',
+    G: '#6effb8',
+    g: '#38d98a',
+    W: '#d8ffec',
   },
 };
 
-export const HID_JELLY_PULSE_B: PixelGridAsset = {
+export const HID_LIMPET_GLIDE_B: PixelGridAsset = {
   width: 14,
-  height: 14,
+  height: 9,
   rows: [
-    '.....oooo.....',
-    '...ooHCCBoo...',
-    '..oHCWWWWCBo..',
-    '..oCWVVVVWCo..',
-    '.oCCVVWWVVCCo.',
-    '.oBCCCCCCCCBo.',
-    '..ooBCCCCBoo..',
-    '...o.tvvt.o...',
-    '...t.v..v.t...',
-    '..t..t..t..t..',
-    '...t.v..v.t...',
-    '..t..t..t..t..',
-    '....t....t....',
-    '.....v........',
+    '..............',
+    '....oooooo....',
+    '..ooHSSSSSoo..',
+    '.oHSSAAAAASSo.',
+    '.oSAaGWGGaASo.',
+    'oGGGGGggGGGGGo',
+    '.oogGGGGGGgoo.',
+    '..oooooooooo..',
+    '..............',
   ],
-  legend: HID_JELLY_PULSE_A.legend,
-};
-
-export const HID_JELLY_VIOLET_A: PixelGridAsset = {
-  width: 14,
-  height: 14,
-  rows: HID_JELLY_PULSE_A.rows,
-  legend: {
-    o: '#2e2466',
-    H: '#f4e8ff',
-    W: '#ffffff',
-    C: '#c29eff',
-    B: '#7a5ce8',
-    V: '#5ef2ff',
-    v: '#9ef8ff',
-    t: '#d4b8ff',
-  },
+  legend: HID_LIMPET_GLIDE_A.legend,
 };
 
 export const ALL_HIDEF_FAUNA_ASSETS: Record<string, PixelGridAsset> = {
@@ -641,6 +643,8 @@ export const ALL_HIDEF_FAUNA_ASSETS: Record<string, PixelGridAsset> = {
   HID_SHRIMP_SNOW_A,
   HID_TETRA_SWIM_A,
   HID_TETRA_SWIM_B,
+  HID_TETRA_NEON_GLOW_A,
+  HID_TETRA_NEON_GLOW_B,
   HID_OTO_SWIM,
   HID_AMANO_WALK,
   HID_CRAB_IDLE,
@@ -649,9 +653,8 @@ export const ALL_HIDEF_FAUNA_ASSETS: Record<string, PixelGridAsset> = {
   HID_NEWT_SWIM,
   HID_GOBY_REST,
   HID_GOBY_HOP,
-  HID_JELLY_PULSE_A,
-  HID_JELLY_PULSE_B,
-  HID_JELLY_VIOLET_A,
+  HID_LIMPET_GLIDE_A,
+  HID_LIMPET_GLIDE_B,
   HID_ISOPOD_WALK_A,
   HID_ISOPOD_WALK_B,
   HID_FROG_COBALT,
@@ -694,7 +697,8 @@ export function getHiDefFaunaAsset(
     if (mut === 'shrimp_snow') return HID_SHRIMP_SNOW_A;
     return alt ? HID_SHRIMP_WALK_B : HID_SHRIMP_WALK_A;
   }
-  if (key === 'neon_tetra' || key === 'tetra') {
+  if (key === 'neon_tetra' || key === 'ember_tetra' || key === 'tetra') {
+    if (mut === 'tetra_neon_glow') return alt ? HID_TETRA_NEON_GLOW_B : HID_TETRA_NEON_GLOW_A;
     return alt ? HID_TETRA_SWIM_B : HID_TETRA_SWIM_A;
   }
   if (key === 'otocinclus' || key === 'oto') {
@@ -714,8 +718,8 @@ export function getHiDefFaunaAsset(
   if (key === 'stiphodon_goby' || key === 'goby') {
     return alt ? HID_GOBY_HOP : HID_GOBY_REST;
   }
-  if (key === 'glow_jelly' || key === 'jelly') {
-    return alt ? HID_JELLY_PULSE_B : HID_JELLY_PULSE_A;
+  if (key === 'glow_limpet' || key === 'limpet') {
+    return alt ? HID_LIMPET_GLIDE_B : HID_LIMPET_GLIDE_A;
   }
   if (key === 'rubber_isopod' || key === 'isopod') {
     return alt ? HID_ISOPOD_WALK_B : HID_ISOPOD_WALK_A;

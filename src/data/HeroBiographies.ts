@@ -11,7 +11,7 @@ export type HeroSpeciesId =
   | 'vampire_crab'
   | 'fire_newt'
   | 'stiphodon_goby'
-  | 'glow_jelly'
+  | 'glow_limpet'
   | 'glass_frog'
   | 'morpho'
   | 'treefrog';
@@ -45,7 +45,7 @@ const SPECIES_NAME_POOLS: Record<string, readonly string[]> = {
   vampire_crab: ['紫螯', '夜钳', '金瞳蟹', '幽岩'],
   fire_newt: ['朱腹', '赤羽', '溪火', '丹砂螈'],
   stiphodon_goby: ['攀石', '翠鳍', '岩行', '激流'],
-  glow_jelly: ['星萤', '水月', '幽铃', '蓝珀'],
+  glow_limpet: ['萤贝', '青笠', '夜珠', '溪灯'],
   glass_frog: ['晶心', '露影', '澄空', '夜珀'],
   morpho: ['幽蝶', '蓝羽', '森翼', '幻彩'],
   treefrog: ['翠影', '夜鸣', '绿叶', '眠枝'],
@@ -66,8 +66,8 @@ const SPECIES_ALIAS_MAP: Record<string, HeroSpeciesId> = {
   vampire_crab: 'vampire_crab',
   fire_newt: 'fire_newt',
   stiphodon_goby: 'stiphodon_goby',
-  glow_jelly: 'glow_jelly',
-  jelly: 'glow_jelly',
+  glow_limpet: 'glow_limpet',
+  limpet: 'glow_limpet',
   glass_frog: 'glass_frog',
   morpho: 'morpho',
   treefrog: 'treefrog',
@@ -83,7 +83,7 @@ const SPECIES_CN_MAP: Record<string, string> = {
   vampire_crab: '吸血鬼小泽蟹',
   fire_newt: '东方红腹蝾螈',
   stiphodon_goby: '攀岩吸盘虾虎',
-  glow_jelly: '星萤水母',
+  glow_limpet: '夜光溪螺',
   glass_frog: '透明玻璃蛙',
   morpho: '蓝闪蝶',
   treefrog: '红眼绿树蛙',
@@ -95,6 +95,7 @@ const MUTATION_TAG_CN_MAP: Record<string, string> = {
   frog_starlight: '🌟 觉醒·星斑幽光',
   snail_ivory: '🤍 觉醒·象牙瓷白',
   rotala_crimson: '🌺 觉醒·血焰红莲',
+  tetra_neon_glow: '💠 觉醒·霓虹荧光',
 };
 
 const MUTATION_STORY_MAP: Record<string, string> = {
@@ -103,6 +104,7 @@ const MUTATION_STORY_MAP: Record<string, string> = {
   frog_starlight: '于高湿林冠夜露中孕育出点点星斑般的幽蓝荧光纹路',
   snail_ivory: '在温润弱酸与细腻矿物水境中凝结出温润如玉的象牙瓷壳',
   rotala_crimson: '沐浴充足顶光与稳态养分后舒展出如血焰般浓郁的红莲顶芽',
+  tetra_neon_glow: '在高溶氧澄澈暮夜水体中觉醒荧光蛋白体色，游弋间划出霓虹青紫微光',
 };
 
 function normalizeSpecies(raw: string): HeroSpeciesId | string {

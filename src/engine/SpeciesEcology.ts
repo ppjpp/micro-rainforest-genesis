@@ -25,7 +25,7 @@ export const SELF_SUSTAINING_SPECIES: readonly string[] = [
   'shrimp',
   'snail',
   'stiphodon_goby',
-  'glow_jelly',
+  'glow_limpet',
 ];
 
 export interface SpeciesEcologyState {
@@ -38,14 +38,14 @@ export interface SpeciesRoleMetrics {
   shrimpEff: number;
   snailEff: number;
   gobyEff: number;
-  jellyEff: number;
+  limpetEff: number;
   crabEff: number;
   newtEff: number;
   frogEff: number;
   tetraEff: number;
   shrimpGreenWaterClearRate: number;
   snailGreenWaterClearRate: number;
-  jellyGreenWaterClearRate: number;
+  limpetAlgaeClearRate: number;
   gobyAlgaeClearRate: number;
   gobyAnaerobicClearRate: number;
   crabMoldMultiplier: number;
@@ -203,7 +203,7 @@ export function computeSpeciesRoles(
   const shrimpEff = effFor('shrimp');
   const snailEff = effFor('snail');
   const gobyEff = effFor('stiphodon_goby');
-  const jellyEff = effFor('glow_jelly');
+  const limpetEff = effFor('glow_limpet');
   const crabEff = effFor('vampire_crab');
   const newtEff = effFor('fire_newt');
   const tetraEff = effFor('tetra');
@@ -234,14 +234,14 @@ export function computeSpeciesRoles(
     shrimpEff,
     snailEff,
     gobyEff,
-    jellyEff,
+    limpetEff,
     crabEff,
     newtEff,
     frogEff,
     tetraEff,
     shrimpGreenWaterClearRate: 0.0012 * shrimpEff,
     snailGreenWaterClearRate: 0.0016 * snailEff,
-    jellyGreenWaterClearRate: 0.0015 * jellyEff,
+    limpetAlgaeClearRate: 0.0018 * limpetEff,
     gobyAlgaeClearRate: 0.0014 * gobyEff,
     gobyAnaerobicClearRate: 0.002 * gobyEff,
     crabMoldMultiplier: 1 - 0.22 * Math.min(1, crabEff / 2),
@@ -354,8 +354,8 @@ export function getSpeciesRoleInfo(speciesId: string): SpeciesRoleInfo {
       return { roleLabel: '刮除缸藻 · 压制绿水', dietLabel: '自持型（吃藻膜/残饵）', isFeedRequired: false };
     case 'stiphodon_goby':
       return { roleLabel: '啃食石藻 · 翻砂防厌氧', dietLabel: '自持型（吃石藻/饵料）', isFeedRequired: false };
-    case 'glow_jelly':
-      return { roleLabel: '滤食悬浮微藻 · 水下夜光', dietLabel: '自持型（滤食微藻/沉降细饵）', isFeedRequired: false };
+    case 'glow_limpet':
+      return { roleLabel: '夜间刮藻 · 淡水生物发光', dietLabel: '自持型（刮食岩壁/缸壁藻膜）', isFeedRequired: false };
     case 'vampire_crab':
       return { roleLabel: '清理岸缘腐殖 · 降霉降氨', dietLabel: '需投喂（沉底饵料）', isFeedRequired: true };
     case 'fire_newt':

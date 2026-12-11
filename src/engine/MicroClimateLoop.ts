@@ -20,6 +20,7 @@ export interface MicroClimateInput {
   hasSpringtail: boolean;
   shrimpCount: number;
   snailCount: number;
+  tetraCount?: number;
   floatingPlantCover: number;
   woodBiofilm: number;
   currentCrises: MicroClimateCrises;
@@ -184,6 +185,14 @@ export function stepMicroClimate(input: MicroClimateInput): MicroClimateResult {
       input.humidityPct >= 75
     ) {
       newlyUnlockedMutations.push('frog_starlight');
+    }
+    if (
+      !existing.has('tetra_neon_glow') &&
+      (input.tetraCount ?? 0) >= 6 &&
+      input.doMgL >= 7.5 &&
+      (input.lighting === 'night' || input.lighting === 'dusk')
+    ) {
+      newlyUnlockedMutations.push('tetra_neon_glow');
     }
   }
 

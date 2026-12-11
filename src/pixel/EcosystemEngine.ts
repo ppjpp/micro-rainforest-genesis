@@ -173,16 +173,16 @@ export interface Tetra {
   gasping?: boolean;
 }
 
-export interface GlowJelly {
+export interface GlowLimpet {
   x: number;
   y: number;
-  vx: number;
-  vy: number;
-  pulsePhase: number;
-  pulseSpeed: number;
-  depth: 'back' | 'front';
-  hue: 'cyan' | 'violet';
+  dir: 1 | -1;
+  speed: number;
+  minX: number;
+  maxX: number;
   glowBoost: number;
+  phase: number;
+  depth: 'back' | 'front';
 }
 
 export interface Shrimp {
@@ -549,7 +549,7 @@ export class EcosystemEngine {
   public flytraps: VenusFlytrap[] = [];
   public frogs: DartFrog[] = [];
   public tetras: Tetra[] = [];
-  public glowJellies: GlowJelly[] = [];
+  public glowLimpets: GlowLimpet[] = [];
   public shrimps: Shrimp[] = [];
   public snails: Snail[] = [];
   public isopods: Isopod[] = [];
@@ -629,7 +629,7 @@ export class EcosystemEngine {
       this.applyStarterFauna(
         options.recipe?.starterFauna ?? [
           'tetra',
-          'glow_jelly',
+          'glow_limpet',
           'shrimp',
           'snail',
           'cobalt_frog',
@@ -996,7 +996,7 @@ export class EcosystemEngine {
   ): void {
     this.frogs = [];
     this.tetras = [];
-    this.glowJellies = [];
+    this.glowLimpets = [];
     this.shrimps = [];
     this.snails = [];
     this.isopods = [];
@@ -1097,22 +1097,20 @@ export class EcosystemEngine {
       );
     }
 
-    if (has('glow_jelly')) {
-      const jellyCount = maximal ? 5 : 3;
-      for (let i = 0; i < jellyCount; i++) {
-        const jx = Math.max(86, Math.min(WORLD_W - 86, 128 + i * 96));
-        const maxY = Math.max(this.waterY + 20, this.sandAt(jx) - 20);
-        const jy = Math.min(maxY, this.waterY + 20 + (i % 3) * 14);
-        this.glowJellies.push({
-          x: jx,
-          y: jy,
-          vx: (i % 2 === 0 ? 1 : -1) * 3.5,
-          vy: -2.0,
-          pulsePhase: i * 1.4,
-          pulseSpeed: 2.2 + (i % 3) * 0.35,
-          depth: i % 2 === 0 ? 'front' : 'back',
-          hue: i % 2 === 0 ? 'cyan' : 'violet',
+    if (has('glow_limpet')) {
+      const limpetCount = maximal ? 4 : 3;
+      for (let i = 0; i < limpetCount; i++) {
+        const lx = Math.max(76, Math.min(WORLD_W - 76, 148 + i * 116));
+        this.glowLimpets.push({
+          x: lx,
+          y: Math.max(this.waterY + 14, this.sandAt(lx) - 3),
+          dir: i % 2 === 0 ? 1 : -1,
+          speed: 3.4 + (i % 3) * 0.6,
+          minX: Math.max(52, lx - 84),
+          maxX: Math.min(WORLD_W - 52, lx + 84),
           glowBoost: 0,
+          phase: i * 1.7,
+          depth: i % 2 === 0 ? 'front' : 'back',
         });
       }
     }
@@ -1353,13 +1351,13 @@ export class EcosystemEngine {
       }
     }
 
-    for (const j of this.glowJellies) {
-      if (Math.hypot(j.x - wx, j.y - wy) < 20) {
+    for (const l of this.glowLimpets) {
+      if (Math.hypot(l.x - wx, l.y - 2 - wy) < 20) {
         return {
-          targetId: 'glow_jelly',
-          x: j.x,
-          y: j.y,
-          hadHalo: this.dismissSpeciesHalo('glow_jelly'),
+          targetId: 'glow_limpet',
+          x: l.x,
+          y: l.y - 2,
+          hadHalo: this.dismissSpeciesHalo('glow_limpet'),
         };
       }
     }
@@ -1505,26 +1503,24 @@ export class EcosystemEngine {
       }
     }
 
-    for (const j of this.glowJellies) {
-      if (Math.hypot(j.x - wx, j.y - wy) < 18) {
-        j.glowBoost = 1.0;
-        j.vy = Math.min(j.vy, -16);
-        this.dismissSpeciesHalo('glow_jelly');
+    for (const l of this.glowLimpets) {
+      if (Math.hypot(l.x - wx, l.y - 2 - wy) < 18) {
+        l.glowBoost = 1.0;
+        this.dismissSpeciesHalo('glow_limpet');
         this.hooks.onWaterDrop?.();
-        const glowCol = j.hue === 'violet' ? '#b89cff' : '#78f8ff';
-        for (let k = 0; k < 4; k++) {
+        for (let k = 0; k < 5; k++) {
           this.particles.push({
-            x: j.x + (Math.random() - 0.5) * 10,
-            y: j.y + (Math.random() - 0.5) * 8,
-            vx: (Math.random() - 0.5) * 14,
-            vy: -6 - Math.random() * 8,
-            color: glowCol,
+            x: l.x + (Math.random() - 0.5) * 10,
+            y: l.y - 2 + (Math.random() - 0.5) * 5,
+            vx: (Math.random() - 0.5) * 12,
+            vy: -5 - Math.random() * 7,
+            color: k % 2 === 0 ? '#6effb8' : '#b8ffe0',
             age: 0,
-            life: 0.95,
-            gravity: -2,
+            life: 1.05,
+            gravity: -1.8,
           });
         }
-        return '星萤水母轻舒透明伞盖，绽出一圈幽蓝水下萤光！';
+        return '夜光溪螺轻缩透明小壳，绽出一缕翡翠绿的淡水萤光黏液！';
       }
     }
 
@@ -2532,7 +2528,7 @@ export class EcosystemEngine {
     this.updateFliesAndFlytraps(sec);
     this.updateFrogs(sec * tempFactor);
     this.updateTetras(sec * tempFactor);
-    this.updateGlowJellies(sec * tempFactor);
+    this.updateGlowLimpets(sec * tempFactor);
     this.updateShrimps(sec);
     this.updateSnails(sec);
     this.updateIsopods(sec);
@@ -3260,76 +3256,35 @@ export class EcosystemEngine {
     }
   }
 
-  private updateGlowJellies(sec: number): void {
-    const speedMult = this.speciesSpeedMult.glow_jelly ?? 1;
-    const interest = getSpeciesFoodInterest(this.speciesSatiety.glow_jelly ?? 70);
-    if (this.glowJellies.length > 0 && this.waterBloom > 0.02) {
-      const filterScale = Math.min(1.5, this.glowJellies.length / 3);
-      this.waterBloom = Math.max(0.02, this.waterBloom - sec * 0.004 * filterScale);
+  private updateGlowLimpets(sec: number): void {
+    const speedMult = this.speciesSpeedMult.glow_limpet ?? 1;
+    const nocturnalPace = this.lightBlend > 0.6 ? 1.35 : 0.55;
+    if (this.glowLimpets.length > 0 && this.waterBloom > 0.02) {
+      const clearScale = Math.min(1.5, this.glowLimpets.length / 3);
+      this.waterBloom = Math.max(0.02, this.waterBloom - sec * 0.0022 * clearScale);
     }
-    for (let i = 0; i < this.glowJellies.length; i++) {
-      const j = this.glowJellies[i];
-      j.pulsePhase += sec * j.pulseSpeed * speedMult;
-      j.glowBoost = Math.max(0, j.glowBoost - sec * 0.85);
-
-      const pulseSin = Math.sin(j.pulsePhase);
-      if (pulseSin > 0.55) {
-        j.vy -= 14 * sec * speedMult;
-        j.vx += Math.cos(j.pulsePhase * 0.5 + i * 1.7) * 6.5 * sec * speedMult;
-      } else {
-        j.vy += 4.2 * sec * speedMult;
-        j.vx += Math.sin(this.elapsed * 0.65 + i * 2.1) * 2.8 * sec * speedMult;
+    for (let i = 0; i < this.glowLimpets.length; i++) {
+      const l = this.glowLimpets[i];
+      l.glowBoost = Math.max(0, l.glowBoost - sec * 0.75);
+      l.x += l.dir * l.speed * nocturnalPace * speedMult * sec;
+      if (l.x <= l.minX) {
+        l.x = l.minX;
+        l.dir = 1;
+      } else if (l.x >= l.maxX) {
+        l.x = l.maxX;
+        l.dir = -1;
       }
-
-      if (interest > 0 && this.pellets.length > 0) {
-        let bestPellet: FoodPellet | null = null;
-        let bestDist = 52 * interest;
-        for (let p = 0; p < this.pellets.length; p++) {
-          const pel = this.pellets[p];
-          if (pel.eaten || pel.y < this.waterY + 4) continue;
-          const d = Math.hypot(pel.x - j.x, pel.y - j.y);
-          if (d < bestDist) {
-            bestDist = d;
-            bestPellet = pel;
-          }
-        }
-        if (bestPellet) {
-          const dx = bestPellet.x - j.x;
-          const dy = bestPellet.y - j.y;
-          const dist = Math.max(1, Math.hypot(dx, dy));
-          j.vx += (dx / dist) * 10 * interest * sec;
-          j.vy += (dy / dist) * 10 * interest * sec;
-          if (dist < 8) {
-            bestPellet.eaten = true;
-            j.glowBoost = Math.min(1, j.glowBoost + 0.45);
-            this.eatenFeedEvents.push({ species: 'glow_jelly', foodType: 'pellet' });
-          }
-        }
-      }
-
-      j.vx *= Math.pow(0.86, sec * 4);
-      j.vy *= Math.pow(0.86, sec * 4);
-
-      if (j.x < 54) j.vx += 12 * sec;
-      if (j.x > WORLD_W - 54) j.vx -= 12 * sec;
-      const topLim = this.waterY + 16;
-      const botLim = Math.max(this.waterY + 20, this.sandAt(j.x) - 18);
-      if (j.y < topLim + 4) j.vy += 16 * sec;
-      if (j.y > botLim - 4) j.vy -= 18 * sec;
-
-      j.x = Math.max(46, Math.min(WORLD_W - 46, j.x + j.vx * sec));
-      j.y = Math.max(topLim, Math.min(botLim, j.y + j.vy * sec));
-
-      if (this.lightBlend > 0.6 && Math.random() < sec * 0.45 && this.particles.length < 180) {
+      l.y = Math.max(this.waterY + 14, this.sandAt(l.x) - 3);
+      if (this.lightBlend > 0.85 && Math.random() < sec * 0.35 && this.particles.length < 180) {
         this.particles.push({
-          x: j.x + (Math.random() - 0.5) * 8,
-          y: j.y + 3 + Math.random() * 4,
-          vx: (Math.random() - 0.5) * 4,
-          vy: -3 - Math.random() * 4,
-          color: j.hue === 'violet' ? '#c8a8ff' : '#80f8ff',
+          x: l.x + (Math.random() - 0.5) * 6,
+          y: l.y - 2,
+          vx: (Math.random() - 0.5) * 3,
+          vy: -2.5 - Math.random() * 3,
+          color: '#7cffbe',
           age: 0,
-          life: 1.1,
-          gravity: -1.2,
+          life: 0.95,
+          gravity: -1.0,
         });
       }
     }
@@ -3637,7 +3592,7 @@ export class EcosystemEngine {
     if (this.shrimps.length > 0) ids.push('shrimp');
     if (this.snails.length > 0) ids.push('snail');
     if (this.tetras.length > 0) ids.push('tetra');
-    if (this.glowJellies.length > 0) ids.push('glow_jelly');
+    if (this.glowLimpets.length > 0) ids.push('glow_limpet');
     if (this.frogs.some((f) => f.species === 'cobalt')) ids.push('cobalt_frog');
     if (this.frogs.some((f) => f.species === 'golden')) ids.push('golden_frog');
     for (let i = 0; i < this.amphibiousCritters.length; i++) {
@@ -3669,24 +3624,22 @@ export class EcosystemEngine {
       this.grantBreathingHalo('tetra');
       return true;
     }
-    if (species === 'glow_jelly') {
+    if (species === 'glow_limpet') {
       for (let i = 0; i < 3; i++) {
-        const jx = Math.max(86, Math.min(WORLD_W - 86, 152 + i * 124));
-        const maxY = Math.max(this.waterY + 20, this.sandAt(jx) - 20);
-        const jy = Math.min(maxY, this.waterY + 22 + (i % 3) * 12);
-        this.glowJellies.push({
-          x: jx,
-          y: jy,
-          vx: (i % 2 === 0 ? 1 : -1) * 3.5,
-          vy: -2.0,
-          pulsePhase: i * 1.4,
-          pulseSpeed: 2.2 + (i % 3) * 0.35,
+        const lx = Math.max(76, Math.min(WORLD_W - 76, 152 + i * 124));
+        this.glowLimpets.push({
+          x: lx,
+          y: Math.max(this.waterY + 14, this.sandAt(lx) - 3),
+          dir: i % 2 === 0 ? 1 : -1,
+          speed: 3.4 + (i % 3) * 0.6,
+          minX: Math.max(52, lx - 84),
+          maxX: Math.min(WORLD_W - 52, lx + 84),
+          glowBoost: 0.8,
+          phase: i * 1.7,
           depth: i % 2 === 0 ? 'front' : 'back',
-          hue: i % 2 === 0 ? 'cyan' : 'violet',
-          glowBoost: 0.7,
         });
       }
-      this.grantBreathingHalo('glow_jelly');
+      this.grantBreathingHalo('glow_limpet');
       return true;
     }
     if (species === 'shrimp') {
@@ -3786,8 +3739,8 @@ export class EcosystemEngine {
       this.tetras = [];
       return true;
     }
-    if (species === 'glow_jelly' && this.glowJellies.length > 0) {
-      this.glowJellies = [];
+    if (species === 'glow_limpet' && this.glowLimpets.length > 0) {
+      this.glowLimpets = [];
       return true;
     }
     if (species === 'shrimp' && this.shrimps.length > 0) {
@@ -3863,15 +3816,15 @@ export class EcosystemEngine {
         message: '🍃 因环境持续承压，1 条红绿灯鱼回归了自然，虾群正默默分解残迹',
       };
     }
-    if (this.glowJellies.length > 1) {
-      const removed = this.glowJellies.pop()!;
+    if (this.glowLimpets.length > 1) {
+      const removed = this.glowLimpets.pop()!;
       const fx = Math.max(36, Math.min(WORLD_W - 36, Math.round(removed.x)));
       const fy = this.sandAt(fx) - 2;
       this.organicFlocs.push({ x: fx, y: fy, age: 0, life: 90 });
       return {
-        species: 'glow_jelly',
+        species: 'glow_limpet',
         kind: 'floc',
-        message: '🍃 因环境持续承压，1 只星萤水母化作微光回归水体',
+        message: '🍃 因环境持续承压，1 只夜光溪螺悄然回归底床',
       };
     }
     if (this.shrimps.length > 2) {
@@ -3911,11 +3864,11 @@ export class EcosystemEngine {
       this.organicFlocs.push({ x: fx, y: this.sandAt(fx) - 2, age: 0, life: 90 });
       return { species: 'tetra', message: '🍃 因长期未获投喂，1 条红绿灯鱼体力不支回归自然' };
     }
-    if (speciesId === 'glow_jelly' && this.glowJellies.length > 0) {
-      const removed = this.glowJellies.pop()!;
+    if (speciesId === 'glow_limpet' && this.glowLimpets.length > 0) {
+      const removed = this.glowLimpets.pop()!;
       const fx = Math.max(36, Math.min(WORLD_W - 36, Math.round(removed.x)));
       this.organicFlocs.push({ x: fx, y: this.sandAt(fx) - 2, age: 0, life: 90 });
-      return { species: 'glow_jelly', message: '🍃 因长期缺食，1 只星萤水母化作点点微光消散于水中' };
+      return { species: 'glow_limpet', message: '🍃 因长期缺藻，1 只夜光溪螺悄然回归了自然' };
     }
     if (speciesId === 'shrimp' && this.shrimps.length > 0) {
       const removed = this.shrimps.pop()!;
@@ -4145,7 +4098,7 @@ export class EcosystemEngine {
     const cx = Math.max(64, Math.min(WORLD_W - 64, wx));
     const sandY = this.sandAt(cx);
     const inWaterY = Math.max(this.waterY + 12, Math.min(sandY - 12, wy));
-    const isAquatic = species === 'shrimp' || species === 'snail' || species === 'tetra' || species === 'glow_jelly' || species === 'stiphodon_goby';
+    const isAquatic = species === 'shrimp' || species === 'snail' || species === 'tetra' || species === 'glow_limpet' || species === 'stiphodon_goby';
 
     if (isAquatic) {
       this.ripples.push({ x: cx, radius: 2, age: 0, life: 0.9 });
@@ -4181,13 +4134,14 @@ export class EcosystemEngine {
         this.tetras[i].x = Math.max(64, Math.min(WORLD_W - 64, cx + (i - 2) * 8));
         this.tetras[i].y = Math.max(this.waterY + 10, Math.min(sandY - 14, inWaterY + ((i % 3) - 1) * 5));
       }
-    } else if (species === 'glow_jelly') {
-      for (let i = 0; i < this.glowJellies.length; i++) {
-        const jx = Math.max(64, Math.min(WORLD_W - 64, cx + (i - 1) * 18));
-        const maxY = Math.max(this.waterY + 18, this.sandAt(jx) - 18);
-        this.glowJellies[i].x = jx;
-        this.glowJellies[i].y = Math.max(this.waterY + 16, Math.min(maxY, inWaterY + ((i % 2) * 8 - 4)));
-        this.glowJellies[i].glowBoost = 1.0;
+    } else if (species === 'glow_limpet') {
+      for (let i = 0; i < this.glowLimpets.length; i++) {
+        const lx = Math.max(64, Math.min(WORLD_W - 64, cx + (i - 1) * 18));
+        this.glowLimpets[i].x = lx;
+        this.glowLimpets[i].y = Math.max(this.waterY + 14, this.sandAt(lx) - 3);
+        this.glowLimpets[i].minX = Math.max(52, lx - 84);
+        this.glowLimpets[i].maxX = Math.min(WORLD_W - 52, lx + 84);
+        this.glowLimpets[i].glowBoost = 1.0;
       }
     } else if (species === 'shrimp') {
       for (let i = 0; i < this.shrimps.length; i++) {

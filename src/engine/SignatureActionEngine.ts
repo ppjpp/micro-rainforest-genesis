@@ -7,7 +7,7 @@ export type SignatureSpeciesId =
   | 'vampire_crab'
   | 'fire_newt'
   | 'stiphodon_goby'
-  | 'glow_jelly'
+  | 'glow_limpet'
   | 'rubber_isopod'
   | 'cobalt_dart'
   | 'golden_dart'
@@ -23,7 +23,7 @@ export type SignatureActionKind =
   | 'newt_breath_rise'
   | 'newt_belly_nod'
   | 'goby_double_hop'
-  | 'jelly_biolum_pulse'
+  | 'limpet_emerald_glow'
   | 'isopod_shy_roll'
   | 'frog_throat_croak'
   | 'frog_sleep_bubble'
@@ -93,8 +93,8 @@ const SPECIES_ALIAS_MAP: Record<string, SignatureSpeciesId> = {
   newt: 'fire_newt',
   stiphodon_goby: 'stiphodon_goby',
   goby: 'stiphodon_goby',
-  glow_jelly: 'glow_jelly',
-  jelly: 'glow_jelly',
+  glow_limpet: 'glow_limpet',
+  limpet: 'glow_limpet',
   rubber_isopod: 'rubber_isopod',
   isopod: 'rubber_isopod',
   cobalt_dart: 'cobalt_dart',
@@ -211,11 +211,11 @@ function resolveActionSpec(
       isUnderwater: true,
     };
   }
-  if (species === 'glow_jelly') {
+  if (species === 'glow_limpet') {
     return {
-      kind: 'jelly_biolum_pulse',
-      durationSec: 1.6,
-      caption: '星萤水母轻舒透明伞盖，绽出一圈幽蓝紫水下萤光',
+      kind: 'limpet_emerald_glow',
+      durationSec: 1.5,
+      caption: '夜光溪螺轻缩透明小壳，绽出一缕翡翠绿的淡水萤光',
       isSleeping: false,
       isUnderwater: true,
     };
@@ -510,15 +510,14 @@ export function computeSignaturePose(
         audioCue: 'drop',
       };
     }
-    case 'jelly_biolum_pulse': {
-      const pulse = Math.sin(p * Math.PI * 2);
+    case 'limpet_emerald_glow': {
       return {
-        offsetX: Math.sin(p * Math.PI * 2) * 1.1,
-        offsetY: -3.6 * env,
-        scaleX: 1 + 0.12 * pulse,
-        scaleY: 1 - 0.1 * pulse,
-        rotationRad: Math.sin(p * Math.PI * 2) * 0.05,
-        flashBoost: 0.72 * env,
+        offsetX: 0,
+        offsetY: -0.6 * env,
+        scaleX: 1 + 0.06 * env,
+        scaleY: 1 - 0.08 * env,
+        rotationRad: 0,
+        flashBoost: 0.75 * env,
         audioCue: 'chime',
       };
     }
@@ -686,21 +685,18 @@ export function drawSignatureActionFx(
       ctx.fillStyle = `rgba(202, 250, 255, ${(fade * 0.9).toFixed(2)})`;
       ctx.fillRect(sx, sy, 1, 1);
     }
-  } else if (action.kind === 'jelly_biolum_pulse') {
-    const rad = Math.max(3, Math.round(4 + p * 12));
-    ctx.strokeStyle = `rgba(92, 240, 255, ${(fade * 0.88).toFixed(2)})`;
+  } else if (action.kind === 'limpet_emerald_glow') {
+    const rad = Math.max(3, Math.round(3 + p * 10));
+    ctx.strokeStyle = `rgba(104, 255, 178, ${(fade * 0.9).toFixed(2)})`;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.arc(cx, cy - 3, rad, 0, Math.PI * 2);
+    ctx.arc(cx, cy - 2, rad, 0, Math.PI * 2);
     ctx.stroke();
     for (let i = 0; i < 4; i++) {
-      const ang = p * 5 + (i * Math.PI) / 2;
-      const px = Math.round(cx + Math.cos(ang) * (4 + p * 6));
-      const py = Math.round(cy - 2 + Math.sin(ang) * (3 + p * 4));
-      ctx.fillStyle =
-        i % 2 === 0
-          ? `rgba(142, 252, 255, ${(fade * 0.95).toFixed(2)})`
-          : `rgba(182, 162, 255, ${(fade * 0.9).toFixed(2)})`;
+      const ang = p * 4.5 + (i * Math.PI) / 2;
+      const px = Math.round(cx + Math.cos(ang) * (3 + p * 5));
+      const py = Math.round(cy - 2 - p * 4 + Math.sin(ang) * 2);
+      ctx.fillStyle = `rgba(154, 255, 206, ${(fade * 0.92).toFixed(2)})`;
       ctx.fillRect(px, py, 1, 1);
     }
   } else if (action.kind === 'isopod_shy_roll') {

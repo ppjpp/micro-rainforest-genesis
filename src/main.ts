@@ -579,7 +579,7 @@ function bootstrap(): void {
     if (eco.snails.length > 0) pushUnique('mystery_snail');
     if (eco.morpho) pushUnique('morpho');
     if (eco.tetras.length > 0) pushUnique('ember_tetra');
-    if (eco.glowJellies.length > 0) pushUnique('glow_jelly');
+    if (eco.glowLimpets.length > 0) pushUnique('glow_limpet');
     if (eco.isopods.length > 0) pushUnique('isopod');
     for (const c of eco.amphibiousCritters) {
       pushUnique(c.species);
@@ -1080,12 +1080,13 @@ function bootstrap(): void {
     shrimp_goldback: '✨ 鎏金背脊虾 (F2)',
     rotala_crimson: '🌺 血焰红宫廷 (F2)',
     frog_starlight: '🌟 星斑幽光蛙 (F2)',
+    tetra_neon_glow: '💠 荧光霓虹灯鱼 (F2)',
   };
 
   const getSpeciesCountsMap = (): Record<string, number> => {
     const counts: Record<string, number> = {
       tetra: eco.tetras.length,
-      glow_jelly: eco.glowJellies.length,
+      glow_limpet: eco.glowLimpets.length,
       shrimp: eco.shrimps.length,
       snail: eco.snails.length,
       cobalt_frog: 0,
@@ -1109,7 +1110,7 @@ function bootstrap(): void {
     if (targetId === 'cherry_shrimp' || targetId === 'shrimp') return 'shrimp';
     if (targetId === 'mystery_snail' || targetId === 'snail') return 'snail';
     if (targetId === 'ember_tetra' || targetId === 'neon_tetra' || targetId === 'tetra') return 'tetra';
-    if (targetId === 'glow_jelly' || targetId === 'jelly') return 'glow_jelly';
+    if (targetId === 'glow_limpet' || targetId === 'limpet') return 'glow_limpet';
     if (targetId === 'cobalt_dart' || targetId === 'cobalt_frog') return 'cobalt_frog';
     if (targetId === 'golden_dart' || targetId === 'golden_frog') return 'golden_frog';
     if (targetId === 'vampire_crab' || targetId === 'fire_newt' || targetId === 'stiphodon_goby') return targetId;
@@ -1212,26 +1213,26 @@ function bootstrap(): void {
             activityText = '伸展触角缓缓滑行刮除缸壁绿藻';
           }
         }
-      } else if (canonSp === 'glow_jelly') {
-        count = eco.glowJellies.length;
+      } else if (canonSp === 'glow_limpet') {
+        count = eco.glowLimpets.length;
         if (count > 0) {
           if (toxStress > 0.28 || lowO2) {
             moodTone = 'stressed';
-            moodLabel = '微光暗淡';
-            activityText = '伞盖舒张放缓，对水质波动较为敏感';
+            moodLabel = '紧贴避险';
+            activityText = '将小帽壳紧紧吸附在溪石上，对水质波动较为敏感';
             careAlert = '建议轻换水 25% 或稳定水流溶氧';
           } else if (isNight) {
             moodTone = 'thriving';
-            moodLabel = '幽蓝盛放';
-            activityText = '在夜色水体中舒展透明伞盖，洒下幽蓝与紫罗兰萤光';
+            moodLabel = '夜光刮藻';
+            activityText = '在夜色溪石间缓缓滑行刮食藻膜，壳缘透出翡翠绿生物微光';
           } else if (isHungry) {
             moodTone = 'hungry';
-            moodLabel = '滤食巡游';
-            activityText = '随水流缓缓脉动，滤食水中微藻与浮游细饵';
+            moodLabel = '贴石寻藻';
+            activityText = '正沿沉木与溪石底部寻找微生物藻膜';
           } else {
-            moodTone = 'calm';
-            moodLabel = '轻盈浮游';
-            activityText = '在溪流中层有节奏地收缩伞盖，顺流轻舞';
+            moodTone = 'sleep';
+            moodLabel = '昼伏岩影';
+            activityText = '白天安静吸附在阴凉溪石旁休整，入夜后会更活跃';
           }
         }
       } else if (canonSp === 'cobalt_frog' || canonSp === 'golden_frog') {
@@ -4282,9 +4283,8 @@ function bootstrap(): void {
           eco.nitriteLevel,
           session.carryingState.dissolvedO2
         );
-        const netGreenWaterDelta = capRes.greenWaterDelta - ecoStep.roles.jellyGreenWaterClearRate * evalDt;
-        if (netGreenWaterDelta !== 0) {
-          microCrises.greenWater = Math.max(0, Math.min(1, microCrises.greenWater + netGreenWaterDelta));
+        if (capRes.greenWaterDelta !== 0) {
+          microCrises.greenWater = Math.max(0, Math.min(1, microCrises.greenWater + capRes.greenWaterDelta));
         }
         if (capRes.whiteMoldDelta !== 0) {
           const moldAdj = capRes.whiteMoldDelta > 0 ? capRes.whiteMoldDelta * wallEco.moldMultiplier : capRes.whiteMoldDelta;
@@ -4326,6 +4326,7 @@ function bootstrap(): void {
           hasSpringtail: eco.hasSpringtail,
           shrimpCount: eco.shrimps.length,
           snailCount: eco.snails.length,
+          tetraCount: eco.tetras.length,
           floatingPlantCover: microCrises.duckweedCover,
           woodBiofilm: eco.woodBiofilm,
           currentCrises: microCrises,
@@ -4341,13 +4342,13 @@ function bootstrap(): void {
           crabEff: ecoStep.roles.crabEff,
           newtEff: ecoStep.roles.newtEff,
         });
-        if (ecoStep.roles.gobyEff > 0) {
-          const gobyClear = ecoStep.roles.gobyAlgaeClearRate * evalDt;
+        const totalWallAlgaeClear = (ecoStep.roles.gobyAlgaeClearRate + ecoStep.roles.limpetAlgaeClearRate) * evalDt;
+        if (totalWallAlgaeClear > 0) {
           for (let r = 23; r <= 32; r++) {
             for (let c = 0; c < 64; c++) {
               const idx = r * 64 + c;
               if (eco.glassAlgae[idx] > 0) {
-                eco.glassAlgae[idx] = Math.max(0, eco.glassAlgae[idx] - gobyClear);
+                eco.glassAlgae[idx] = Math.max(0, eco.glassAlgae[idx] - totalWallAlgaeClear);
               }
             }
           }
@@ -4376,7 +4377,9 @@ function bootstrap(): void {
                   ? 'cherry_shrimp'
                   : m === 'frog_starlight'
                     ? 'cobalt_dart'
-                    : 'rotala';
+                    : m === 'tetra_neon_glow'
+                      ? 'ember_tetra'
+                      : 'rotala';
               eco.grantBreathingHalo(targetSp);
               if (heroBios.length > 0) {
                 const matchBio = heroBios.find((b) => b.species === targetSp) ?? heroBios[0];

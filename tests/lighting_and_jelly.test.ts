@@ -4,10 +4,15 @@ import { SaveManager, SAVE_VERSION, type SaveSlotPayload } from '../src/save/Sav
 import { createShowcaseRecipe } from '../src/pixel/WorldRecipe';
 import { FAUNA_LOAD_WEIGHTS, splitFaunaLoad } from '../src/engine/CarryingCapacity';
 import { computeSpeciesRoles, getSpeciesRoleInfo } from '../src/engine/SpeciesEcology';
+import { stepMicroClimate } from '../src/engine/MicroClimateLoop';
 import { EcosystemEngine } from '../src/pixel/EcosystemEngine';
-import { getHiDefFaunaAsset } from '../src/pixel/HiDefFaunaSprites';
+import { getHiDefFaunaAsset, HID_TETRA_NEON_GLOW_A } from '../src/pixel/HiDefFaunaSprites';
 import { getInspectProfile } from '../src/data/InspectCatalog';
-import { createStarterHeroBios, translateSpeciesName } from '../src/data/HeroBiographies';
+import {
+  createStarterHeroBios,
+  translateMutationTag,
+  translateSpeciesName,
+} from '../src/data/HeroBiographies';
 import {
   createSignatureActionState,
   triggerSignatureAction,
@@ -101,74 +106,103 @@ describe('Auto Day/Night Lighting Mode', () => {
   });
 });
 
-describe('Underwater Bioluminescent Creature: glow_jelly (星萤水母)', () => {
-  it('is integrated into recipe, carrying capacity, ecology, catalog, heroes, badges, and sprites', () => {
+describe('Freshwater Bioluminescent Species: glow_limpet (夜光溪螺) & F2 tetra_neon_glow', () => {
+  it('integrates glow_limpet across recipe, carrying capacity, ecology, catalog, heroes, badges, and sprites', () => {
     const recipe = createShowcaseRecipe();
-    expect(recipe.starterFauna).toContain('glow_jelly');
+    expect(recipe.starterFauna).toContain('glow_limpet');
 
-    expect(FAUNA_LOAD_WEIGHTS.glow_jelly).toBe(1.0);
-    const split = splitFaunaLoad(['glow_jelly']);
-    expect(split.nocturnalLoad).toBe(1.0);
+    expect(FAUNA_LOAD_WEIGHTS.glow_limpet).toBe(0.5);
+    const split = splitFaunaLoad(['glow_limpet']);
+    expect(split.nocturnalLoad).toBe(0.5);
     expect(split.diurnalLoad).toBe(0);
 
-    const roleInfo = getSpeciesRoleInfo('glow_jelly');
+    const roleInfo = getSpeciesRoleInfo('glow_limpet');
     expect(roleInfo.isFeedRequired).toBe(false);
-    expect(roleInfo.roleLabel).toContain('水下夜光');
+    expect(roleInfo.roleLabel).toContain('淡水生物发光');
     const roles = computeSpeciesRoles(
-      { satietyBySpecies: { glow_jelly: 80 }, starveSecBySpecies: {}, totalStarvationCasualties: 0 },
-      { glow_jelly: 3 }
+      { satietyBySpecies: { glow_limpet: 80 }, starveSecBySpecies: {}, totalStarvationCasualties: 0 },
+      { glow_limpet: 3 }
     );
-    expect(roles.jellyGreenWaterClearRate).toBeGreaterThan(0);
+    expect(roles.limpetAlgaeClearRate).toBeGreaterThan(0);
 
-    expect(SPECIES_BADGE_IDS).toContain('glow_jelly');
-    expect(getInspectProfile('glow_jelly').nameCn).toBe('星萤水母');
-    expect(translateSpeciesName('glow_jelly')).toBe('星萤水母');
-    const bios = createStarterHeroBios(['glow_jelly'], 1);
-    expect(bios.some((b) => b.species === 'glow_jelly')).toBe(true);
-    expect(getHiDefFaunaAsset('glow_jelly')).toBeTruthy();
+    expect(SPECIES_BADGE_IDS).toContain('glow_limpet');
+    expect(getInspectProfile('glow_limpet').nameCn).toBe('夜光溪螺');
+    expect(translateSpeciesName('glow_limpet')).toBe('夜光溪螺');
+    const bios = createStarterHeroBios(['glow_limpet'], 1);
+    expect(bios.some((b) => b.species === 'glow_limpet')).toBe(true);
+    expect(getHiDefFaunaAsset('glow_limpet')).toBeTruthy();
 
-    const sigRes = triggerSignatureAction(createSignatureActionState(), 'glow_jelly', 10);
+    const sigRes = triggerSignatureAction(createSignatureActionState(), 'glow_limpet', 10);
     expect(sigRes.triggered).toBe(true);
-    expect(sigRes.action?.kind).toBe('jelly_biolum_pulse');
+    expect(sigRes.action?.kind).toBe('limpet_emerald_glow');
     const pose = computeSignaturePose(sigRes.action, 10.5);
     expect(pose.flashBoost).toBeGreaterThan(0);
   });
 
-  it('spawns, swims, filters bloom, reacts to tap/inspect, and supports introduce/release/casualty', () => {
+  it('spawns, crawls, cleans bloom, reacts to tap/inspect, and supports introduce/release/casualty for glow_limpet', () => {
     const { sand, surface } = makeFlatWorld();
     const eco = new EcosystemEngine(sand, surface, {}, {
-      recipe: { ...createShowcaseRecipe(), starterFauna: ['glow_jelly'] },
+      recipe: { ...createShowcaseRecipe(), starterFauna: ['glow_limpet'] },
       emptyFlora: true,
     });
-    expect(eco.glowJellies.length).toBe(3);
-    expect(eco.getActiveFaunaSpeciesIds()).toContain('glow_jelly');
+    expect(eco.glowLimpets.length).toBe(3);
+    expect(eco.getActiveFaunaSpeciesIds()).toContain('glow_limpet');
 
     eco.waterBloom = 0.2;
-    const yBefore = eco.glowJellies[0].y;
+    const xBefore = eco.glowLimpets[0].x;
     for (let i = 0; i < 15; i++) {
       eco.step(0.1);
     }
     expect(eco.waterBloom).toBeLessThan(0.2);
-    expect(eco.glowJellies[0].y).not.toBe(yBefore);
+    expect(eco.glowLimpets[0].x).not.toBe(xBefore);
 
-    const j0 = eco.glowJellies[0];
-    const hit = eco.inspectAt(j0.x, j0.y);
-    expect(hit?.targetId).toBe('glow_jelly');
+    const l0 = eco.glowLimpets[0];
+    const hit = eco.inspectAt(l0.x, l0.y - 2);
+    expect(hit?.targetId).toBe('glow_limpet');
 
-    const msg = eco.tapInteract(j0.x, j0.y);
-    expect(msg).toContain('星萤水母');
-    expect(j0.glowBoost).toBeGreaterThan(0.5);
+    const msg = eco.tapInteract(l0.x, l0.y - 2);
+    expect(msg).toContain('夜光溪螺');
+    expect(l0.glowBoost).toBeGreaterThan(0.5);
 
     const cas = eco.applyGracefulCasualty();
-    expect(cas?.species).toBe('glow_jelly');
-    expect(eco.glowJellies.length).toBe(2);
+    expect(cas?.species).toBe('glow_limpet');
+    expect(eco.glowLimpets.length).toBe(2);
 
-    expect(eco.releaseFaunaSpecies('glow_jelly')).toBe(true);
-    expect(eco.glowJellies.length).toBe(0);
-    expect(eco.introduceFaunaSpecies('glow_jelly')).toBe(true);
-    expect(eco.glowJellies.length).toBe(3);
+    expect(eco.releaseFaunaSpecies('glow_limpet')).toBe(true);
+    expect(eco.glowLimpets.length).toBe(0);
+    expect(eco.introduceFaunaSpecies('glow_limpet')).toBe(true);
+    expect(eco.glowLimpets.length).toBe(3);
 
-    eco.releaseStep7SpeciesAt('glow_jelly', 280, eco.waterY + 26);
-    expect(eco.glowJellies[0].glowBoost).toBe(1.0);
+    eco.releaseStep7SpeciesAt('glow_limpet', 280, eco.waterY + 26);
+    expect(eco.glowLimpets[0].glowBoost).toBe(1.0);
+  });
+
+  it('unlocks F2 tetra_neon_glow under sweet-spot nocturnal conditions and resolves its sprite and label', () => {
+    expect(translateMutationTag('tetra_neon_glow')).toContain('霓虹荧光');
+    expect(getHiDefFaunaAsset('tetra', 0, 'tetra_neon_glow')).toBe(HID_TETRA_NEON_GLOW_A);
+
+    const res = stepMicroClimate({
+      dtSec: 1,
+      simDay: 8,
+      humidityPct: 80,
+      tempC: 24,
+      nh3: 0.02,
+      no3: 10,
+      doMgL: 8.2,
+      lighting: 'night',
+      fanActive: false,
+      hasSpringtail: true,
+      shrimpCount: 4,
+      snailCount: 2,
+      tetraCount: 8,
+      floatingPlantCover: 0.2,
+      woodBiofilm: 0.1,
+      currentCrises: { whiteMold: 0, greenWater: 0, duckweedCover: 0.2, planaria: 0 },
+      sanctuaryLock: false,
+      sweetSpotStreakDays: 3,
+      unlockedMutations: [],
+      hasCareMomentum: true,
+    });
+    expect(res.newlyUnlockedMutations).toContain('tetra_neon_glow');
   });
 });

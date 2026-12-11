@@ -1219,7 +1219,7 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
       { id: 'shrimp', label: '🦐樱花虾' },
       { id: 'snail', label: '🐌神秘螺' },
       { id: 'tetra', label: '🐟灯鱼' },
-      { id: 'glow_jelly', label: '🪼星萤水母' },
+      { id: 'glow_limpet', label: '🐚夜光溪螺' },
       { id: 'vampire_crab', label: '🦀吸血蟹' },
       { id: 'stiphodon_goby', label: '🐡虾虎' },
       { id: 'cobalt_frog', label: '🐸钴蓝蛙' },
