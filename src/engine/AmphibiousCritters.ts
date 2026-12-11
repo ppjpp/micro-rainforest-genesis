@@ -251,13 +251,13 @@ export function stepAmphibiousCritters(
         c.desiredDepthLayer = 'front';
         c.facing = dx >= 0 ? 1 : -1;
         const chaseSpeed = 16 + 12 * Math.max(0.35, foodInterest);
-        const chaseX = clamp(c.x + c.facing * chaseSpeed * cdt, minX, maxX);
+        const chaseX = clamp(c.x + c.facing * chaseSpeed * dt, minX, maxX);
         const chaseRock = queryDirectFoothold(chaseX, waterY + 2, waterY - 18, waterY + 10);
         c.x = chaseX;
         const targetY = chaseRock
           ? clamp(chaseRock.y, waterY - 18, waterY + 6)
           : waterY + 5;
-        c.y += (targetY - c.y) * cSmoothK;
+        c.y += (targetY - c.y) * Math.min(1, dt * 6.0);
         c.y = clamp(c.y, chaseRock ? waterY - 18 : waterY + 2, waterY + 6);
         continue;
       }
@@ -352,7 +352,7 @@ export function stepAmphibiousCritters(
         c.state = 'swim';
         c.desiredDepthLayer = 'front';
         if (Math.abs(dx) > 1.5) c.facing = dx >= 0 ? 1 : -1;
-        const step = Math.min(dist, (18 + 12 * foodInterest) * cdt);
+        const step = Math.min(dist, (18 + 12 * foodInterest) * dt);
         c.x = clamp(c.x + (dx / Math.max(0.001, dist)) * step, minX, maxX);
         c.y = clamp(c.y + (dy / Math.max(0.001, dist)) * step, waterY + 6, floorAt(c.x));
         continue;
@@ -449,14 +449,14 @@ export function stepAmphibiousCritters(
         return { y: floorY, onWetRock: false };
       };
 
-      const approachY = (targetY: number, rate: number, maxSpeedPxPerSec: number) => {
+      const approachY = (targetY: number, rate: number, maxSpeedPxPerSec: number, stepDt = cdt) => {
         const diff = targetY - c.y;
         if (Math.abs(diff) <= 0.35) {
           c.y = targetY;
           return;
         }
-        const rawStep = diff * Math.min(1, cdt * rate);
-        const maxStep = maxSpeedPxPerSec * cdt;
+        const rawStep = diff * Math.min(1, stepDt * rate);
+        const maxStep = maxSpeedPxPerSec * stepDt;
         c.y += clamp(rawStep, -maxStep, maxStep);
       };
 
@@ -488,9 +488,9 @@ export function stepAmphibiousCritters(
         c.state = 'wet_graze';
         c.desiredDepthLayer = 'front';
         if (Math.abs(dx) > 1.0) c.facing = dx >= 0 ? 1 : -1;
-        c.x = clamp(c.x + c.facing * (12 + 10 * foodInterest) * cdt, minX, maxX);
+        c.x = clamp(c.x + c.facing * (12 + 10 * foodInterest) * dt, minX, maxX);
         const goalY = clamp(gobyPellet.y, waterY + 6, floorAt(c.x));
-        approachY(goalY, 5.0, 26);
+        approachY(goalY, 5.0, 26, dt);
         c.y = clamp(c.y, waterY - 6, floorAt(c.x));
         continue;
       }

@@ -2,7 +2,7 @@
 
 > **版本定位**：Hi-Bit HD-2D 造物主微缩生态模拟箱 · 7 步仪式化开缸 × 立体活体背板 × 闭环食物链 × 世代演化纪元  
 > **目标平台**：独立 Web H5 / 小红书小程序纯前端沙盒工具（`ES2017` / `Chrome 61` / 零后端零外网资源）  
-> **技术基线**：同步代码基线 `v0.9.1`（`640×380` 多平面 2.5D 像素引擎，含 3D 活体背板、全景联动专业透视仪表盘、主动照料闭环、动物美术 1–4 层精绘与 8 宫格控制中心重构；`44` 份 Vitest 单测套件与小红书 ES2017/CSP 校验全绿，生产包护栏 `> 0.75 MB` 告警 / `< 1.20 MB` 硬上限）
+> **技术基线**：同步代码基线 `v0.9.2`（`640×380` 多平面 2.5D 像素引擎，含 3D 活体背板、全景联动专业透视仪表盘、主动照料闭环、动物美术 1–4 层精绘与 8 宫格控制中心重构；`44` 份 Vitest 单测套件与小红书 ES2017/CSP 校验全绿，生产包护栏 `> 0.75 MB` 告警 / `< 1.20 MB` 硬上限）
 
 ---
 
@@ -349,7 +349,7 @@
 
 ---
 
-## 8. 研发里程碑现状总览（v5.3 / 代码基线 `v0.9.1` 实时同步表）
+## 8. 研发里程碑现状总览（v5.3 / 代码基线 `v0.9.2` 实时同步表）
 
 | 阶段 | 核心交付模块 | 当前状态 |
 | :--- | :--- | :--- |
@@ -364,3 +364,4 @@
 | **v0.8.0** | **星萤水母 `glow_jelly` 全链路接入**（[EcosystemEngine.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/pixel/EcosystemEngine.ts) 伞盖脉动游动、定点滤食沉降细饵、点缸萤光与粒子涟漪、放生/减员/饿死、前后景 Y 排序与夜光光晕；[HiDefFaunaSprites.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/pixel/HiDefFaunaSprites.ts) 三套 14×14 像素；[SignatureActionEngine.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/engine/SignatureActionEngine.ts) `jelly_biolum_pulse` 招牌动作；图鉴/小传/徽章/配方/承载权重与绿水滤除角色）、**自动光影模式**（`resolveAutoLightingPreset` 按本机时钟解析 day/dusk/night，顶栏第 4 态 `auto_light` 图标、存档 `lightingAuto` 持久化、手动拖顶灯即退出自动）、**背板造景植物美术优化**（`BackWallBaker` 绒苔分层绒毛体与孢蒴囊、藤蔓尖叶分层与根冠、蕨类羽叶前后景、湿度露珠与干枯响应、昼夜色温一致性、锚点哈希稳定种子） | ✅ 已上线并全量验收（`glow_jelly` 已在 v0.9.0 移除，换为真实淡水物种） |
 | **v0.9.0** | **新西兰夜光溪螺 `glow_limpet`（Latia neritoides）**：承载权重 0.5 归入夜行生物与自持型刮藻物种、新增 `limpetAlgaeClearRate` 与虾虎协同清藻、`updateGlowLimpets` 按物种整体封顶净化水华；贴底床/溪石滑行、暮色与萤夜加速并逸散翡翠绿微粒、轻点缩壳与荧光黏液防御、支持第 7 步定点放生与迎新/放归/压力减员/缺藻减员；2 帧 14×9 半透明帽贝精灵与夜间翡翠绿加法混合光晕、图鉴/传记名池/徽章/招牌动作 `limpet_emerald_glow` 全接入。**荧光霓虹灯鱼 F2 `tetra_neon_glow`**：`MicroClimateInput.tetraCount` 纳入判定，黄金稳态连续达标 + 灯鱼 ≥6 + 溶氧 ≥7.5 mg/L + 暮色/萤夜水境解锁，同步传记里程碑与觉醒过场；青碧/霓虹紫红两帧荧光精灵，暮色与萤夜带青紫交替水下荧光光晕。同时彻底移除 `glow_jelly` 全部代码、美术、图鉴与测试残留 | ✅ 已上线并全量验收 |
 | **v0.9.1** | **F2 解锁门槛回归真实水体**：`tetra_neon_glow` 的溶氧门槛由 `≥ 7.5` 下调至 `≥ 6.8` mg/L，与暮色（`lightFactor 0.45`）/ 萤夜（`0.05`）的承载平衡点对齐——原门槛下唯二允许触发的时段恰是全天溶氧最低时段，导致该品系在常规缸与静水养水缸中长期不可达；调后暮色 8.10 / 萤夜 7.66 / 稀疏植被 8.03 / 低起始溶氧 7.4 与 6.4 四类场景均实测可解锁，白天、灯鱼不足 6 只、持续低氧仍正确拦截。**摄食增益按物种个体数缩放**：`feedSpeciesSatiety` 新增 `speciesCount` 入参，单颗饵料增益按 `baseGain / clamp(count,1,12)` 结算（单只仍享全额），避免 8–10 只鱼群一次投喂即集体冲到 100%、进而触发食欲系统「饱食 ≥90 让食」的反向锁死；`getSpeciesCountsMap` 提前至事件结算之前取样，保证计数与当帧状态一致 | ✅ 已上线并全量验收 |
+| **v0.9.2** | **饥饿降速与食欲加成解耦**：此前 `getSpeciesSpeedMultiplier` 在饱食 <30 时给 0.55 倍速作用于全部移动（含追击），而 `getSpeciesFoodInterest` 同时给 1.2 倍追击欲，两者相乘后饥饿个体追击速度净降约 40%（虾虎 24→13.2 px/s、蟹 28→16.7、蝾螈 30→17.8、脂鲤 54→31.9、虾 20→12.5），造成「越饿越追不上」。现改为**日常巡游保留 0.55x 慵懒手感、锁定食物后改用原始 dt 结算**：`AmphibiousCritters` 中吸血鬼蟹/红腹蝾螈/攀岩虾虎的 chasing 分支与虾虎纵向 `approachY` 均传原始 `dt`；`EcosystemEngine` 中红绿灯鱼锁定 `targetPellet` 时 `maxSpd` 不再乘 `speedMult`、樱花虾追击 `nearPellet` 改用 `rawSec`、箭毒蛙 `stalk`/`tongue` 捕蝇阶段改用原始 `sec`（避免饥饿吐舌变慢）。实测：8 只虾竞争、180px 远方投放时饥饿虾虎由 0 提升至 37.7 颗 / 正常态 29.3 颗；贴身投喂无虾场景 21.3 颗（正常态 40.3，因饥饿态检索半径放大至 186px 会优先追远端饵，属预期权衡） | ✅ 已上线并全量验收 |

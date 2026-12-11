@@ -2984,7 +2984,7 @@ export class EcosystemEngine {
         }
       }
 
-      f.stateTimer -= fSec;
+      f.stateTimer -= f.state === 'stalk' ? sec : fSec;
 
       if (f.state === 'idle') {
         if (shouldHide) {
@@ -3034,7 +3034,7 @@ export class EcosystemEngine {
           this.hooks.onTongueSnap?.();
         }
       } else if (f.state === 'tongue') {
-        f.tongueProgress += fSec / 0.18;
+        f.tongueProgress += sec / 0.18;
         if (f.tongueProgress >= 1) {
           f.tongueProgress = 0;
           f.tongueTarget = null;
@@ -3225,7 +3225,9 @@ export class EcosystemEngine {
       t.vy += ay * sec;
       const spd = Math.hypot(t.vx, t.vy);
       const speedMult = this.speciesSpeedMult.tetra ?? 1;
-      const maxSpd = (targetPellet ? 34 + 20 * tetraInterest : 34 + toxicStress * 26) * speedMult;
+      const maxSpd = targetPellet
+        ? 34 + 20 * tetraInterest
+        : (34 + toxicStress * 26) * speedMult;
       const minSpd = 14 * speedMult;
       if (spd > maxSpd) {
         t.vx = (t.vx / spd) * maxSpd;
@@ -3291,6 +3293,7 @@ export class EcosystemEngine {
   }
 
   private updateShrimps(sec: number): void {
+    const rawSec = sec;
     sec *= this.speciesSpeedMult.shrimp ?? 1;
     const shrimpInterest = getSpeciesFoodInterest(this.speciesSatiety.shrimp ?? 70);
     const decayingRange = 84 * Math.max(0.5, shrimpInterest);
@@ -3363,7 +3366,7 @@ export class EcosystemEngine {
         }
         if (nearPellet) {
           sh.facing = nearPellet.x >= sh.x ? 1 : -1;
-          sh.x += sh.facing * (6 + 14 * Math.max(0.4, shrimpInterest)) * sec;
+          sh.x += sh.facing * (6 + 14 * Math.max(0.4, shrimpInterest)) * rawSec;
           if (minD < 5) {
             nearPellet.eaten = true;
             this.eatenFeedEvents.push({ species: 'shrimp', foodType: 'pellet' });

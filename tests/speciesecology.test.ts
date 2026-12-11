@@ -380,4 +380,43 @@ describe('Species Ecology Closed-Loop Contract', () => {
     frogState = feedSpeciesSatiety(frogState, 'cobalt_frog', 'fly', 1);
     expect(getSpeciesSatiety(frogState, 'cobalt_frog')).toBe(70);
   });
+
+  it('decouples hungry chase speed from idle lethargy so hungry gobies sprint faster toward pellets while still idling slower', () => {
+    const ecoNormal = makeBareEco();
+    const ecoHungry = makeBareEco();
+    ecoNormal.introduceFaunaSpecies('stiphodon_goby');
+    ecoHungry.introduceFaunaSpecies('stiphodon_goby');
+    ecoNormal.speciesSpeedMult = { stiphodon_goby: 1.0 };
+    ecoNormal.speciesSatiety = { stiphodon_goby: 50 };
+    ecoHungry.speciesSpeedMult = { stiphodon_goby: HUNGRY_SPEED_MULTIPLIER };
+    ecoHungry.speciesSatiety = { stiphodon_goby: 20 };
+
+    // 1. Idle patrol (no pellets): hungry goby moves slower (~0.55x)
+    const gn = ecoNormal.amphibiousCritters[0];
+    const gh = ecoHungry.amphibiousCritters[0];
+    gn.x = 180;
+    gn.state = 'wet_graze';
+    gn.facing = 1;
+    gn.stateTimer = 5;
+    gh.x = 180;
+    gh.state = 'wet_graze';
+    gh.facing = 1;
+    gh.stateTimer = 5;
+    for (let i = 0; i < 10; i++) {
+      ecoNormal.step(0.05);
+      ecoHungry.step(0.05);
+    }
+    expect(gh.x - 180).toBeLessThan((gn.x - 180) * 0.7);
+
+    // 2. Active pellet chase: hungry goby (interest 1.2) sprints faster than normal goby (interest 1.0)
+    gn.x = 180;
+    gh.x = 180;
+    ecoNormal.pellets.push({ x: 250, y: 285, vx: 0, vy: 0, settled: true, eaten: false, age: 0 });
+    ecoHungry.pellets.push({ x: 250, y: 285, vx: 0, vy: 0, settled: true, eaten: false, age: 0 });
+    for (let i = 0; i < 10; i++) {
+      ecoNormal.step(0.05);
+      ecoHungry.step(0.05);
+    }
+    expect(gh.x - 180).toBeGreaterThan(gn.x - 180);
+  });
 });
