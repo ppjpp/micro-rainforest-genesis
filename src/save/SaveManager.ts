@@ -34,6 +34,8 @@ export interface SaveEcoState {
   lightingAuto?: boolean;
   floraAgeDays?: number;
   satietyBySpecies?: Record<string, number>;
+  carryingCapacity?: number;
+  totalCasualties?: number;
 }
 
 export interface SaveCrisesState {
@@ -419,6 +421,12 @@ export class SaveManager {
                   return acc;
                 }, {}),
             }
+          : {}),
+        ...(rawEco.carryingCapacity !== undefined
+          ? { carryingCapacity: clamp(toFiniteNumber(rawEco.carryingCapacity, 5.5), 1.5, 11.5) }
+          : {}),
+        ...(rawEco.totalCasualties !== undefined
+          ? { totalCasualties: Math.max(0, Math.floor(toFiniteNumber(rawEco.totalCasualties, 0))) }
           : {}),
       },
       crises: {

@@ -183,6 +183,26 @@ describe('SaveManager 3-slot persistence & validation', () => {
       { anchorId: 'mid_crevice_2', species: 'mini_bromeliad', growth: 0.75 },
     ]);
   });
+
+  it('persists and clamps carryingCapacity (1.5..11.5) and totalCasualties across save/load', () => {
+    const mgr = new SaveManager(makeMockStorage());
+    const payload = makeSamplePayload('承载持久化测试');
+    payload.ecoState.carryingCapacity = 9.85;
+    payload.ecoState.totalCasualties = 2;
+    expect(mgr.saveSlot(0, payload).ok).toBe(true);
+
+    const loaded = mgr.loadSlot(0);
+    expect(loaded?.ecoState.carryingCapacity).toBe(9.85);
+    expect(loaded?.ecoState.totalCasualties).toBe(2);
+
+    const outOfRange = makeSamplePayload('边界裁剪测试');
+    outOfRange.ecoState.carryingCapacity = 99;
+    outOfRange.ecoState.totalCasualties = -5;
+    expect(mgr.saveSlot(1, outOfRange).ok).toBe(true);
+    const loadedClamped = mgr.loadSlot(1);
+    expect(loadedClamped?.ecoState.carryingCapacity).toBe(11.5);
+    expect(loadedClamped?.ecoState.totalCasualties).toBe(0);
+  });
 });
 
 describe('AudioEngine 4-track mixer & sleep timer in headless Node environment', () => {

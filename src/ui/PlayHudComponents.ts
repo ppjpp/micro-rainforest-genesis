@@ -1,4 +1,5 @@
 import { createIosIconElement, type IosIconName } from './IosIcons';
+import { formatTemp, getLocale, t, type I18nKey } from '../i18n';
 
 export type PlayDockTabId = 'observe' | 'feed' | 'garden' | 'care' | 'museum';
 
@@ -39,6 +40,15 @@ export const PLAY_DOCK_TABS: readonly PlayDockTabSpec[] = [
   { id: 'museum', label: '博物志', icon: 'museum', hint: '查看奇观图鉴、个体小传与编年史' },
 ];
 
+function translateClarityShortToEn(clarityShort: string): string {
+  const c = clarityShort.trim();
+  if (!c || c.indexOf('清') !== -1) return 'Clear';
+  if (c.indexOf('茶') !== -1 || c.indexOf('琥') !== -1) return 'Amber';
+  if (c.indexOf('绿') !== -1) return 'Algae';
+  if (c.indexOf('浑') !== -1 || c.indexOf('雾') !== -1) return 'Cloudy';
+  return 'Clear';
+}
+
 export function formatCompactPlaySubline(input: {
   simDay: number;
   tempC: number;
@@ -46,8 +56,13 @@ export function formatCompactPlaySubline(input: {
   humidityPct: number;
 }): string {
   const day = Math.max(1, Math.floor(input.simDay));
-  const temp = Math.round(input.tempC);
   const hum = Math.max(0, Math.min(100, Math.round(input.humidityPct)));
+  if (getLocale() === 'en') {
+    const tempStr = formatTemp(input.tempC, { locale: 'en' });
+    const clarityEn = translateClarityShortToEn(input.clarityShort || '');
+    return `Day ${day} · ${tempStr} · ${clarityEn} · ${hum}%`;
+  }
+  const temp = Math.round(input.tempC);
   const clarity = (input.clarityShort || '水清').trim().slice(0, 4);
   return `第${day}天 · ${temp}°C · ${clarity} · 湿${hum}%`;
 }
@@ -105,15 +120,17 @@ export function createPlayDockElement(
     const tab = PLAY_DOCK_TABS[i];
     const isActive = tab.id === activeTab;
     const hasUnseen = tab.id === 'museum' && unseenMuseumCount > 0;
+    const localizedLabel = t(`dock.${tab.id}` as I18nKey);
+    const localizedHint = t(`dock.hint.${tab.id}` as I18nKey);
     const displayLabel =
-      tab.id === 'observe' && observeLabelOverride ? observeLabelOverride : tab.label;
+      tab.id === 'observe' && observeLabelOverride ? observeLabelOverride : localizedLabel;
 
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className =
       'dock-btn' + (isActive ? ' active' : '') + (hasUnseen ? ' has-unseen' : '');
     btn.setAttribute('aria-label', displayLabel);
-    btn.title = tab.hint;
+    btn.title = localizedHint;
 
     const iconEl = createIosIconElement(tab.icon, 18);
     if (iconEl) btn.appendChild(iconEl);
@@ -164,7 +181,7 @@ export function createTopControlCenterSheet(
   head.style.justifyContent = 'space-between';
 
   const titleEl = document.createElement('div');
-  titleEl.textContent = model.title || '控制中心';
+  titleEl.textContent = model.title || t('cc.title');
   titleEl.style.fontSize = '12.5px';
   titleEl.style.fontWeight = '700';
   head.appendChild(titleEl);
@@ -172,7 +189,7 @@ export function createTopControlCenterSheet(
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
   closeBtn.className = 'pill-btn';
-  closeBtn.textContent = '收起';
+  closeBtn.textContent = t('cc.close');
   closeBtn.addEventListener('click', onDismiss);
   head.appendChild(closeBtn);
   sheet.appendChild(head);

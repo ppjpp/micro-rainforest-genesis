@@ -16,9 +16,11 @@ import {
   feedSpeciesSatiety,
   getSpeciesAppetite,
   getSpeciesFoodInterest,
+  getSpeciesRoleEfficiency,
   getSpeciesRoleInfo,
   getSpeciesSatiety,
   getSpeciesSpeedMultiplier,
+  resetSpeciesSatietyOnIntroduce,
   stepSpeciesEcology,
 } from '../src/engine/SpeciesEcology';
 import { stepNitrateBalance } from '../src/engine/MicroClimateLoop';
@@ -418,5 +420,24 @@ describe('Species Ecology Closed-Loop Contract', () => {
       ecoHungry.step(0.05);
     }
     expect(gh.x - 180).toBeGreaterThan(gn.x - 180);
+  });
+
+  it('smoothly ramps role efficiency between satiety 30 and 50 and resets satiety/starveSec on re-introduce', () => {
+    const s30 = createSpeciesEcologyState(['tetra'], 30);
+    const s40 = createSpeciesEcologyState(['tetra'], 40);
+    const s50 = createSpeciesEcologyState(['tetra'], 50);
+    expect(getSpeciesRoleEfficiency(s30, 'tetra')).toBe(HUNGRY_ROLE_EFFICIENCY);
+    expect(getSpeciesRoleEfficiency(s40, 'tetra')).toBeCloseTo((HUNGRY_ROLE_EFFICIENCY + 1.0) / 2, 3);
+    expect(getSpeciesRoleEfficiency(s50, 'tetra')).toBe(1.0);
+
+    const starved = {
+      satietyBySpecies: { tetra: 0 },
+      starveSecBySpecies: { tetra: 170 },
+      totalStarvationCasualties: 1,
+    };
+    const reintroduced = resetSpeciesSatietyOnIntroduce(starved, 'tetra', 82);
+    expect(getSpeciesSatiety(reintroduced, 'tetra')).toBe(82);
+    expect(reintroduced.starveSecBySpecies.tetra).toBe(0);
+    expect(reintroduced.totalStarvationCasualties).toBe(1);
   });
 });

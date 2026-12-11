@@ -224,4 +224,58 @@ describe('CarryingCapacity dynamic closed-loop & emergency protection', () => {
     });
     expect(biomass).toBeGreaterThan(4);
   });
+
+  it('accommodates all 9 species (9.0 U) in a mature planted tank without false overload', () => {
+    const allNine = [
+      'shrimp',
+      'snail',
+      'tetra',
+      'vampire_crab',
+      'stiphodon_goby',
+      'glow_limpet',
+      'cobalt_frog',
+      'golden_frog',
+      'fire_newt',
+    ];
+    const split = splitFaunaLoad(allNine);
+    expect(split.totalLoad).toBe(9.0);
+
+    let state = createCarryingCapacityState(9.0, 8.0);
+    for (let sec = 1; sec <= 240; sec++) {
+      const res = stepCarryingCapacity(
+        state,
+        makeInput({
+          floraBiomassU: 12,
+          bioMaturity: 0.95,
+          mediaBioBonus: 0.3,
+          hasSpringtail: true,
+          diurnalLoad: split.diurnalLoad,
+          nocturnalLoad: split.nocturnalLoad,
+        }),
+        1
+      );
+      state = res.nextState;
+    }
+
+    expect(state.carryingCapacity).toBeGreaterThan(9.5);
+    expect(state.overloaded).toBe(false);
+    expect(canIntroduceFauna(state, 7.5, 1.5, true).ok).toBe(true);
+  });
+
+  it('returns low-DO hint when dissolvedO2 < 5.0 and allows valid additions when loadRatio > 0.9 but capacity fits', () => {
+    const lowDoState = {
+      ...createCarryingCapacityState(7.5, 4.6),
+      overloaded: true,
+    };
+    const lowDoChk = canIntroduceFauna(lowDoState, 2.0, 0.5, true);
+    expect(lowDoChk.ok).toBe(false);
+    expect(lowDoChk.reason).toContain('溶氧');
+
+    const tightFitState = {
+      ...createCarryingCapacityState(7.1, 7.8),
+      loadRatio: 0.92,
+      overloaded: false,
+    };
+    expect(canIntroduceFauna(tightFitState, 6.5, 0.5, true).ok).toBe(true);
+  });
 });

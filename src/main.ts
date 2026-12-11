@@ -1,4 +1,5 @@
 import { AudioEngine } from './audio/AudioEngine';
+import { initLocale, onLocaleChange, t } from './i18n';
 import { createPlaySessionState, resetPlaySessionState } from './app/SessionState';
 import { createIosIconElement, type IosIconName } from './ui/IosIcons';
 import {
@@ -109,6 +110,8 @@ import {
   stepSpeciesEcology,
 } from './engine/SpeciesEcology';
 import {
+  MAX_AMMONIA_MGL,
+  PROTECTED_AMMONIA_CAP,
   computeFloraBiomassU,
   createCarryingCapacityState,
   splitFaunaLoad,
@@ -228,6 +231,7 @@ function formatRemainingTime(totalSec: number): string {
 }
 
 function bootstrap(): void {
+  initLocale();
   const hudRoot = document.getElementById('hud-root');
   const mountEl = document.getElementById('canvas-mount');
   const stageShell = document.getElementById('stage-shell');
@@ -1820,6 +1824,8 @@ function bootstrap(): void {
         greenWater: Math.round(microCrises.greenWater * 100) / 100,
         floraAgeDays: Math.round(eco.floraAgeDays * 100) / 100,
         satietyBySpecies: { ...session.speciesEcoState.satietyBySpecies },
+        carryingCapacity: Math.round(session.carryingState.carryingCapacity * 100) / 100,
+        totalCasualties: session.carryingState.totalCasualties,
       },
       crises: {
         whiteMold: Math.round(microCrises.whiteMold * 100) / 100,
@@ -1887,7 +1893,11 @@ function bootstrap(): void {
     fanHoldSec = 0;
     plantedFromCuttingsCount = 0;
     highlightPulseAccum = 0;
-    session.carryingState = createCarryingCapacityState(5.5, payload.ecoState.doMgL || 8.0);
+    const restoredCap = Number.isFinite(payload.ecoState.carryingCapacity)
+      ? payload.ecoState.carryingCapacity!
+      : Math.max(5.5, splitFaunaLoad(payload.recipe.starterFauna).totalLoad * 1.05);
+    session.carryingState = createCarryingCapacityState(restoredCap, payload.ecoState.doMgL || 8.0);
+    session.carryingState.totalCasualties = Math.max(0, Math.floor(payload.ecoState.totalCasualties ?? 0));
     mutationsUnlocked = payload.mutationsUnlocked.slice();
     cuttingsBasket = { ...(payload.cuttingsBasket || {}) };
     heroBios =
@@ -2109,7 +2119,8 @@ function bootstrap(): void {
     session.hadSevereCrisis = !finalCycleSnap.isCycled;
     session.sweetSpotStreakDays = finalCycleSnap.isCycled ? 2 : 0;
     session.playMossStrokes = genesis.mossStrokes;
-    session.carryingState = createCarryingCapacityState(5.5, finalCycleSnap.dissolvedO2 || 8.0);
+    const initCap = Math.max(6.5, splitFaunaLoad(finalRecipe.starterFauna).totalLoad + 1.5);
+    session.carryingState = createCarryingCapacityState(initCap, finalCycleSnap.dissolvedO2 || 8.0);
     heroBios = createStarterHeroBios(finalRecipe.starterFauna, simDay);
     renderer.clearInspectFocus();
     cuttingsBasket = { rotala: 2, vallisneria: 2, anubias: 2, fern_vine: 1 };
@@ -2368,7 +2379,7 @@ function bootstrap(): void {
       const topSpacer = document.createElement('div');
       const exitBtn = document.createElement('button');
       exitBtn.className = 'pill-btn pure-exit';
-      exitBtn.textContent = '退出纯享';
+      exitBtn.textContent = t('cc.pureExit');
       exitBtn.addEventListener('click', () => {
         session.pureObserve = false;
         audio.setAmbientBoost(false);
@@ -2399,7 +2410,7 @@ function bootstrap(): void {
       const badge = createPlayTopBadgeElement(
         {
           tankName: world.recipe.name,
-          comfortText: plainStatus.needsCareHint ? '需照料' : `惬意 ${lastSweetSpotScore}`,
+          comfortText: plainStatus.needsCareHint ? t('comfort.warn') : t('comfort.ok', { score: lastSweetSpotScore }),
           isWarn: Boolean(plainStatus.needsCareHint),
           subline,
         },
@@ -3002,11 +3013,11 @@ function bootstrap(): void {
     const observeDockLabel =
       activeDockTab === 'observe'
         ? camPreset === 'overview'
-          ? '全景'
+          ? t('dock.overview')
           : camPreset === 'macro'
-            ? '微距'
-            : '观赏'
-        : '观赏';
+            ? t('dock.macro')
+            : t('dock.observe')
+        : t('dock.observe');
     const dock = createPlayDockElement(activeDockTab, unseenBios + session.unseenWondersCount, (tab) => {
       if (tab === 'museum') {
         if (session.ccModalOpen) closeControlCenter(false);
@@ -3853,10 +3864,10 @@ function bootstrap(): void {
     enterBtn.className = 'intro-enter-btn';
     const titleSpan = document.createElement('span');
     titleSpan.className = 'intro-enter-title';
-    titleSpan.textContent = '微境雨林 · 造物主纪元';
+    titleSpan.textContent = t('app.title');
     const subSpan = document.createElement('span');
     subSpan.className = 'intro-enter-sub';
-    subSpan.textContent = '轻触启幕';
+    subSpan.textContent = t('intro.enterSub');
     enterBtn.appendChild(titleSpan);
     enterBtn.appendChild(subSpan);
     enterBtn.addEventListener('click', () => {
@@ -3890,6 +3901,7 @@ function bootstrap(): void {
     stageShell.appendChild(curtain);
   };
 
+  onLocaleChange(() => renderHud());
   renderHud();
   mountIntroCurtain();
   void bridgedStore.syncFromBridge().then((updated) => {
@@ -4073,12 +4085,14 @@ function bootstrap(): void {
     eco.step(dtSec);
     if (genesis.phase === 'play' && eco.eatenFeedEvents.length > 0) {
       const fedList = eco.eatenFeedEvents.splice(0, eco.eatenFeedEvents.length);
+      const countsNow = getSpeciesCountsMap();
       for (let i = 0; i < fedList.length; i++) {
         const sp = fedList[i].species;
         session.speciesEcoState = feedSpeciesSatiety(
           session.speciesEcoState,
           sp,
-          fedList[i].foodType
+          fedList[i].foodType,
+          countsNow[sp] ?? 1
         );
         eco.speciesSatiety[sp] = getSpeciesSatiety(session.speciesEcoState, sp);
       }
@@ -4280,8 +4294,11 @@ function bootstrap(): void {
           evalDt
         );
         session.carryingState = capRes.nextState;
+        const nh3Cap = session.carryingState.protected
+          ? Math.min(Math.max(eco.ammoniaLevel, PROTECTED_AMMONIA_CAP), MAX_AMMONIA_MGL)
+          : MAX_AMMONIA_MGL;
         eco.setWaterChemistry(
-          Math.max(0, eco.ammoniaLevel + capRes.nh3Delta + decayingNh3Delta),
+          Math.max(0, Math.min(nh3Cap, eco.ammoniaLevel + capRes.nh3Delta + decayingNh3Delta)),
           eco.nitriteLevel,
           session.carryingState.dissolvedO2
         );
@@ -4344,7 +4361,7 @@ function bootstrap(): void {
           crabEff: ecoStep.roles.crabEff,
           newtEff: ecoStep.roles.newtEff,
         });
-        const totalWallAlgaeClear = (ecoStep.roles.gobyAlgaeClearRate + ecoStep.roles.limpetAlgaeClearRate) * evalDt;
+        const totalWallAlgaeClear = (ecoStep.roles.gobyAlgaeClearRate + ecoStep.roles.limpetAlgaeClearRate) * 0.06 * evalDt;
         if (totalWallAlgaeClear > 0) {
           for (let r = 23; r <= 32; r++) {
             for (let c = 0; c < 64; c++) {
@@ -4461,7 +4478,14 @@ function bootstrap(): void {
         );
         lifecycleState = lcRes.nextState;
         if (lcRes.nh3Delta > 0) {
-          eco.setWaterChemistry(eco.ammoniaLevel + lcRes.nh3Delta, eco.nitriteLevel, eco.dissolvedO2);
+          const lcNh3Cap = session.carryingState.protected
+            ? Math.min(Math.max(eco.ammoniaLevel, PROTECTED_AMMONIA_CAP), MAX_AMMONIA_MGL)
+            : MAX_AMMONIA_MGL;
+          eco.setWaterChemistry(
+            Math.min(lcNh3Cap, eco.ammoniaLevel + lcRes.nh3Delta),
+            eco.nitriteLevel,
+            eco.dissolvedO2
+          );
         }
         for (const ve of lcRes.visitorEvents) {
           let visitorFocus: string | undefined;
@@ -4656,7 +4680,7 @@ function bootstrap(): void {
         const ssChip = document.getElementById('btn-sweetspot-chip');
         if (ssChip) {
           ssChip.className = plain.needsCareHint ? 'comfort-chip warn' : 'comfort-chip';
-          ssChip.textContent = plain.needsCareHint ? '需照料' : `惬意 ${lastSweetSpotScore}`;
+          ssChip.textContent = plain.needsCareHint ? t('comfort.warn') : t('comfort.ok', { score: lastSweetSpotScore });
         }
         if (sleepCountdownEl) {
           const remSec = audio.getSleepTimerRemainingSec();

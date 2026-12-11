@@ -68,6 +68,8 @@ export const DIURNAL_FAUNA_IDS: readonly string[] = [
 
 export const CHALLENGE_GRACE_DURATION_SEC = 180; // 1 eco-day
 export const CHALLENGE_CASUALTY_STRESS_SEC = 60;
+export const MAX_AMMONIA_MGL = 10.0;
+export const PROTECTED_AMMONIA_CAP = 1.2;
 
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
@@ -141,7 +143,7 @@ export function createCarryingCapacityState(
   initialCapacity = 5.5,
   initialDo = 8.2
 ): CarryingCapacityState {
-  const cap = clamp(initialCapacity, 1.5, 9.5);
+  const cap = clamp(initialCapacity, 1.5, 11.5);
   const doVal = clamp(initialDo, 1.5, 10.5);
   return {
     carryingCapacity: cap,
@@ -188,7 +190,10 @@ export function canIntroduceFauna(
   if (state.protected) {
     return { ok: false, reason: '当前处于生态应急缓冲期，请先稳住水质后再迎入新伙伴' };
   }
-  if (state.overloaded || state.loadRatio > 0.9) {
+  if (state.dissolvedO2 < 5.0) {
+    return { ok: false, reason: '当前溶氧偏低，请先调大瀑布或疏理浮萍后再迎新' };
+  }
+  if (state.overloaded) {
     return { ok: false, reason: '当前生态趋近饱和，先多扦插水草或调大瀑布再迎新吧' };
   }
   if (currentTotalLoad + newSpeciesWeight > state.carryingCapacity + 0.05) {
@@ -268,21 +273,22 @@ export function stepCarryingCapacity(
   }
 
   // 3. Dynamic Carrying Capacity C_target & 45s EMA smoothing
+  const fCapSat = uFlora / (uFlora + 7.5);
   const cBio = Math.min(
-    3.0,
-    2.8 * mBio * (0.85 + 0.3 * bMedia) * (1 - 0.35 * rAna) + (input.hasSpringtail ? 0.35 : 0)
+    3.2,
+    3.0 * mBio * (0.85 + 0.3 * bMedia) * (1 - 0.35 * rAna) + (input.hasSpringtail ? 0.35 : 0)
   );
-  const cFlora = 3.5 * fSat;
-  const cOx = 1.5 * clamp((nextDo - 4.0) / 3.0, 0, 1);
+  const cFlora = 4.2 * fCapSat;
+  const cOx = 1.6 * clamp((nextDo - 4.0) / 3.0, 0, 1);
   const mOx = nextDo >= 5.0 ? 1.0 : Math.max(0.6, 1 - 0.25 * (5.0 - nextDo));
   const mCrisis = Math.max(0.45, 1 - 0.35 * green - 0.25 * mold - 0.2 * planaria);
-  const targetCapacity = clamp((2.0 + cBio + cFlora + cOx) * mCrisis * mOx, 1.5, 9.5);
+  const targetCapacity = clamp((2.8 + cBio + cFlora + cOx) * mCrisis * mOx, 1.5, 11.5);
 
   const alpha = 1 - Math.exp(-dt / 45.0);
   const nextCapacity = clamp(
     state.carryingCapacity + (targetCapacity - state.carryingCapacity) * alpha,
     1.5,
-    9.5
+    11.5
   );
 
   const loadRatio = lBio / Math.max(0.5, nextCapacity);

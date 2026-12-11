@@ -25,6 +25,7 @@ import {
   canIntroduceFauna,
   splitFaunaLoad,
 } from '../engine/CarryingCapacity';
+import { resetSpeciesSatietyOnIntroduce } from '../engine/SpeciesEcology';
 import type {
   EquipmentController,
   EquipmentWorldState,
@@ -65,6 +66,7 @@ import {
   createTopControlCenterSheet,
   type ControlCenterTileSpec,
 } from './PlayHudComponents';
+import { formatTemp, getLocale, t, toggleLocale } from '../i18n';
 
 export interface WorldSlotsModalContext {
   hudRoot: HTMLElement;
@@ -265,7 +267,12 @@ export interface PlayModalsContext {
 
 export function renderPlayModalsView(ctx: PlayModalsContext): void {
   if (ctx.session.ccModalOpen) {
-    const camSub = ctx.getCamPreset() === 'overview' ? '全景桌面' : ctx.getCamPreset() === 'macro' ? '微距特写' : '标准视角';
+    const camSub =
+      ctx.getCamPreset() === 'overview'
+        ? t('cc.camOverview')
+        : ctx.getCamPreset() === 'macro'
+          ? t('cc.camMacro')
+          : t('cc.camStandard');
     const sleepRem = ctx.audio.getSleepTimerRemainingSec();
     const bwStyle = resolveBackWallStyle(ctx.world.recipe.hardscape, ctx.world.recipe.backWallStyle);
     const uwStyle = resolveUpperWaterStyle(ctx.world.recipe.flowLevel, ctx.world.recipe.upperWaterStyle);
@@ -274,7 +281,7 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
       {
         id: 'btn-cam-preset',
         icon: 'view',
-        label: '景别镜头',
+        label: t('cc.camPreset'),
         sub: camSub,
         active: ctx.getCamPreset() !== 'standard',
         onTap: () => {
@@ -288,7 +295,7 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
       {
         id: 'btn-backwall-studio',
         icon: 'sparkles',
-        label: '背板造景',
+        label: t('cc.backwall'),
         sub: `${BACK_WALL_STYLE_META[bwStyle].label.slice(0, 4)} · ${ctx.wallPlants.length}/${ctx.world.wallAnchors.length}`,
         active: ctx.session.wallPlantingMode || uwStyle !== 'mist_dry',
         onTap: () => {
@@ -305,8 +312,8 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
       {
         id: 'btn-eco-supply',
         icon: 'plant',
-        label: '生态补给',
-        sub: '迎新 · 菌剂 · 补种',
+        label: t('cc.ecoSupply'),
+        sub: t('cc.ecoSupplySub'),
         active: false,
         onTap: () => {
           ctx.closeControlCenter(true);
@@ -322,8 +329,8 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
       {
         id: 'btn-equipment-modal',
         icon: 'sliders',
-        label: '设备与压测',
-        sub: `${Math.round(ctx.getWaterTempC())}°C · 透气${Math.round(ctx.eqController.getState().lidOpenPct)}%`,
+        label: t('cc.equipment'),
+        sub: `${formatTemp(ctx.getWaterTempC())} · ${t('cc.lidPct', { pct: Math.round(ctx.eqController.getState().lidOpenPct) })}`,
         active: false,
         onTap: () => {
           ctx.closeControlCenter(true);
@@ -339,8 +346,8 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
       {
         id: 'btn-audio-mixer',
         icon: 'audio',
-        label: '助眠音场',
-        sub: sleepRem > 0 ? `剩余 ${ctx.formatRemainingTime(sleepRem)}` : '四轨雨林声景',
+        label: t('cc.audio'),
+        sub: sleepRem > 0 ? t('cc.audioRem', { time: ctx.formatRemainingTime(sleepRem) }) : t('cc.audioSub'),
         active: sleepRem > 0,
         onTap: () => {
           ctx.audio.initOnGesture();
@@ -357,8 +364,8 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
       {
         id: 'btn-sanctuary-toggle',
         icon: 'shield',
-        label: '安心庇护',
-        sub: ctx.getSanctuaryLock() ? '安心锁: 开' : '真实挑战',
+        label: t('cc.sanctuary'),
+        sub: ctx.getSanctuaryLock() ? t('cc.sanctuaryOn') : t('cc.sanctuaryOff'),
         active: ctx.getSanctuaryLock(),
         onTap: () => {
           ctx.setSanctuaryLock(!ctx.getSanctuaryLock());
@@ -375,8 +382,8 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
       {
         id: 'btn-world-menu',
         icon: 'archive',
-        label: '世界存档',
-        sub: `槽位 #${ctx.activeSaveSlot + 1} · D${Math.floor(ctx.simDay)}`,
+        label: t('cc.worldMenu'),
+        sub: t('cc.worldSlotSub', { slot: ctx.activeSaveSlot + 1, day: Math.floor(ctx.simDay) }),
         active: false,
         onTap: () => {
           ctx.closeControlCenter(true);
@@ -392,8 +399,8 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
       {
         id: 'btn-pure-observe',
         icon: 'observe',
-        label: '纯享壁纸',
-        sub: '隐藏全部控件',
+        label: t('cc.pureObserve'),
+        sub: t('cc.pureObserveSub'),
         active: false,
         onTap: () => {
           ctx.audio.initOnGesture();
@@ -404,13 +411,25 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
           ctx.renderHud();
         },
       },
+      {
+        id: 'btn-lang-toggle',
+        icon: 'control_center',
+        label: t('lang.tileLabel'),
+        sub: t('lang.toggleSub'),
+        active: getLocale() === 'en',
+        onTap: () => {
+          toggleLocale();
+          ctx.showToast(t('lang.switchToast'));
+          ctx.renderHud();
+        },
+      },
     ];
 
     const ccBackdrop = createTopControlCenterSheet(
       {
-        title: `控制中心 · ${getWeatherModifier(ctx.currentWeather).label}`,
+        title: `${t('cc.title')} · ${getWeatherModifier(ctx.currentWeather).label}`,
         tiles,
-        footerNote: `微境雨林 · ${formatAppVersionLabel()}`,
+        footerNote: `${t('app.brand')} · ${formatAppVersionLabel()}`,
       },
       () => ctx.closeControlCenter(true)
     );
@@ -1250,6 +1269,9 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
             return;
           }
           if (ctx.eco.introduceFaunaSpecies(fn.id)) {
+            ctx.session.speciesEcoState = resetSpeciesSatietyOnIntroduce(ctx.session.speciesEcoState, fn.id, 82);
+            ctx.eco.speciesSatiety[fn.id] = 82;
+            ctx.eco.speciesSpeedMult[fn.id] = 1.0;
             if (ctx.world.recipe.starterFauna.indexOf(fn.id) === -1) {
               ctx.world.recipe.starterFauna.push(fn.id);
             }

@@ -136,9 +136,11 @@ export function getSpeciesSatiety(state: SpeciesEcologyState, speciesId: string)
 }
 
 export function getSpeciesRoleEfficiency(state: SpeciesEcologyState, speciesId: string): number {
-  return getSpeciesSatiety(state, speciesId) < SATIETY_HUNGRY_THRESHOLD
-    ? HUNGRY_ROLE_EFFICIENCY
-    : 1.0;
+  const sat = getSpeciesSatiety(state, speciesId);
+  if (sat <= SATIETY_HUNGRY_THRESHOLD) return HUNGRY_ROLE_EFFICIENCY;
+  if (sat >= 50) return 1.0;
+  const t = (sat - SATIETY_HUNGRY_THRESHOLD) / (50 - SATIETY_HUNGRY_THRESHOLD);
+  return Math.round((HUNGRY_ROLE_EFFICIENCY + t * (1.0 - HUNGRY_ROLE_EFFICIENCY)) * 1000) / 1000;
 }
 
 export function getSpeciesSpeedMultiplier(state: SpeciesEcologyState, speciesId: string): number {
@@ -184,6 +186,26 @@ export function feedSpeciesSatiety(
     satietyBySpecies: {
       ...state.satietyBySpecies,
       [speciesId]: Math.round(nextSat * 10) / 10,
+    },
+    starveSecBySpecies: {
+      ...state.starveSecBySpecies,
+      [speciesId]: 0,
+    },
+    totalStarvationCasualties: state.totalStarvationCasualties,
+  };
+}
+
+export function resetSpeciesSatietyOnIntroduce(
+  state: SpeciesEcologyState,
+  speciesId: string,
+  initialSatiety = 82
+): SpeciesEcologyState {
+  if (!speciesId) return state;
+  const sat = clamp(initialSatiety, 0, 100);
+  return {
+    satietyBySpecies: {
+      ...state.satietyBySpecies,
+      [speciesId]: Math.round(sat * 10) / 10,
     },
     starveSecBySpecies: {
       ...state.starveSecBySpecies,
