@@ -122,6 +122,7 @@ import {
 import { drawWalnutShowcaseStage, drawLaminatedTankVessel } from './TankVesselRenderer';
 import type { GlassFrogState } from '../engine/RareVisitorsEngine';
 import type { RainforestWeather } from '../data/DailyChronicle';
+import type { RareHighlightId } from '../engine/CareMomentum';
 
 export interface Phase4VisualOverlay {
   glassFrog: GlassFrogState;
@@ -134,6 +135,8 @@ export interface Phase4VisualOverlay {
   babyFrogletCount?: number;
   minSatiety?: number;
   ecoHighlightActive?: boolean;
+  activeHighlightId?: RareHighlightId | null;
+  highlightProgress?: number;
 }
 
 export type CameraPreset = 'standard' | 'overview' | 'macro';
@@ -1909,7 +1912,7 @@ export class HD2DRenderer {
       midEpiphytes.push({
         y: trap.y + 1,
         draw: () => {
-          paintFloraShadow(trap.x, trap.y + 1, 6);
+          paintFloraShadow(trap.x, trap.y + 1, 7);
           const frame =
             trap.state === 'open'
               ? this.atlas.flytrap.open
@@ -1918,7 +1921,21 @@ export class HD2DRenderer {
                 : trap.state === 'closed'
                   ? this.atlas.flytrap.closed
                   : this.atlas.flytrap.digest;
-          this.drawSprite(ctx, frame, trap.x, trap.y + 1);
+          const sway = Math.sin(t * 1.4 + trap.x * 0.13) * (0.014 + this.eco.windEnergy * 0.025);
+          const snapJolt = trap.state === 'snap' ? Math.sin(t * 28) * 0.6 : 0;
+          ctx.save();
+          ctx.translate(trap.x + snapJolt, trap.y + 1);
+          ctx.rotate(sway);
+          this.drawSprite(ctx, frame, 0, 0);
+          if (trap.state === 'open' && Math.sin(t * 2.4 + trap.id) > 0.2) {
+            ctx.fillStyle = 'rgba(255, 232, 146, 0.72)';
+            ctx.fillRect(-5, -14, 1, 1);
+            ctx.fillRect(1, -14, 1, 1);
+          } else if (trap.state === 'digest' && Math.sin(t * 3.1 + trap.id) > 0) {
+            ctx.fillStyle = 'rgba(255, 138, 166, 0.45)';
+            ctx.fillRect(-6, -17, 3, 1);
+          }
+          ctx.restore();
         },
       });
     }
@@ -2163,23 +2180,29 @@ export class HD2DRenderer {
           this.drawSprite(ctx, te.facing === 1 ? pair.right : pair.left, tx, ty);
         }
         const iridWave = Math.sin(t * 5.2 + te.phase + te.x * 0.06 * te.facing);
-        if (iridWave > 0.15 || hasNeonGlowTetra) {
-          const glintA = Math.min(0.92, ((hasNeonGlowTetra ? 0.5 : 0.28) + Math.max(0, iridWave) * 0.45) * satVis.sheenScale);
-          ctx.fillStyle = hasNeonGlowTetra
+        const dayReflect = isNeonGlowTetra ? 1 : Math.max(0, 1 - this.eco.lightBlend * 0.68);
+        if ((iridWave > 0.15 && dayReflect > 0.08) || isNeonGlowTetra) {
+          const glintA = Math.min(
+            0.92,
+            ((isNeonGlowTetra ? 0.5 : 0.24) + Math.max(0, iridWave) * 0.42) * satVis.sheenScale * dayReflect
+          );
+          ctx.fillStyle = isNeonGlowTetra
             ? `rgba(88, 255, 232, ${glintA.toFixed(2)})`
             : `rgba(128, 250, 255, ${glintA.toFixed(2)})`;
-          ctx.fillRect(Math.round(tx + te.facing * 1) - 1, Math.round(ty - 6), hasNeonGlowTetra ? 4 : 3, 1);
-          ctx.fillStyle = hasNeonGlowTetra
+          ctx.fillRect(Math.round(tx + te.facing * 1) - 1, Math.round(ty - 6), isNeonGlowTetra ? 4 : 3, 1);
+          ctx.fillStyle = isNeonGlowTetra
             ? `rgba(255, 92, 232, ${(glintA * 0.9).toFixed(2)})`
             : `rgba(255, 92, 122, ${(glintA * 0.85).toFixed(2)})`;
-          ctx.fillRect(Math.round(tx - te.facing * 2) - 1, Math.round(ty - 4), hasNeonGlowTetra ? 3 : 2, 1);
+          ctx.fillRect(Math.round(tx - te.facing * 2) - 1, Math.round(ty - 4), isNeonGlowTetra ? 3 : 2, 1);
         }
-        if (Math.sin(t * (tailFreq * 1.15) + te.phase) > 0.15) {
-          ctx.fillStyle = hasNeonGlowTetra ? 'rgba(130, 255, 240, 0.72)' : 'rgba(210, 245, 255, 0.52)';
+        if (dayReflect > 0.12 && Math.sin(t * (tailFreq * 1.15) + te.phase) > 0.15) {
+          ctx.fillStyle = isNeonGlowTetra
+            ? 'rgba(130, 255, 240, 0.72)'
+            : `rgba(210, 245, 255, ${(0.46 * dayReflect).toFixed(2)})`;
           ctx.fillRect(Math.round(tx - te.facing * 1), Math.round(ty - 2), 1, 1);
         }
-        if (this.eco.lightBlend > 1.25) {
-          ctx.fillStyle = hasNeonGlowTetra ? 'rgba(120, 255, 238, 0.88)' : 'rgba(204, 248, 255, 0.62)';
+        if (isNeonGlowTetra && this.eco.lightBlend > 1.25) {
+          ctx.fillStyle = 'rgba(120, 255, 238, 0.88)';
           ctx.fillRect(Math.round(tx + te.facing * 5), Math.round(ty - 6), 1, 1);
         }
         this.drawAnimalCausticGlint(ctx, tx, ty - 2, activeWaterY, t, te.phase);
@@ -2970,12 +2993,10 @@ export class HD2DRenderer {
           const blink = Math.max(0, 0.35 + Math.sin(this.eco.elapsed * 2.8 + ff.phase) * 0.65);
           drawHalo(ff.x, ff.y, 15, ff.warm ? '255, 235, 130' : '140, 255, 195', bioStrength * 0.34 * blink);
         }
-        if (hasNeonGlowTetraHalo) {
-          for (let ti = 0; ti < this.eco.tetras.length; ti++) {
-            const te = this.eco.tetras[ti];
-            const tPulse = 0.8 + Math.sin(this.eco.elapsed * 3.4 + te.phase) * 0.2;
-            drawHalo(te.x, te.y - 1, 14 * tPulse, ti % 2 === 0 ? '82, 255, 232' : '248, 108, 236', bioStrength * 0.34 * tPulse);
-          }
+        if (hasNeonGlowTetraHalo && this.eco.tetras.length > 0) {
+          const te = this.eco.tetras[0];
+          const tPulse = 0.8 + Math.sin(this.eco.elapsed * 3.4 + te.phase) * 0.2;
+          drawHalo(te.x, te.y - 1, 15 * tPulse, '82, 255, 232', bioStrength * 0.38 * tPulse);
         }
       }
       for (const l of this.eco.glowLimpets) {
@@ -3349,6 +3370,173 @@ export class HD2DRenderer {
         drawDramaEmoteBubble(ctx, anchor.x, anchor.y - 4, p4.activeDrama.emote, p4.activeDrama.elapsedSec);
       }
     }
+
+    if (p4.activeHighlightId) {
+      this.drawRareHighlightAtmosphere(ctx, t, activeWaterY, p4.activeHighlightId, p4.highlightProgress ?? 0.5);
+    }
+  }
+
+  private drawRareHighlightAtmosphere(
+    ctx: CanvasRenderingContext2D,
+    t: number,
+    activeWaterY: number,
+    id: RareHighlightId,
+    progress: number
+  ): void {
+    const fadeIn = Math.min(1, Math.max(0, progress / 0.1));
+    const fadeOut = Math.min(1, Math.max(0, (1 - progress) / 0.12));
+    const env = Math.max(0.18, Math.min(fadeIn, fadeOut));
+    ctx.save();
+
+    if (id === 'oxygen_pearling_chorus') {
+      // Shimmering underwater sunbeams + pearl-bubble symphony rising from stem crowns
+      for (let i = 0; i < 4; i++) {
+        const bx = 95 + i * 145 + Math.sin(t * 0.55 + i * 1.3) * 18;
+        const grad = ctx.createLinearGradient(bx, activeWaterY - 6, bx + 26, TANK_BOTTOM_Y - 12);
+        const alpha = (0.1 + 0.05 * Math.sin(t * 1.4 + i)) * env;
+        grad.addColorStop(0, `rgba(182, 255, 240, ${alpha.toFixed(3)})`);
+        grad.addColorStop(0.6, `rgba(130, 240, 226, ${(alpha * 0.45).toFixed(3)})`);
+        grad.addColorStop(1, 'rgba(130, 240, 226, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(bx - 12, activeWaterY - 4);
+        ctx.lineTo(bx + 14, activeWaterY - 4);
+        ctx.lineTo(bx + 42, TANK_BOTTOM_Y - 10);
+        ctx.lineTo(bx + 4, TANK_BOTTOM_Y - 10);
+        ctx.closePath();
+        ctx.fill();
+      }
+      const stems = this.eco.stems;
+      for (let i = 0; i < stems.length; i++) {
+        const st = stems[i];
+        const crownY = Math.max(activeWaterY + 12, st.baseY - st.segments * st.segLen);
+        const span = Math.max(18, crownY - activeWaterY);
+        for (let b = 0; b < 3; b++) {
+          const cycle = (t * 0.52 + i * 0.27 + b * 0.33) % 1;
+          const by = crownY - cycle * span;
+          const bx = st.x + Math.sin(t * 3.6 + i + b * 2.1) * 3.2;
+          const r = b === 0 ? 1.7 : 1.1;
+          const ba = (1 - Math.abs(cycle - 0.5) * 1.4) * 0.85 * env;
+          if (ba <= 0.05) continue;
+          ctx.fillStyle = `rgba(218, 255, 250, ${ba.toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(bx, by, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = `rgba(255, 255, 255, ${(ba * 0.9).toFixed(2)})`;
+          ctx.fillRect(Math.round(bx - 0.6), Math.round(by - 0.6), 1, 1);
+          if (cycle > 0.92) {
+            const rr = 2 + (cycle - 0.92) * 55;
+            ctx.strokeStyle = `rgba(210, 255, 248, ${((1 - cycle) * 4.5 * env).toFixed(2)})`;
+            ctx.lineWidth = 0.8;
+            ctx.beginPath();
+            ctx.ellipse(bx, activeWaterY + 1, rr, rr * 0.32, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+      }
+    } else if (id === 'moonlight_spore_bloom') {
+      // Drifting bioluminescent emerald-cyan spore veil + pulsing mushroom aura halos
+      const veil = ctx.createLinearGradient(0, 40, 0, activeWaterY);
+      veil.addColorStop(0, `rgba(74, 240, 212, ${(0.04 * env).toFixed(3)})`);
+      veil.addColorStop(0.6, `rgba(98, 255, 206, ${(0.11 * env).toFixed(3)})`);
+      veil.addColorStop(1, 'rgba(98, 255, 206, 0)');
+      ctx.fillStyle = veil;
+      ctx.fillRect(16, 36, WORLD_W - 32, activeWaterY - 36);
+
+      for (let i = 0; i < 24; i++) {
+        const seed = i * 37.3;
+        const cycle = (t * 0.075 + (i % 7) * 0.14 + i * 0.03) % 1;
+        const sx = 34 + ((seed * 19.7 + Math.sin(t * 0.9 + i) * 18) % (WORLD_W - 68));
+        const sy = activeWaterY - 8 - cycle * (activeWaterY - 46);
+        const pulse = 0.55 + 0.45 * Math.sin(t * 3.4 + i * 1.7);
+        const r = 2.6 + (i % 3) * 1.1;
+        const a = pulse * (1 - Math.abs(cycle - 0.5) * 1.5) * 0.7 * env;
+        if (a <= 0.04) continue;
+        const sg = ctx.createRadialGradient(sx, sy, 0.2, sx, sy, r * 2.2);
+        sg.addColorStop(0, `rgba(218, 255, 245, ${(a * 1.1).toFixed(2)})`);
+        sg.addColorStop(0.45, `rgba(104, 252, 208, ${(a * 0.55).toFixed(2)})`);
+        sg.addColorStop(1, 'rgba(104, 252, 208, 0)');
+        ctx.fillStyle = sg;
+        ctx.beginPath();
+        ctx.arc(sx, sy, r * 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (let i = 0; i < this.eco.mushroomClusters.length; i++) {
+        const mc = this.eco.mushroomClusters[i];
+        const ringR = 5 + ((t * 5 + i * 3.7) % 14);
+        const ringA = Math.max(0, (1 - (ringR - 5) / 14) * 0.42 * env);
+        ctx.strokeStyle = `rgba(130, 255, 224, ${ringA.toFixed(2)})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(mc.x, mc.y - 3, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    } else if (id === 'shrimp_berried_parade') {
+      // Warm golden-amber caustic shimmer over substrate + delicate pearl-gold aura around berried shrimp
+      const warmBand = ctx.createLinearGradient(0, activeWaterY + 10, 0, TANK_BOTTOM_Y);
+      warmBand.addColorStop(0, 'rgba(255, 218, 128, 0)');
+      warmBand.addColorStop(0.65, `rgba(255, 214, 118, ${(0.08 * env).toFixed(3)})`);
+      warmBand.addColorStop(1, `rgba(255, 194, 92, ${(0.12 * env).toFixed(3)})`);
+      ctx.fillStyle = warmBand;
+      ctx.fillRect(18, activeWaterY + 10, WORLD_W - 36, TANK_BOTTOM_Y - activeWaterY - 12);
+
+      for (let i = 0; i < this.eco.shrimps.length; i++) {
+        const sh = this.eco.shrimps[i];
+        if (!sh.berried && i > 1) continue;
+        const pulse = 0.65 + 0.35 * Math.sin(t * 4.2 + i * 1.9);
+        const auraR = sh.berried ? 10 : 7;
+        const ag = ctx.createRadialGradient(sh.x, sh.y - 3, 1, sh.x, sh.y - 3, auraR);
+        ag.addColorStop(0, `rgba(255, 234, 150, ${(0.34 * pulse * env).toFixed(2)})`);
+        ag.addColorStop(0.6, `rgba(255, 198, 92, ${(0.14 * pulse * env).toFixed(2)})`);
+        ag.addColorStop(1, 'rgba(255, 198, 92, 0)');
+        ctx.fillStyle = ag;
+        ctx.beginPath();
+        ctx.arc(sh.x, sh.y - 3, auraR, 0, Math.PI * 2);
+        ctx.fill();
+        if (sh.berried) {
+          for (let k = 0; k < 2; k++) {
+            const ang = t * 2.6 + i * 1.4 + k * Math.PI;
+            const gx = sh.x + Math.cos(ang) * 6.5;
+            const gy = sh.y - 4 + Math.sin(ang) * 3.2;
+            ctx.fillStyle = `rgba(255, 244, 184, ${(0.82 * env).toFixed(2)})`;
+            ctx.fillRect(Math.round(gx), Math.round(gy), 1, 1);
+          }
+        }
+      }
+    } else if (id === 'dart_frog_rain_serenade') {
+      // Fine slanted silver-blue rainforest rain mist + concentric acoustic chorus rings around frogs
+      ctx.strokeStyle = `rgba(186, 232, 255, ${(0.24 * env).toFixed(2)})`;
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      for (let i = 0; i < 22; i++) {
+        const cycle = (t * 0.95 + i * 0.17) % 1;
+        const rx = 24 + ((i * 31 + Math.floor(t * 2 + i) * 13) % (WORLD_W - 48));
+        const ry = 26 + cycle * (activeWaterY - 24);
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(rx - 2.5, ry + 7);
+      }
+      ctx.stroke();
+
+      for (let i = 0; i < this.eco.frogs.length; i++) {
+        const f = this.eco.frogs[i];
+        const phase = (t * 0.72 + i * 0.42) % 1;
+        for (let rIdx = 0; rIdx < 2; rIdx++) {
+          const p = (phase + rIdx * 0.36) % 1;
+          const rad = 5 + p * 22;
+          const ra = Math.max(0, (1 - p) * 0.56 * env);
+          if (ra <= 0.04) continue;
+          ctx.strokeStyle =
+            f.species === 'golden'
+              ? `rgba(255, 232, 138, ${ra.toFixed(2)})`
+              : `rgba(148, 240, 255, ${ra.toFixed(2)})`;
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.arc(f.x, f.y - 5, rad, -Math.PI * 0.85, -Math.PI * 0.15);
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.restore();
   }
 
   public setInspectFocus(x: number, y: number): void {

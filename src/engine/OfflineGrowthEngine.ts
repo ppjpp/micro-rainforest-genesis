@@ -30,6 +30,7 @@ export interface OfflineDigestReport {
   nextWhiteMold: number;
   nextAlgaePct: number;
   nextMinSatiety: number;
+  highlightSummary: string;
   headline: string;
   journalNotes: string[];
   recommendedAction: string;
@@ -131,6 +132,25 @@ export function computeOfflineGrowthReport(
     recommendedAction = '水草又茂盛了一圈，可以顺手修剪一枝扦插到空位';
   }
 
+  let highlightSummary = '微境安然运转，小生灵正等你打招呼';
+  if (hasUnresolvedCrisis) {
+    highlightSummary = `「${snapshot.activeEventTitle}」待处理`;
+  } else if (nextMinSatiety <= 38) {
+    highlightSummary = '小生灵肚子空了，等你喂食';
+  } else if (nextAlgaePct >= 30) {
+    highlightSummary = '缸壁生出藻斑，顺手擦一下吧';
+  } else if (nextGreenWater >= 0.25) {
+    highlightSummary = '水色微绿，建议柔光或轻换水';
+  } else if (nextWhiteMold >= 0.22) {
+    highlightSummary = '陆地略闷，建议起风透气';
+  } else if (floraGrowthPoints >= 10) {
+    highlightSummary = '水草抽高了一截，可修剪扦插';
+  } else if (snapshot.weather === 'tropical_shower') {
+    highlightSummary = '刚落过一阵细雨，林冠挂满露珠';
+  } else if (snapshot.weather === 'starry_night') {
+    highlightSummary = '静夜萤光微闪，小生灵悠闲巡游';
+  }
+
   return {
     awayHours: Math.round(rawHours * 10) / 10,
     cappedHours,
@@ -144,6 +164,7 @@ export function computeOfflineGrowthReport(
     nextWhiteMold,
     nextAlgaePct,
     nextMinSatiety,
+    highlightSummary,
     headline: `欢迎回到「${snapshot.tankName || '我的微境'}」`,
     journalNotes: notes.slice(0, 3),
     recommendedAction,
@@ -191,7 +212,7 @@ export function createOfflineWelcomeModal(
   card.appendChild(title);
 
   const meta = document.createElement('div');
-  meta.textContent = `离线 ${report.cappedHours} 小时 · 推进 +${report.simDayDelta} 日 · 水草成长 +${report.floraGrowthPoints}`;
+  meta.textContent = `离线 ${report.cappedHours} 小时（+${report.simDayDelta} 日）· ${report.highlightSummary}`;
   meta.style.fontSize = '11px';
   meta.style.color = '#6ef5d5';
   meta.style.marginTop = '4px';

@@ -4051,43 +4051,49 @@ export class EcosystemEngine {
     if (id === 'oxygen_pearling_chorus') {
       this.applyForestReaction({
         windPulse: 0,
-        rippleCount: 2,
+        rippleCount: 3,
         oxygenWave: true,
         sporeRain: false,
         frogHopCue: false,
         nightGlowWave: false,
-        canopyLightBoost: 0,
+        canopyLightBoost: 0.18,
       });
     } else if (id === 'moonlight_spore_bloom') {
       this.applyForestReaction({
-        windPulse: 0.2,
+        windPulse: 0.25,
         rippleCount: 1,
         oxygenWave: false,
         sporeRain: true,
         frogHopCue: false,
-        nightGlowWave: false,
+        nightGlowWave: true,
         canopyLightBoost: 0,
       });
     } else if (id === 'shrimp_berried_parade') {
       for (let i = 0; i < this.shrimps.length; i++) {
         const sh = this.shrimps[i];
         if (sh.berried) {
-          this.particles.push({
-            x: sh.x,
-            y: sh.y - 5,
-            vx: (Math.random() - 0.5) * 8,
-            vy: -12,
-            color: '#ffd866',
-            age: 0,
-            life: 0.85,
-            gravity: 0,
-          });
+          for (let k = 0; k < 3; k++) {
+            this.particles.push({
+              x: sh.x + (Math.random() - 0.5) * 6,
+              y: sh.y - 4 - Math.random() * 3,
+              vx: (Math.random() - 0.5) * 10,
+              vy: -10 - Math.random() * 8,
+              color: k === 0 ? '#fff2a6' : '#ffd257',
+              age: 0,
+              life: 0.9 + Math.random() * 0.35,
+              gravity: 0,
+            });
+          }
         }
+      }
+      if (this.shrimps.length > 0) {
+        const lead = this.shrimps[0];
+        this.ripples.push({ x: lead.x, radius: 1.5, age: 0, life: 0.75 });
       }
     } else if (id === 'dart_frog_rain_serenade') {
       this.applyForestReaction({
-        windPulse: 0.3,
-        rippleCount: 3,
+        windPulse: 0.35,
+        rippleCount: 4,
         oxygenWave: false,
         sporeRain: false,
         frogHopCue: true,

@@ -428,7 +428,7 @@ function bootstrap(): void {
   let feedType: FeedType = 'pellet';
   let plantChoice: PlantChoice = 'rotala';
   let lighting: LightingPreset = 'day';
-  let lightingAuto = false;
+  let lightingAuto = true;
   const session = createPlaySessionState();
   let camPreset: CameraPreset = 'standard';
   let postcardType: PostcardFormat = 'panorama';
@@ -2054,7 +2054,7 @@ function bootstrap(): void {
     }
     eco.speciesSatiety = { ...session.speciesEcoState.satietyBySpecies };
 
-    lightingAuto = Boolean(payload.ecoState.lightingAuto);
+    lightingAuto = payload.ecoState.lightingAuto ?? true;
     lighting = lightingAuto
       ? resolveGameDayLightingPreset(simDay)
       : payload.ecoState.light <= 5
@@ -2160,14 +2160,8 @@ function bootstrap(): void {
       }
       renderHud();
       persistPlaySlot(slotIndex, true);
-      session.pendingOfflineReportForNote = offlineReport;
-      triggerCutscene({
-        kind: 'offline_timelapse',
-        title: `离线 ${offlineReport.cappedHours} 小时 · 时光流转`,
-        subtitle: `微境静候归来，缸内推进 +${offlineReport.simDayDelta} 日 · 水草抽芽 +${offlineReport.floraGrowthPoints}`,
-        badge: '时光缩影',
-        accentColor: 'cyan',
-      });
+      session.pendingOfflineReportForNote = null;
+      showOfflineNoteStrip(offlineReport);
     } else {
       showToast(`📂 已读取槽位 #${slotIndex + 1} · 「${payload.name}」第 ${Math.floor(payload.simDay)} 日`);
     }
@@ -2193,6 +2187,9 @@ function bootstrap(): void {
     eco.applyCyclingCarryover(finalCycleSnap);
     eco.setWaterChemistry(finalCycleSnap.ammonia, finalCycleSnap.nitrite, finalCycleSnap.dissolvedO2);
     simDay = Math.max(1, finalCycleSnap.day);
+    lightingAuto = true;
+    lighting = resolveGameDayLightingPreset(simDay);
+    eco.lighting = lighting;
     lastChronicleDay = Math.floor(simDay) - 1;
     dismissedWishIds.clear();
     worldCreatedAt = Date.now();
@@ -2200,7 +2197,7 @@ function bootstrap(): void {
     eqController = new EquipmentController({
       ambientTempC: 22,
       heaterTempC: 24.0,
-      lightPct: lighting === 'night' ? 10 : lighting === 'dusk' ? 40 : 75,
+      lightPct: lighting === 'night' ? 8 : lighting === 'dusk' ? 40 : 75,
       lidOpenPct: finalRecipe.lidOpenPct,
       flowPreset: finalRecipe.flowLevel,
     });
@@ -4859,7 +4856,7 @@ function bootstrap(): void {
           renderHud();
         } else if (session.careMomentumState.activeHighlight) {
           highlightPulseAccum += evalDt;
-          if (highlightPulseAccum >= 6.0) {
+          if (highlightPulseAccum >= 3.8) {
             highlightPulseAccum = 0;
             eco.applyHighlightVisualPulse(session.careMomentumState.activeHighlight.id);
           }
@@ -4897,7 +4894,8 @@ function bootstrap(): void {
 
         const liveSatVals = Object.values(session.speciesEcoState.satietyBySpecies);
         const liveMinSat = liveSatVals.length > 0 ? Math.min(...liveSatVals) : 80;
-        const liveHighlightOn = Boolean(session.careMomentumState.activeHighlight);
+        const activeHl = session.careMomentumState.activeHighlight;
+        const liveHighlightOn = Boolean(activeHl);
         eco.setVisualEcoMood(session.speciesEcoState.satietyBySpecies.tetra ?? liveMinSat, liveHighlightOn);
         renderer.setPhase4Overlay({
           glassFrog: lifecycleState.glassFrog,
@@ -4909,6 +4907,8 @@ function bootstrap(): void {
           babyFrogletCount: countBabyFroglets(),
           minSatiety: liveMinSat,
           ecoHighlightActive: liveHighlightOn,
+          activeHighlightId: activeHl ? activeHl.id : null,
+          highlightProgress: activeHl ? Math.min(1, activeHl.elapsedSec / Math.max(1, activeHl.durationSec)) : 0,
         });
 
         session.playElapsedSec += evalDt;

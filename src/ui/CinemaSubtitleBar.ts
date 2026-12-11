@@ -46,13 +46,12 @@ export function formatCinemaSubtitleCopy(cutscene: ActiveCutscene): CinemaSubtit
 }
 
 export function formatOfflineNoteSummary(report: OfflineDigestReport): OfflineNoteSummary {
-  const firstNote =
-    report.journalNotes.length > 0
-      ? report.journalNotes[0]
-      : report.recommendedAction;
+  const highlight =
+    report.highlightSummary ||
+    (report.journalNotes.length > 0 ? report.journalNotes[0] : report.recommendedAction);
   return {
-    headline: `欢迎回来 · 离线 ${report.cappedHours} 小时（+${report.simDayDelta} 日 · 水草 +${report.floraGrowthPoints}）`,
-    detailLine: firstNote,
+    headline: `离线 ${report.cappedHours} 小时（+${report.simDayDelta} 日）· ${highlight}`,
+    detailLine: report.recommendedAction || highlight,
   };
 }
 

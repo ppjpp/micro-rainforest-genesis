@@ -64,16 +64,18 @@ describe('CinemaSubtitleBar', () => {
       nextWhiteMold: 0.08,
       nextAlgaePct: 16,
       nextMinSatiety: 62,
+      highlightSummary: '刚落过一阵细雨，林冠挂满露珠',
       headline: '欢迎回到「晨露微谷」',
       journalNotes: ['你离开的 8 小时里，水草与苔藓默默抽出了新芽。'],
       recommendedAction: '轻喷晨露唤醒林间',
     };
 
     const summary = formatOfflineNoteSummary(report);
-    expect(summary.headline).toContain('欢迎回来 · 离线 8 小时');
+    expect(summary.headline).toContain('离线 8 小时');
     expect(summary.headline).toContain('+1 日');
-    expect(summary.headline).toContain('水草 +5');
-    expect(summary.detailLine).toContain('新芽');
+    expect(summary.headline).toContain('刚落过一阵细雨');
+    expect(summary.headline).not.toContain('水草 +');
+    expect(summary.detailLine).toContain('轻喷晨露');
     expect(createOfflineNoteStrip(report, () => {})).toBeNull();
   });
 });
