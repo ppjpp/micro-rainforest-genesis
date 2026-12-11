@@ -19,6 +19,10 @@ export interface DailyWishInput {
   tadpoleCount: number;
   glassFrogVisible: boolean;
   wondersUnlockedCount: number;
+  /** 自上次修剪以来经过的游戏天数（用于避免修剪提示过于频繁） */
+  floraAgeDays?: number;
+  /** 水草修剪活力（1.0 = 刚修剪，下降至 0.55 = 久未修剪） */
+  pruneVitality?: number;
 }
 
 export interface DailyWishItem {
@@ -84,11 +88,16 @@ export function getDailyMicroWishes(input: DailyWishInput): DailyWishItem[] {
     });
   }
 
-  if (input.stemCount >= 14) {
+  const hasFloraAgingData =
+    input.floraAgeDays !== undefined || input.pruneVitality !== undefined;
+  const floraNeedsPrune = hasFloraAgingData
+    ? (input.floraAgeDays ?? 0) >= 6.0 && (input.pruneVitality ?? 1) <= 0.72
+    : true;
+  if (input.stemCount >= 14 && floraNeedsPrune) {
     wishes.push({
       id: 'dense_stems_prune',
       title: '✂️ 水草丰茂宜修剪',
-      hint: '水草长茂盛啦，切「修剪」剪一枝插到空位能更好净水',
+      hint: '水草长得有些老啦，切「修剪」剪一枝插到空位能更好净水',
       targetTool: 'prune',
     });
   }

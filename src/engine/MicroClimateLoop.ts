@@ -207,8 +207,9 @@ export function stepMicroClimate(input: MicroClimateInput): MicroClimateResult {
       !existing.has('rotala_crimson') &&
       input.simDay >= 32 &&
       (input.rotalaCount === undefined || input.rotalaCount >= 1) &&
-      (input.tanninLevel ?? 0) >= 0.35 &&
-      input.nh3 <= 0.1
+      input.lighting === 'day' &&
+      input.nh3 <= 0.1 &&
+      input.no3 <= 22
     ) {
       newlyUnlockedMutations.push('rotala_crimson');
     }

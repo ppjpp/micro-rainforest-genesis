@@ -43,12 +43,24 @@ describe('DailyWishGuide', () => {
         lighting: 'day',
         hasOrchid: true,
         stemCount: 16,
+        floraAgeDays: 7,
+        pruneVitality: 0.55,
       })
     );
     expect(dayOrchidPrune).toHaveLength(2);
     expect(dayOrchidPrune[0].id).toBe('day_orchid_morpho');
     expect(dayOrchidPrune[1].id).toBe('dense_stems_prune');
     expect(dayOrchidPrune[1].targetTool).toBe('prune');
+
+    const freshlyPruned = getDailyMicroWishes(
+      makeWishInput({
+        lighting: 'day',
+        stemCount: 18,
+        floraAgeDays: 1.5,
+        pruneVitality: 1.0,
+      })
+    );
+    expect(freshlyPruned.some((w) => w.id === 'dense_stems_prune')).toBe(false);
 
     const fallback = getDailyMicroWishes(makeWishInput());
     expect(fallback).toHaveLength(1);

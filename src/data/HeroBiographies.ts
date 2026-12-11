@@ -110,12 +110,12 @@ const MUTATION_TAG_CN_MAP: Record<string, string> = {
 };
 
 const MUTATION_STORY_MAP: Record<string, string> = {
-  shrimp_goldback: '在高溶氧清洁水体中觉醒了罕见的鎏金背甲基因',
-  shrimp_snow: '在澄澈软水与充足钙质滋养下蜕变出如雪晶透的玉白体色',
-  frog_starlight: '于高湿林冠夜露中孕育出点点星斑般的幽蓝荧光纹路',
-  snail_ivory: '在温润弱酸与细腻矿物水境中凝结出温润如玉的象牙瓷壳',
-  rotala_crimson: '沐浴充足顶光与稳态养分后舒展出如血焰般浓郁的红莲顶芽',
-  tetra_neon_glow: '在高溶氧澄澈暮夜水体中觉醒荧光蛋白体色，游弋间划出霓虹青紫微光',
+  shrimp_goldback: '在高溶氧稳态水质中觉醒鎏金背线',
+  shrimp_snow: '在偏凉清澈、低肥低黄水的环境中蜕变出雪白体色',
+  frog_starlight: '在高湿林冠的夜露或厚苔藓间浮现冰蓝星斑',
+  snail_ivory: '在洁净高氧且略带沉木琥珀水的缸中养出象牙白壳',
+  rotala_crimson: '在充足日光与洁净低氨水质下长出深红叶片与金黄顶芽',
+  tetra_neon_glow: '在暮夜高溶氧水体中觉醒青紫荧光，夜晚游动自带微光',
 };
 
 export function normalizeHeroSpeciesId(raw: string): HeroSpeciesId | string {
@@ -260,7 +260,13 @@ export function breedNextGeneration(
                 : mutationTag === 'frog_starlight'
                   ? '星斑·'
                   : '耀斑·';
-    childName = `${mutPrefix}${strippedBase}`;
+    const prefixWord = mutPrefix.replace('·', '');
+    const pool = SPECIES_NAME_POOLS[normalizeSpecies(parent.species)] ?? [];
+    const safeBase =
+      strippedBase === prefixWord
+        ? pool.find((n) => n !== prefixWord) ?? '星梭'
+        : strippedBase;
+    childName = `${mutPrefix}${safeBase}`;
   } else if (nextGen === 1) {
     childName = `小${strippedBase}`;
   } else {

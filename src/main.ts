@@ -298,6 +298,7 @@ function bootstrap(): void {
     onPlantSilt: () => audio.playPlantSilt(),
     onMossTap: () => audio.playMossTap(),
     onFrogCroak: () => audio.playFrogCroak(),
+    onFrogChorus: () => audio.playFrogChorusSerenade(),
     resolveSurfaceY: (wx: number, hintY: number) => world.surfaceYAt(wx, hintY),
     resolveSurfacePoint: (wx: number, hintY: number, radius?: number) => world.surfacePointNear(wx, hintY, radius),
     resolveUndersidePoint: (wx: number, hintY: number, radius?: number) => world.undersidePointNear(wx, hintY, radius),
@@ -466,6 +467,7 @@ function bootstrap(): void {
   let simDay = 1;
   let lastChronicleDay = 0;
   const dismissedWishIds = new Set<string>();
+  let pruneWishCooldownUntilDay = 0;
   let worldCreatedAt = Date.now();
   let selectedSleepMin = 0;
   let sleepCountdownEl: HTMLElement | null = null;
@@ -1944,6 +1946,7 @@ function bootstrap(): void {
     simDay = payload.simDay;
     lastChronicleDay = Math.floor(simDay) - 1;
     dismissedWishIds.clear();
+    pruneWishCooldownUntilDay = 0;
     worldCreatedAt = payload.createdAt;
     sanctuaryLock = payload.sanctuaryLock;
     waterTempC = payload.ecoState.temp || 24.0;
@@ -2192,6 +2195,7 @@ function bootstrap(): void {
     eco.lighting = lighting;
     lastChronicleDay = Math.floor(simDay) - 1;
     dismissedWishIds.clear();
+    pruneWishCooldownUntilDay = 0;
     worldCreatedAt = Date.now();
     waterTempC = 24.0;
     eqController = new EquipmentController({
@@ -2954,8 +2958,11 @@ function bootstrap(): void {
           tadpoleCount: lifecycleState.bromeliadTadpoles.length,
           glassFrogVisible: lifecycleState.glassFrog.visible,
           wondersUnlockedCount: wondersUnlocked.length,
+          floraAgeDays: eco.floraAgeDays,
+          pruneVitality: eco.pruneVitality,
         }).filter((w) => {
           if (dismissedWishIds.has(w.id)) return false;
+          if (w.id === 'dense_stems_prune' && simDay < pruneWishCooldownUntilDay) return false;
           if (w.id === 'day_orchid_morpho' && wondersUnlocked.indexOf('W02') !== -1) return false;
           return true;
         });
@@ -2967,6 +2974,9 @@ function bootstrap(): void {
           wPill.textContent = `${activeWish.title} · ${activeWish.hint}`;
           wPill.addEventListener('click', () => {
             dismissedWishIds.add(activeWish.id);
+            if (activeWish.id === 'dense_stems_prune') {
+              pruneWishCooldownUntilDay = simDay + 5;
+            }
             showToast(activeWish.hint);
             navigateToTarget(activeWish.targetTool);
           });
@@ -4880,6 +4890,7 @@ function bootstrap(): void {
         }
 
         const hasOrchid = world.recipe.starterFlora.indexOf('orchid') !== -1;
+        const prevDramaId = session.microDramaState.active ? session.microDramaState.active.id : null;
         session.microDramaState = stepMicroDrama(
           session.microDramaState,
           {
@@ -4891,6 +4902,9 @@ function bootstrap(): void {
           },
           evalDt
         );
+        if (session.microDramaState.active && session.microDramaState.active.id === 'frog_chorus_duet' && prevDramaId !== 'frog_chorus_duet') {
+          audio.playFrogChorusSerenade();
+        }
 
         const liveSatVals = Object.values(session.speciesEcoState.satietyBySpecies);
         const liveMinSat = liveSatVals.length > 0 ? Math.min(...liveSatVals) : 80;

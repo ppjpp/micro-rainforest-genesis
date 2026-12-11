@@ -75,7 +75,7 @@ describe('MicroClimateLoop crisis evolution & F2 mutations', () => {
   });
 
   it('unlocks F2 rare color-morph mutations when golden sweet-spot conditions are met', () => {
-    const res = stepMicroClimate(
+    const nightRes = stepMicroClimate(
       makeBaseInput({
         simDay: 42,
         sweetSpotStreakDays: 3,
@@ -91,10 +91,26 @@ describe('MicroClimateLoop crisis evolution & F2 mutations', () => {
         unlockedMutations: ['shrimp_goldback'],
       })
     );
-    expect(res.sweetSpotScore).toBeGreaterThanOrEqual(82);
-    expect(res.newlyUnlockedMutations).not.toContain('shrimp_goldback');
-    expect(res.newlyUnlockedMutations).toContain('rotala_crimson');
-    expect(res.newlyUnlockedMutations).toContain('frog_starlight');
+    expect(nightRes.sweetSpotScore).toBeGreaterThanOrEqual(82);
+    expect(nightRes.newlyUnlockedMutations).not.toContain('shrimp_goldback');
+    expect(nightRes.newlyUnlockedMutations).toContain('frog_starlight');
+
+    const dayRes = stepMicroClimate(
+      makeBaseInput({
+        simDay: 42,
+        sweetSpotStreakDays: 3,
+        humidityPct: 82,
+        tempC: 24,
+        nh3: 0.02,
+        no3: 10,
+        doMgL: 8.4,
+        lighting: 'day',
+        shrimpCount: 6,
+        mossCoverage: 0.6,
+        unlockedMutations: ['shrimp_goldback'],
+      })
+    );
+    expect(dayRes.newlyUnlockedMutations).toContain('rotala_crimson');
   });
 
   it('converges NO3 to an interior steady state and lets greenWater draw down excess nitrate', () => {

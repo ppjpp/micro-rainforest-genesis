@@ -894,8 +894,8 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
               satietyPct: null,
               isHungry: false,
               moodTone: 'away',
-              moodLabel: '先代谱系',
-              activityText: '血脉已传至后代，留存于博物志谱系',
+              moodLabel: '已传后代',
+              activityText: '后代已在缸中成长，原个体留存于谱系记录',
               careAlert: null,
               recommendedFeed: null,
             };
@@ -1076,10 +1076,15 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
           } else {
             const hintLine = document.createElement('div');
             hintLine.className = 'wonder-hint';
-            const storyOrEvent = b.mutationTag
-              ? formatMutationStory(b.mutationTag)
-              : b.events[b.events.length - 1] || '安稳栖息中';
-            hintLine.textContent = `D${b.bornDay}入缸 · ${storyOrEvent}`;
+            const dayText = b.gen > 0 ? `第${b.bornDay}天缸内诞生` : `第${b.bornDay}天入缸`;
+            if (b.mutationTag) {
+              hintLine.textContent = `${dayText} · ${formatMutationStory(b.mutationTag)}`;
+            } else {
+              const rawEvt = (b.events[b.events.length - 1] || '').replace(/^D\d+\s*/, '').trim();
+              const redundant =
+                !rawEvt || rawEvt === '初入微境' || rawEvt.indexOf('诞生于') === 0;
+              hintLine.textContent = redundant ? dayText : `${dayText} · ${rawEvt}`;
+            }
             infoCol.appendChild(hintLine);
           }
 

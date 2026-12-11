@@ -80,7 +80,6 @@ import {
   HID_FROG_COBALT,
   HID_FROG_COBALT_STARLIGHT,
   HID_FROG_GLASS,
-  HID_FROG_GLASS_STARLIGHT,
   HID_FROG_GOLDEN,
   HID_MORPHO,
   HID_NEWT_LAND,
@@ -1157,8 +1156,18 @@ export class HD2DRenderer {
   }
 
   private drawFloatingFrogbit(ctx: CanvasRenderingContext2D, surfaceY: number): void {
+    const cover = Math.max(0, Math.min(1, this.eco.duckweedCover));
+    if (cover <= 0.01) return;
+
     const t = this.eco.elapsed;
-    for (const fl of this.eco.floaters) {
+    const heroFloaters = this.eco.floaters;
+    const visibleHeroCount = Math.min(
+      heroFloaters.length,
+      Math.max(1, Math.round(heroFloaters.length * Math.min(1, cover / 0.35)))
+    );
+
+    for (let i = 0; i < visibleHeroCount; i++) {
+      const fl = heroFloaters[i];
       const fx = Math.round(fl.x);
       const fy = Math.round(surfaceY + Math.sin(fl.x * 0.06 + t * 2.6) * 0.6);
       // Leaf pads
@@ -1174,6 +1183,33 @@ export class HD2DRenderer {
         for (let ry = 1; ry <= rLen; ry++) {
           const drift = Math.round(Math.sin(t * 2.4 + fl.phase + ry * 0.5) * 0.6);
           ctx.fillRect(rx + drift, fy + ry, 1, 1);
+        }
+      }
+    }
+
+    // Extra duckweed mat clusters scale smoothly from 20% -> 100% coverage so blooms & pruning are unmistakably visible
+    if (cover > 0.2) {
+      const extraRatio = Math.min(1, (cover - 0.2) / 0.7);
+      const extraCount = Math.round(extraRatio * 34);
+      const spanMin = 122;
+      const spanW = WORLD_W - 156;
+      for (let i = 0; i < extraCount; i++) {
+        const seed = (i * 73 + 29) % 100;
+        const driftX = (t * (1.2 + (i % 3) * 0.45) + this.eco.windEnergy * 8) % spanW;
+        const rawX = spanMin + (((seed / 100) * spanW + driftX) % spanW);
+        const fx = Math.round(rawX);
+        const fy = Math.round(surfaceY + Math.sin(rawX * 0.07 + t * 2.4 + i) * 0.5);
+        const w = 4 + (i % 4);
+        ctx.fillStyle = i % 2 === 0 ? PALETTE.moss.dark : '#2e6b34';
+        ctx.fillRect(fx - 1, fy - 1, w, 1);
+        ctx.fillStyle = i % 3 === 0 ? '#78cc58' : PALETTE.moss.tip;
+        ctx.fillRect(fx, fy - 2, Math.max(2, w - 2), 1);
+        if (i % 2 === 0) {
+          ctx.fillStyle = 'rgba(154, 206, 170, 0.42)';
+          const rootLen = 2 + (i % 3);
+          for (let ry = 1; ry <= rootLen; ry++) {
+            ctx.fillRect(fx + 1, fy + ry, 1, 1);
+          }
         }
       }
     }
@@ -1217,10 +1253,11 @@ export class HD2DRenderer {
       if (satVis.isWellFed) scaleX *= 1.03;
       else if (satVis.isHungry) scaleY *= 0.96;
     }
+    const firstCobaltFrog = this.eco.frogs.find((fr) => fr.species === 'cobalt');
     const hasStarlight =
       isBlue &&
-      this.phase4Overlay &&
-      this.phase4Overlay.unlockedMutations.indexOf('frog_starlight') !== -1;
+      f === firstCobaltFrog &&
+      Boolean(this.phase4Overlay && this.phase4Overlay.unlockedMutations.indexOf('frog_starlight') !== -1);
     const canUseHiDefFrog =
       (f.state === 'idle' || f.state === 'crouch' || f.state === 'stalk' || f.state === 'bathing') &&
       f.blinkTimer >= 0;
@@ -2429,17 +2466,12 @@ export class HD2DRenderer {
         const amanoSig = this.getSignaturePose('amano_shrimp');
         const ax = rarePos.amano.x + amanoSig.ox;
         const ay = rarePos.amano.y + amanoSig.oy;
-        const hasGoldbackRare = p4Aquatic.unlockedMutations.indexOf('shrimp_goldback') !== -1;
-        const amanoHi = renderHiDefFaunaCanvas(hasGoldbackRare ? HID_SHRIMP_GOLDBACK_A : HID_AMANO_WALK);
+        const amanoHi = renderHiDefFaunaCanvas(HID_AMANO_WALK);
         this.drawContactShadow(ctx, rarePos.amano.x, rarePos.amano.y, 6);
         if (amanoHi) {
           this.drawRareSpriteCanvas(ctx, amanoHi, ax, ay, Math.cos(t * 0.35 + 1.2) > 0);
         } else {
-          const amano = this.getExtraSprite(
-            'amano',
-            AMANO_SHRIMP,
-            hasGoldbackRare ? 'shrimp_goldback' : undefined
-          );
+          const amano = this.getExtraSprite('amano', AMANO_SHRIMP);
           if (amano) ctx.drawImage(amano, ax - 6, ay - 5);
         }
         if (amanoSig.action) {
@@ -3275,14 +3307,13 @@ export class HD2DRenderer {
 
     if (p4.glassFrog.visible) {
       const gfSig = this.getSignaturePose('glass_frog');
-      const isStarGlass = p4.unlockedMutations.indexOf('frog_starlight') !== -1;
-      const hiGlass = renderHiDefFaunaCanvas(isStarGlass ? HID_FROG_GLASS_STARLIGHT : HID_FROG_GLASS);
-      const gf = hiGlass || this.getExtraSprite('glassFrog', GLASS_FROG, isStarGlass ? 'frog_starlight' : undefined);
+      const hiGlass = renderHiDefFaunaCanvas(HID_FROG_GLASS);
+      const gf = hiGlass || this.getExtraSprite('glassFrog', GLASS_FROG);
       const gx = Math.round(p4.glassFrog.x + gfSig.ox);
       const gy = Math.round(p4.glassFrog.y + gfSig.oy);
       // Soft translucent jade/crystal aura under the perched glass frog
       const auraGrad = ctx.createRadialGradient(gx + 8, gy + 5, 1, gx + 8, gy + 5, 10);
-      auraGrad.addColorStop(0, isStarGlass ? 'rgba(150, 245, 255, 0.22)' : 'rgba(165, 255, 195, 0.22)');
+      auraGrad.addColorStop(0, 'rgba(165, 255, 195, 0.22)');
       auraGrad.addColorStop(1, 'rgba(165, 255, 195, 0)');
       ctx.fillStyle = auraGrad;
       ctx.beginPath();
@@ -3316,7 +3347,7 @@ export class HD2DRenderer {
         ctx.beginPath();
         ctx.arc(gx + 8, gy + 5.5, pulseR, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = isStarGlass ? '#ff9ee8' : '#ff6b8d';
+        ctx.fillStyle = '#ff6b8d';
         ctx.fillRect(gx + 7, gy + 5, 2, 1);
       }
       if (gfSig.action) {
@@ -3325,12 +3356,11 @@ export class HD2DRenderer {
     }
 
     if (p4.unlockedMutations.indexOf('frog_starlight') !== -1) {
-      for (const f of this.eco.frogs) {
-        if (Math.sin(t * 4.5 + f.x) > 0.25) {
-          ctx.fillStyle = '#9cf8ff';
-          ctx.fillRect(Math.round(f.x - 1), Math.round(f.y - 7), 1, 1);
-          ctx.fillRect(Math.round(f.x + 2), Math.round(f.y - 8), 1, 1);
-        }
+      const starCobalt = this.eco.frogs.find((fr) => fr.species === 'cobalt');
+      if (starCobalt && Math.sin(t * 4.5 + starCobalt.x) > 0.25) {
+        ctx.fillStyle = '#9cf8ff';
+        ctx.fillRect(Math.round(starCobalt.x - 1), Math.round(starCobalt.y - 7), 1, 1);
+        ctx.fillRect(Math.round(starCobalt.x + 2), Math.round(starCobalt.y - 8), 1, 1);
       }
     }
 

@@ -308,6 +308,7 @@ export interface EcoSoundHooks {
   onPlantSilt?: () => void;
   onMossTap?: () => void;
   onFrogCroak?: () => void;
+  onFrogChorus?: () => void;
   onPaintMoss?: (wx: number, wy: number, layer: 1 | 2) => boolean;
   resolveSurfaceY?: (wx: number, hintY: number) => number;
   resolveSurfacePoint?: (wx: number, hintY: number, searchRadius?: number) => { x: number; y: number } | null;
@@ -4100,7 +4101,11 @@ export class EcosystemEngine {
         nightGlowWave: false,
         canopyLightBoost: 0,
       });
-      this.hooks.onFrogCroak?.();
+      if (this.hooks.onFrogChorus) {
+        this.hooks.onFrogChorus();
+      } else {
+        this.hooks.onFrogCroak?.();
+      }
     }
   }
 

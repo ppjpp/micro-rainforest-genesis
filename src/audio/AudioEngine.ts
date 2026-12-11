@@ -575,6 +575,8 @@ export class AudioEngine {
     osc.stop(now + 0.07);
   }
 
+  private frogChorusStep = 0;
+
   public playFrogCroak(): void {
     this.initOnGesture();
     if (!this.ctx || !this.masterGain || this.muted) return;
@@ -598,6 +600,145 @@ export class AudioEngine {
       gain.connect(this.masterGain);
       osc.start(start);
       osc.stop(start + 0.095);
+    }
+  }
+
+  /**
+   * Multi-voice stereo frog chorus + soft raindrop & mist swell for the
+   * "dart_frog_rain_serenade" highlight and "frog_chorus_duet" micro-drama.
+   */
+  public playFrogChorusSerenade(): void {
+    if (!this.ctx || !this.masterGain || this.muted || this.sleepingSuspended) return;
+    if (this.ctx.state !== 'running') return;
+    const ctx = this.ctx;
+    const master = this.masterGain;
+    const now = ctx.currentTime;
+    const motif = this.frogChorusStep % 3;
+    this.frogChorusStep++;
+
+    const connectWithPan = (node: AudioNode, panValue: number): AudioNode | null => {
+      if (typeof ctx.createStereoPanner === 'function') {
+        const panner = ctx.createStereoPanner();
+        panner.pan.setValueAtTime(Math.max(-0.85, Math.min(0.85, panValue)), now);
+        node.connect(panner);
+        panner.connect(master);
+        return panner;
+      }
+      node.connect(master);
+      return null;
+    };
+
+    const scheduleVoice = (
+      offsetSec: number,
+      startHz: number,
+      endHz: number,
+      pulses: number,
+      gapSec: number,
+      durSec: number,
+      peakGain: number,
+      pan: number,
+      wave: OscillatorType,
+      bandHz: number,
+      bandQ: number
+    ) => {
+      for (let i = 0; i < pulses; i++) {
+        const start = now + offsetSec + i * gapSec;
+        const osc = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const gain = ctx.createGain();
+        osc.type = wave;
+        const jitter = 1 + (Math.random() - 0.5) * 0.03;
+        osc.frequency.setValueAtTime(startHz * jitter, start);
+        osc.frequency.exponentialRampToValueAtTime(endHz * jitter, start + durSec * 0.72);
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(bandHz, start);
+        filter.Q.setValueAtTime(bandQ, start);
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.linearRampToValueAtTime(peakGain, start + Math.min(0.022, durSec * 0.25));
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + durSec);
+        osc.connect(filter);
+        filter.connect(gain);
+        const panner = connectWithPan(gain, pan);
+        osc.onended = () => {
+          osc.disconnect();
+          filter.disconnect();
+          gain.disconnect();
+          if (panner) panner.disconnect();
+        };
+        osc.start(start);
+        osc.stop(start + durSec + 0.015);
+      }
+    };
+
+    // 1. Lead frog (warm low-mid resonant trill, slightly left)
+    const leadBase = motif === 0 ? 195 : motif === 1 ? 182 : 208;
+    scheduleVoice(0.04, leadBase, leadBase * 1.46, motif === 1 ? 3 : 2, 0.135, 0.11, 0.115, -0.38, 'sawtooth', 620, 2.8);
+
+    // 2. Answering frog (brighter lyrical mid-high duet, slightly right)
+    const ansBase = motif === 0 ? 335 : motif === 1 ? 365 : 320;
+    scheduleVoice(0.54, ansBase, ansBase * 1.42, 2, 0.12, 0.095, 0.088, 0.42, 'triangle', 980, 2.4);
+
+    // 3. Distant chorus echo (soft crystalline high chirp, gently alternating pan)
+    const echoBase = motif === 2 ? 540 : 495;
+    scheduleVoice(
+      1.18,
+      echoBase,
+      echoBase * 1.32,
+      motif === 0 ? 2 : 1,
+      0.11,
+      0.105,
+      0.052,
+      motif % 2 === 0 ? -0.14 : 0.18,
+      'sine',
+      1320,
+      1.8
+    );
+
+    // 4. Gentle rainforest rain-mist swell (soft filtered noise envelope)
+    if (this.noiseBuf) {
+      const nSrc = ctx.createBufferSource();
+      nSrc.buffer = this.noiseBuf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(2150, now);
+      bp.Q.setValueAtTime(0.7, now);
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.0001, now);
+      nGain.gain.linearRampToValueAtTime(0.028, now + 0.55);
+      nGain.gain.exponentialRampToValueAtTime(0.0001, now + 2.35);
+      nSrc.connect(bp);
+      bp.connect(nGain);
+      nGain.connect(master);
+      nSrc.onended = () => {
+        nSrc.disconnect();
+        bp.disconnect();
+        nGain.disconnect();
+      };
+      nSrc.start(now, Math.random() * 2.5, 2.4);
+    }
+
+    // 5. Soft raindrop plops on the water surface
+    const dropOffsets = [0.22, 0.92, 1.66];
+    for (let d = 0; d < dropOffsets.length; d++) {
+      const start = now + dropOffsets[d] + Math.random() * 0.06;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const baseHz = 740 + d * 170 + Math.random() * 140;
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(baseHz, start);
+      osc.frequency.exponentialRampToValueAtTime(baseHz * 1.5, start + 0.055);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(0.028, start + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.075);
+      osc.connect(gain);
+      const panner = connectWithPan(gain, (d - 1) * 0.36);
+      osc.onended = () => {
+        osc.disconnect();
+        gain.disconnect();
+        if (panner) panner.disconnect();
+      };
+      osc.start(start);
+      osc.stop(start + 0.085);
     }
   }
 
