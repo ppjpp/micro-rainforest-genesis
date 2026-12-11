@@ -13,6 +13,7 @@ import {
   formatMutationStory,
   getHeroMoodPriority,
   markHeroInteracted,
+  normalizeHeroSpeciesId,
   translateMutationTag,
   translateSpeciesName,
   type HeroLiveStatus,
@@ -860,33 +861,56 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
         empty.textContent = '当前缸内暂未迎入首批生灵，开启开缸或放入鱼虾蛙后将自动生成个体小传。';
         list.appendChild(empty);
       } else {
-        const maxGenBySpecies = new Map<string, number>();
+        const biosBySpecies = new Map<string, Array<{ idx: number; gen: number }>>();
         for (let i = 0; i < rawBios.length; i++) {
           const normSp = ctx.normalizePortraitSpeciesId(rawBios[i].species);
-          const prev = maxGenBySpecies.get(normSp) ?? -1;
-          if (rawBios[i].gen > prev) maxGenBySpecies.set(normSp, rawBios[i].gen);
+          const arr = biosBySpecies.get(normSp) ?? [];
+          arr.push({ idx: i, gen: rawBios[i].gen });
+          biosBySpecies.set(normSp, arr);
         }
+        const rankByBioIdx = new Map<number, number>();
+        biosBySpecies.forEach((arr) => {
+          arr.sort((a, b) => b.gen - a.gen || a.idx - b.idx);
+          for (let r = 0; r < arr.length; r++) {
+            rankByBioIdx.set(arr[r].idx, r);
+          }
+        });
 
         const enriched = rawBios.map((b, idx) => {
           const normSp = ctx.normalizePortraitSpeciesId(b.species);
-          const isSuperseded = b.gen < (maxGenBySpecies.get(normSp) ?? b.gen);
           const liveStatus = ctx.getHeroLiveStatus(b.species);
-          const status: HeroLiveStatus = isSuperseded
-            ? {
-                ...liveStatus,
-                inTank: false,
-                count: 0,
-                berriedCount: 0,
-                satietyPct: null,
-                isHungry: false,
-                moodTone: 'away',
-                moodLabel: '先代谱系',
-                activityText: '血脉已传至后代，留存于博物志谱系',
-                careAlert: null,
-                recommendedFeed: null,
-              }
-            : liveStatus;
-          return { b, idx, status };
+          const rank = rankByBioIdx.get(idx) ?? 0;
+          const speciesTotalBios = biosBySpecies.get(normSp)?.length ?? 1;
+          const liveSlots = liveStatus.inTank ? Math.max(1, liveStatus.count) : 0;
+          const coexistingGens = liveStatus.inTank ? Math.min(speciesTotalBios, liveSlots) : 0;
+          const isSuperseded = liveStatus.inTank ? rank >= coexistingGens : rank > 0;
+          let status: HeroLiveStatus;
+          if (isSuperseded) {
+            status = {
+              ...liveStatus,
+              inTank: false,
+              count: 0,
+              berriedCount: 0,
+              satietyPct: null,
+              isHungry: false,
+              moodTone: 'away',
+              moodLabel: '先代谱系',
+              activityText: '血脉已传至后代，留存于博物志谱系',
+              careAlert: null,
+              recommendedFeed: null,
+            };
+          } else if (liveStatus.inTank && coexistingGens > 1) {
+            const isOldestLiving = rank === coexistingGens - 1;
+            const splitCount = isOldestLiving ? Math.max(1, liveStatus.count - (coexistingGens - 1)) : 1;
+            status = {
+              ...liveStatus,
+              count: splitCount,
+              berriedCount: isOldestLiving ? liveStatus.berriedCount : 0,
+            };
+          } else {
+            status = liveStatus;
+          }
+          return { b, idx, status, liveStatus };
         });
 
         const activeSpeciesSet = new Set<string>();
@@ -902,10 +926,10 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
             activeSpeciesSet.add(normSp);
             if (!countedSpeciesSet.has(normSp)) {
               countedSpeciesSet.add(normSp);
-              totalIndividuals += item.status.count;
-              berriedTotal += item.status.berriedCount;
-              if (item.status.moodTone === 'stressed') stressedCount += 1;
-              else if (item.status.isHungry) hungryCount += 1;
+              totalIndividuals += item.liveStatus.count;
+              berriedTotal += item.liveStatus.berriedCount;
+              if (item.liveStatus.moodTone === 'stressed') stressedCount += 1;
+              else if (item.liveStatus.isHungry) hungryCount += 1;
             }
           }
         }
@@ -1294,8 +1318,12 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
         if (inTank) {
           if (ctx.eco.releaseFaunaSpecies(fn.id)) {
             ctx.world.recipe.starterFauna = ctx.world.recipe.starterFauna.filter((x) => x !== fn.id);
+            const releasedSp = normalizeHeroSpeciesId(fn.id);
+            ctx.setHeroBios(
+              ctx.getHeroBios().filter((b) => normalizeHeroSpeciesId(b.species) !== releasedSp)
+            );
             ctx.audio.playWaterDrop();
-            ctx.showToast(`🌿 已温柔放归「${fn.label}」，为生态缸腾出 ${wVal.toFixed(1)} 承载余量`);
+            ctx.showToast(`🌿 已温柔放归「${fn.label}」，腾出 ${wVal.toFixed(1)} 承载余量（再次请入将从 F0 重新繁衍）`);
             ctx.persistPlaySlot(ctx.activeSaveSlot, true);
             ctx.renderHud();
           }
@@ -1312,14 +1340,14 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
             if (ctx.world.recipe.starterFauna.indexOf(fn.id) === -1) {
               ctx.world.recipe.starterFauna.push(fn.id);
             }
+            const introSp = normalizeHeroSpeciesId(fn.id);
+            const cleanedBios = ctx
+              .getHeroBios()
+              .filter((b) => normalizeHeroSpeciesId(b.species) !== introSp);
             const newBios = createStarterHeroBios([fn.id], ctx.simDay);
-            for (const nb of newBios) {
-              if (!ctx.getHeroBios().some((b) => b.species === nb.species)) {
-                ctx.setHeroBios([nb].concat(ctx.getHeroBios()).slice(0, 24));
-              }
-            }
+            ctx.setHeroBios(newBios.concat(cleanedBios).slice(0, 24));
             ctx.audio.playWaterDrop();
-            ctx.showToast(`✨ 新伙伴「${fn.label}」已安家微境`);
+            ctx.showToast(`✨ 新伙伴「${fn.label}」以 F0 安家微境`);
             ctx.persistPlaySlot(ctx.activeSaveSlot, true);
             ctx.renderHud();
           }

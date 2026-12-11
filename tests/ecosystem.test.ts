@@ -105,6 +105,43 @@ describe('EcosystemEngine v4.0 behaviors', () => {
     expect(GRID_COLS * GRID_ROWS).toBe(2432);
   });
 
+  it('measures underwater glass algae on a 0-100% scale and restores exact percentages', () => {
+    const eco = makeTestEngine();
+    expect(eco.getAverageAlgaeAndFog().algaePct).toBe(3);
+
+    eco.setGlassAlgaePct(50);
+    expect(eco.getAverageAlgaeAndFog().algaePct).toBe(50);
+
+    eco.setGlassAlgaePct(100);
+    expect(eco.getAverageAlgaeAndFog().algaePct).toBe(100);
+
+    eco.setGlassAlgaePct(0);
+    expect(eco.getAverageAlgaeAndFog().algaePct).toBe(0);
+  });
+
+  it('grows glass algae faster under strong light and high NO3 than in darkness with low NO3', () => {
+    const brightRich = makeTestEngine();
+    brightRich.setGlassAlgaePct(0);
+    brightRich.lighting = 'day';
+    brightRich.lightBlend = 0;
+    brightRich.nitrateLevel = 45;
+
+    const darkLean = makeTestEngine();
+    darkLean.setGlassAlgaePct(0);
+    darkLean.lighting = 'night';
+    darkLean.lightBlend = 2;
+    darkLean.nitrateLevel = 4;
+
+    for (let i = 0; i < 600; i++) {
+      brightRich.step(0.05);
+      darkLean.step(0.05);
+    }
+
+    expect(brightRich.getAverageAlgaeAndFog().algaePct).toBeGreaterThan(
+      darkLean.getAverageAlgaeAndFog().algaePct
+    );
+  });
+
   it('transitions foraging shrimp into wood biofilm grazing mode under steady flow', () => {
     const eco = makeTestEngine();
     eco.flowIntensity = 0.65;

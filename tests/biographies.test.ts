@@ -12,6 +12,7 @@ import {
   translateMutationTag,
   formatMutationStory,
   markHeroInteracted,
+  normalizeHeroSpeciesId,
   countUnseenHeroArrivals,
   type HeroRecord,
 } from '../src/data/HeroBiographies';
@@ -95,6 +96,8 @@ describe('HeroBiographies', () => {
   });
 
   it('translates species names, mutation tags, stories, and tracks unseen arrivals', () => {
+    expect(normalizeHeroSpeciesId('cobalt_frog')).toBe('cobalt_dart');
+    expect(normalizeHeroSpeciesId('shrimp')).toBe('cherry_shrimp');
     expect(translateSpeciesName('vampire_crab')).toBe('吸血鬼小泽蟹');
     expect(translateSpeciesName('fire_newt')).toBe('东方红腹蝾螈');
     expect(translateSpeciesName('stiphodon_goby')).toBe('攀岩吸盘虾虎');

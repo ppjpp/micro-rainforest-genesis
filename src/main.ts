@@ -323,14 +323,50 @@ function bootstrap(): void {
   toast.className = 'toast-banner';
   stageShell.appendChild(toast);
   let toastTimer: number | null = null;
+  let lastAmbientToastAt = 0;
+  let lastAmbientToastMsg = '';
+  const getHudBottomClearancePx = (): number => {
+    const hb = hudRoot.querySelector<HTMLElement>('.hud-bottom');
+    if (hb && hb.offsetHeight > 0) {
+      return Math.round(hb.offsetHeight) + 14;
+    }
+    return 112;
+  };
   const positionNotificationPill = (el: HTMLElement) => {
     el.style.top = 'auto';
-    el.style.bottom =
-      genesis.phase === 'genesis'
-        ? 'calc(44% + 10px)'
-        : 'calc(var(--safe-bottom) + 148px)';
+    if (genesis.phase === 'genesis') {
+      el.style.bottom = 'calc(44% + 10px)';
+    } else if (session.pureObserve) {
+      el.style.bottom = 'calc(var(--safe-bottom) + 52px)';
+    } else {
+      el.style.bottom = `${getHudBottomClearancePx()}px`;
+    }
   };
-  const showToast = (msg: string) => {
+  const hideToastAndImpact = () => {
+    toast.classList.remove('show');
+    if (toastTimer) {
+      window.clearTimeout(toastTimer);
+      toastTimer = null;
+    }
+    impactCard.classList.remove('show');
+    if (impactTimer) {
+      window.clearTimeout(impactTimer);
+      impactTimer = null;
+    }
+  };
+  const showToast = (msg: string, opts?: { ambient?: boolean }) => {
+    const isAmbient = Boolean(opts?.ambient);
+    if (isAmbient) {
+      if (session.pureObserve) return;
+      if (session.cutsceneState.active || activeOfflineNoteEl) return;
+      const nowMs = Date.now();
+      if (nowMs - lastAmbientToastAt < 15000) return;
+      if (msg === lastAmbientToastMsg && nowMs - lastAmbientToastAt < 60000) return;
+      lastAmbientToastAt = nowMs;
+      lastAmbientToastMsg = msg;
+    } else if (session.cutsceneState.active) {
+      return;
+    }
     impactCard.classList.remove('show');
     if (impactTimer) {
       window.clearTimeout(impactTimer);
@@ -340,7 +376,9 @@ function bootstrap(): void {
     toast.textContent = msg;
     toast.classList.add('show');
     if (toastTimer) window.clearTimeout(toastTimer);
-    const durationMs = Math.max(3200, Math.min(5000, 2200 + msg.length * 65));
+    const durationMs = isAmbient
+      ? 2600
+      : Math.max(2000, Math.min(2800, 1500 + msg.length * 40));
     toastTimer = window.setTimeout(() => toast.classList.remove('show'), durationMs);
   };
 
@@ -520,6 +558,7 @@ function bootstrap(): void {
   };
 
   const dismissOfflineNoteStrip = () => {
+    const hadEl = Boolean(activeOfflineNoteEl);
     if (activeOfflineNoteTimer !== null) {
       window.clearTimeout(activeOfflineNoteTimer);
       activeOfflineNoteTimer = null;
@@ -528,19 +567,29 @@ function bootstrap(): void {
       activeOfflineNoteEl.remove();
       activeOfflineNoteEl = null;
     }
+    if (hadEl && genesis.phase === 'play') {
+      renderHud();
+    }
   };
 
   const showOfflineNoteStrip = (report: OfflineDigestReport) => {
+    if (session.pureObserve) return;
     dismissOfflineNoteStrip();
+    hideToastAndImpact();
     const strip = createOfflineNoteStrip(report, dismissOfflineNoteStrip);
     if (!strip) return;
     strip.style.pointerEvents = 'auto';
     stageShell.appendChild(strip);
     activeOfflineNoteEl = strip;
+    if (genesis.phase === 'play') {
+      renderHud();
+    }
+    positionNotificationPill(strip);
     activeOfflineNoteTimer = window.setTimeout(dismissOfflineNoteStrip, 6000);
   };
 
   const triggerCutscene = (req: CutsceneRequest) => {
+    if (session.pureObserve) return;
     session.cutsceneState = enqueueCutscene(session.cutsceneState, req);
   };
 
@@ -1832,6 +1881,7 @@ function bootstrap(): void {
         totalCasualties: session.carryingState.totalCasualties,
         playMossStrokes: session.playMossStrokes,
         sweetSpotStreakDays: Math.round(session.sweetSpotStreakDays * 100) / 100,
+        woodBiofilm: Math.round(eco.woodBiofilm * 1000) / 1000,
       },
       crises: {
         whiteMold: Math.round(microCrises.whiteMold * 100) / 100,
@@ -1852,6 +1902,19 @@ function bootstrap(): void {
         nocturne: gains.nocturne,
         sleepTimerMin: selectedSleepMin,
       },
+      equipment: eqController.getState(),
+      chronicleEntries: chronicleEntries.slice(0, 20),
+      careMomentum: {
+        recentActions: session.careMomentumState.recentActions.slice(-16),
+        shrimpBreedCooldownDay: session.careMomentumState.shrimpBreedCooldownDay,
+        shrimpBerriedCount: session.careMomentumState.shrimpBerriedCount,
+        totalShrimpHatched: session.careMomentumState.totalShrimpHatched,
+        nextHighlightDay: session.careMomentumState.nextHighlightDay,
+        highlightRotation: session.careMomentumState.highlightRotation,
+        unlockedHighlights: session.careMomentumState.unlockedHighlights.slice(),
+        lastPruneGrade: session.careMomentumState.lastPruneGrade,
+      },
+      starterChecklist: { ...session.starterChecklist },
     };
   };
 
@@ -1884,17 +1947,29 @@ function bootstrap(): void {
     worldCreatedAt = payload.createdAt;
     sanctuaryLock = payload.sanctuaryLock;
     waterTempC = payload.ecoState.temp || 24.0;
-    eqController = new EquipmentController({
-      ambientTempC: 22,
-      heaterTempC: waterTempC,
-      lightPct: payload.ecoState.light,
-      lidOpenPct: payload.recipe.lidOpenPct,
-      flowPreset: payload.recipe.flowLevel,
-    });
+    eqController = new EquipmentController(
+      payload.equipment ?? {
+        ambientTempC: 22,
+        heaterTempC: waterTempC,
+        lightPct: payload.ecoState.light,
+        lidOpenPct: payload.recipe.lidOpenPct,
+        flowPreset: payload.recipe.flowLevel,
+      }
+    );
     wondersUnlocked = mergeGlobalWonders(payload.wondersCaptured);
     resetPlaySessionState(session, 'load_slot', {
       nextMicroEventDay: Math.max(1.0, Math.floor(simDay) + 1.5),
     });
+    if (payload.careMomentum) {
+      session.careMomentumState = {
+        ...session.careMomentumState,
+        ...payload.careMomentum,
+        activeHighlight: null,
+      };
+    }
+    if (payload.starterChecklist) {
+      session.starterChecklist = { ...payload.starterChecklist };
+    }
     mistHoldSec = 0;
     fanHoldSec = 0;
     plantedFromCuttingsCount = 0;
@@ -1913,15 +1988,20 @@ function bootstrap(): void {
         ? payload.heroBiographies.slice()
         : createStarterHeroBios(payload.recipe.starterFauna, payload.simDay);
     currentWeather = rollWeatherForDay(Math.floor(simDay), payload.recipe.backdropMood);
-    chronicleEntries = [
-      buildDailyChronicleEntry({
-        day: Math.max(1, Math.floor(simDay)),
-        weather: currentWeather,
-        sweetSpotScore: 88,
-        newWonders: wondersUnlocked.slice(-2),
-        newMutations: mutationsUnlocked.slice(-1),
-      }),
-    ];
+    if (payload.chronicleEntries && payload.chronicleEntries.length > 0) {
+      chronicleEntries = payload.chronicleEntries.slice(0, 20);
+      lastChronicleDay = chronicleEntries[0].day;
+    } else {
+      chronicleEntries = [
+        buildDailyChronicleEntry({
+          day: Math.max(1, Math.floor(simDay)),
+          weather: currentWeather,
+          sweetSpotScore: 88,
+          newWonders: wondersUnlocked.slice(-2),
+          newMutations: mutationsUnlocked.slice(-1),
+        }),
+      ];
+    }
     microCrises = {
       whiteMold: payload.crises.whiteMold,
       greenWater: payload.ecoState.greenWater,
@@ -1946,11 +2026,18 @@ function bootstrap(): void {
     eco.whiteMold = payload.crises.whiteMold;
     eco.greenWater = payload.ecoState.greenWater;
     eco.duckweedCover = payload.crises.duckweedCover;
+    if (Number.isFinite(payload.crises.algaeGridLevel)) {
+      eco.setGlassAlgaePct(payload.crises.algaeGridLevel * 100);
+    }
+    if (Number.isFinite(payload.ecoState.woodBiofilm)) {
+      eco.woodBiofilm = Math.max(0, Math.min(1, payload.ecoState.woodBiofilm!));
+    }
     eco.cyclingMaturity = Math.max(0.35, Math.min(1, payload.ecoState.bioMaturity / 100));
     eco.setWaterChemistry(payload.ecoState.nh3, 0, payload.ecoState.doMgL);
     session.statefulNo3 = Number.isFinite(payload.ecoState.no3)
       ? Math.max(2, Math.min(80, payload.ecoState.no3))
       : 12;
+    eco.nitrateLevel = session.statefulNo3;
     if (Number.isFinite(payload.ecoState.floraAgeDays)) {
       eco.floraAgeDays = Math.max(0, payload.ecoState.floraAgeDays!);
       eco.pruneVitality =
@@ -2057,10 +2144,12 @@ function bootstrap(): void {
       simDay += offlineReport.simDayDelta;
       eco.humidityPct = offlineReport.nextHumidityPct;
       session.statefulNo3 = offlineReport.nextNo3;
+      eco.nitrateLevel = session.statefulNo3;
       microCrises.greenWater = offlineReport.nextGreenWater;
       microCrises.whiteMold = offlineReport.nextWhiteMold;
       eco.greenWater = microCrises.greenWater;
       eco.whiteMold = microCrises.whiteMold;
+      eco.setGlassAlgaePct(offlineReport.nextAlgaePct);
       session.speciesEcoState = applyOfflineSatietyDecay(session.speciesEcoState, offlineReport.simDayDelta);
       eco.speciesSatiety = { ...session.speciesEcoState.satietyBySpecies };
       const segGain = Math.max(1, Math.min(3, Math.round(offlineReport.floraGrowthPoints / 6)));
@@ -2583,8 +2672,6 @@ function bootstrap(): void {
         feedType = 'leaf';
         if (leafStock <= 0) {
           showToast('🍂 枯叶来自修剪下的枝条，当前插条篮为空，先去「✂️ 修剪」成熟水草或垂藤吧');
-        } else {
-          showToast(`轻点缸内陆地或水面撒落枯叶（耗 1 枝插条，余 ${leafStock}）：喂鼠妇与虾螺、入水缓释黑水单宁`);
         }
         renderHud();
       });
@@ -2600,7 +2687,6 @@ function bootstrap(): void {
         toolMode = 'prune';
         lastGardenTool = 'prune';
         eco.releaseBrush();
-        showToast('划过成熟水草/垂藤可收获插条（种草或作枯叶），再剪矮株可疏株腾位');
         renderHud();
       });
 
@@ -2612,7 +2698,6 @@ function bootstrap(): void {
         toolMode = 'plant';
         lastGardenTool = 'plant';
         eco.releaseBrush();
-        showToast('点水底插草，或选苔藓轻刷木石顶面');
         renderHud();
       });
 
@@ -2783,7 +2868,7 @@ function bootstrap(): void {
       strip.appendChild(promptPill);
       strip.appendChild(skipStarter);
       bottom.appendChild(strip);
-    } else if (toolMode === 'observe') {
+    } else if (toolMode === 'observe' && !session.activeInspectCard && !activeOfflineNoteEl) {
       const { clean } = getPlainPlayStatus();
       const causal = diagnoseEcologyCausal({
         greenWater: microCrises.greenWater,
@@ -3247,6 +3332,10 @@ function bootstrap(): void {
     } else if (genesis.phase === 'play') {
       renderPlayHud();
     }
+    if (toast.classList.contains('show')) positionNotificationPill(toast);
+    if (impactCard.classList.contains('show')) positionNotificationPill(impactCard);
+    if (activeCutsceneSubtitleEl) positionNotificationPill(activeCutsceneSubtitleEl);
+    if (activeOfflineNoteEl) positionNotificationPill(activeOfflineNoteEl);
   };
 
   // Multi-touch Pan, Pinch-Zoom, & Direct World Gestures across Showcase / Genesis / Play
@@ -4102,11 +4191,14 @@ function bootstrap(): void {
       if (session.cutsceneState.active) {
         if (activeCutsceneDomId !== session.cutsceneState.active.id) {
           clearCutsceneSubtitleDom();
+          hideToastAndImpact();
+          dismissOfflineNoteStrip();
           const subEl = createCinemaSubtitleOverlay(session.cutsceneState.active, () => {
             skipCurrentCutsceneIfAny();
           });
           if (subEl) {
             subEl.style.pointerEvents = 'auto';
+            positionNotificationPill(subEl);
             stageShell.appendChild(subEl);
             activeCutsceneSubtitleEl = subEl;
             activeCutsceneDomId = session.cutsceneState.active.id;
@@ -4225,7 +4317,7 @@ function bootstrap(): void {
         );
         session.microEventState = evStep.nextState;
         if (evStep.justStarted) {
-          showToast(`🌦 偶发微意外：${evStep.justStarted.title}（${evStep.justStarted.actionLabel}）`);
+          showToast(`🌦 偶发微意外：${evStep.justStarted.title}（${evStep.justStarted.actionLabel}）`, { ambient: true });
           renderHud();
         } else if (evStep.justExpired) {
           renderHud();
@@ -4366,6 +4458,7 @@ function bootstrap(): void {
           }) + dissolvedNo3
         );
         const effNo3 = Math.max(2, Math.round(session.statefulNo3));
+        eco.nitrateLevel = effNo3;
         const careSummary = getCareMomentumSummary(session.careMomentumState, simDay);
         const microRes = stepMicroClimate({
           dtSec: evalDt,
@@ -4400,8 +4493,11 @@ function bootstrap(): void {
         });
         const rareAq = renderer.getRareAquaticPositions();
         const otoBonusClear = rareAq.oto ? 0.00012 * evalDt : 0;
+        const snailWallClear = ecoStep.roles.snailEff * 0.00028 * evalDt;
         const totalWallAlgaeClear =
-          (ecoStep.roles.gobyAlgaeClearRate + ecoStep.roles.limpetAlgaeClearRate) * 0.06 * evalDt + otoBonusClear;
+          (ecoStep.roles.gobyAlgaeClearRate + ecoStep.roles.limpetAlgaeClearRate) * 0.06 * evalDt +
+          snailWallClear +
+          otoBonusClear;
         if (totalWallAlgaeClear > 0) {
           for (let r = 23; r <= 32; r++) {
             for (let c = 0; c < 64; c++) {
@@ -4528,7 +4624,7 @@ function bootstrap(): void {
         }
         if (latestMicroWarnings.length > 0 && performance.now() - lastWarningToastAt > 18000) {
           lastWarningToastAt = performance.now();
-          showToast(`⚠️ ${latestMicroWarnings[0]}`);
+          showToast(`⚠️ ${latestMicroWarnings[0]}`, { ambient: true });
         }
 
         const wRes = evaluateWonders(buildWonderSnapshot(), wondersUnlocked);
@@ -4641,7 +4737,7 @@ function bootstrap(): void {
             });
             renderHud();
           } else {
-            showToast('🐸 凤梨积水杯中有幼蛙成功上岸，现有血脉已达 F3 稳态');
+            showToast('🐸 凤梨积水杯中有幼蛙成功上岸，现有血脉已达 F3 稳态', { ambient: true });
           }
         }
 
@@ -4672,7 +4768,7 @@ function bootstrap(): void {
             heroBios = [shrimpChild].concat(heroBios).slice(0, 24);
             eco.grantBreathingHalo('cherry_shrimp');
           }
-          showToast(`🦐 ${shrimpRes.eventMessage}`);
+          showToast(`🦐 ${shrimpRes.eventMessage}`, { ambient: true });
         }
 
         if (
@@ -4711,7 +4807,7 @@ function bootstrap(): void {
             const nextGenChild = breedNextGeneration(pickedParent, simDay, pickedMut);
             heroBios = [nextGenChild].concat(heroBios).slice(0, 24);
             eco.grantBreathingHalo(nextGenChild.species);
-            showToast(`✨ 血脉延续：${nextGenChild.name} (第${nextGenChild.gen + 1}代) 在微境中诞生成长`);
+            showToast(`✨ 血脉延续：${nextGenChild.name} (第${nextGenChild.gen + 1}代) 在微境中诞生成长`, { ambient: true });
           }
         }
 
@@ -4735,7 +4831,7 @@ function bootstrap(): void {
         if (hlRes.justStarted) {
           eco.applyHighlightVisualPulse(hlRes.justStarted.id);
           highlightPulseAccum = 0;
-          showToast(`${hlRes.justStarted.badge} ${hlRes.justStarted.title}：${hlRes.justStarted.subtitle}`);
+          showToast(`${hlRes.justStarted.badge} ${hlRes.justStarted.title}：${hlRes.justStarted.subtitle}`, { ambient: true });
           renderHud();
         } else if (hlRes.justEnded) {
           highlightPulseAccum = 0;
@@ -4817,7 +4913,7 @@ function bootstrap(): void {
               });
             } else {
               session.unseenWondersCount += 1;
-              showToast(`✨ 博物志新收录：${picked.title} (${wondersUnlocked.length}/18)`);
+              showToast(`✨ 博物志新收录：${picked.title} (${wondersUnlocked.length}/18)`, { ambient: true });
             }
             persistPlaySlot(activeSaveSlot, true);
             renderHud();

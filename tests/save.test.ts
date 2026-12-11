@@ -229,6 +229,55 @@ describe('SaveManager 3-slot persistence & validation', () => {
     expect(loaded?.heroBiographies[0].mutationTag).toBe('frog_starlight');
     expect(loaded?.heroBiographies[0].seenByUser).toBe(true);
   });
+
+  it('persists equipment, chronicleEntries, careMomentum, starterChecklist, and woodBiofilm', () => {
+    const storage = makeMockStorage();
+    const mgr = new SaveManager(storage);
+    const payload = makeSamplePayload('完整持久化测试');
+    payload.ecoState.woodBiofilm = 0.24;
+    payload.equipment = {
+      lightPct: 55,
+      heaterTempC: 21.5,
+      lidOpenPct: 40,
+      flowPreset: 'rapids',
+      ambientTempC: 21,
+    };
+    payload.chronicleEntries = [
+      {
+        day: 9,
+        weather: 'morning_mist',
+        headline: '第 9 日微境平稳。',
+        bullets: ['玉白虾觉醒'],
+        moodGrade: 'S',
+      },
+    ];
+    payload.careMomentum = {
+      recentActions: [{ type: 'feed', simDay: 8.5 }],
+      shrimpBreedCooldownDay: 11,
+      shrimpBerriedCount: 2,
+      totalShrimpHatched: 4,
+      nextHighlightDay: 10.5,
+      highlightRotation: 2,
+      unlockedHighlights: ['oxygen_pearling_chorus'],
+      lastPruneGrade: 'S',
+    };
+    payload.starterChecklist = {
+      tappedCritter: true,
+      fedOnce: true,
+      mistedOnce: true,
+      dismissed: true,
+    };
+    expect(mgr.saveSlot(1, payload).ok).toBe(true);
+
+    const loaded = mgr.loadSlot(1);
+    expect(loaded?.ecoState.woodBiofilm).toBe(0.24);
+    expect(loaded?.equipment?.heaterTempC).toBe(21.5);
+    expect(loaded?.equipment?.flowPreset).toBe('rapids');
+    expect(loaded?.chronicleEntries?.[0].day).toBe(9);
+    expect(loaded?.careMomentum?.totalShrimpHatched).toBe(4);
+    expect(loaded?.careMomentum?.lastPruneGrade).toBe('S');
+    expect(loaded?.starterChecklist?.dismissed).toBe(true);
+  });
 });
 
 describe('AudioEngine 4-track mixer & sleep timer in headless Node environment', () => {

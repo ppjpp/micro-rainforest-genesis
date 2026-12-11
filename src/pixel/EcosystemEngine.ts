@@ -493,6 +493,7 @@ export class EcosystemEngine {
   public duckweedCover = 0.12;
   public fishStress = 0;
   public ammoniaLevel = 0;
+  public nitrateLevel = 12;
   public nitriteLevel = 0;
   public dissolvedO2 = 7.5;
   public cyclingMaturity = 1.0;
@@ -1244,15 +1245,36 @@ export class EcosystemEngine {
   public getAverageAlgaeAndFog(): { algaePct: number; fogPct: number } {
     let aSum = 0;
     let fSum = 0;
+    let hasOutsideAlgae = false;
     const n = this.glassAlgae.length;
     for (let i = 0; i < n; i++) {
-      aSum += this.glassAlgae[i];
+      const v = this.glassAlgae[i];
+      aSum += v;
       fSum += this.glassFog[i];
+      if (v > 0.001) {
+        const r = Math.floor(i / GRID_COLS);
+        if (r < 23 || r >= 33) {
+          hasOutsideAlgae = true;
+        }
+      }
     }
+    const algaeDenom = (hasOutsideAlgae ? n : 10 * GRID_COLS) * 0.65;
     return {
-      algaePct: Math.round((aSum / n) * 100),
+      algaePct: Math.min(100, Math.round((aSum / algaeDenom) * 100)),
       fogPct: Math.round((fSum / n) * 100),
     };
+  }
+
+  public setGlassAlgaePct(pct: number): void {
+    const clampedPct = Math.max(0, Math.min(100, pct));
+    const cellVal = (clampedPct / 100) * 0.65;
+    this.glassAlgae.fill(0);
+    if (cellVal <= 0) return;
+    for (let r = 23; r < 33; r++) {
+      for (let c = 0; c < GRID_COLS; c++) {
+        this.glassAlgae[r * GRID_COLS + c] = cellVal;
+      }
+    }
   }
 
   public grantBreathingHalo(speciesKey: string): void {
@@ -2341,7 +2363,8 @@ export class EcosystemEngine {
     if (this.windWaveX > WORLD_W + 110) this.windWaveX = -100;
 
     if (this.stems.length > 0) {
-      this.floraAgeDays += sec / 180;
+      const lowLightAgingMult = this.lightBlend > 0.72 ? 1.35 : 1.0;
+      this.floraAgeDays += (sec / 180) * lowLightAgingMult;
       this.pruneVitality =
         this.floraAgeDays <= 2.0
           ? 1.0
@@ -2415,7 +2438,12 @@ export class EcosystemEngine {
       }
     }
 
-    const algaeRateMult = Math.max(0.45, (0.55 + this.algaeRisk * 1.1) * (1.35 - this.cyclingMaturity * 0.35));
+    const lightAlgaeFactor = Math.max(0.12, 1.0 - this.lightBlend * 0.44);
+    const no3AlgaeFactor = 0.55 + Math.min(1.65, Math.max(0, this.nitrateLevel / 22));
+    const algaeRateMult =
+      Math.max(0.45, (0.55 + this.algaeRisk * 1.1) * (1.35 - this.cyclingMaturity * 0.35)) *
+      lightAlgaeFactor *
+      no3AlgaeFactor;
     for (let r = 23; r < 33; r++) {
       for (let c = 0; c < GRID_COLS; c++) {
         if (Math.random() < sec * 0.015 * algaeRateMult) {
@@ -3456,9 +3484,18 @@ export class EcosystemEngine {
 
       const col = Math.max(0, Math.min(GRID_COLS - 1, Math.floor(sn.x / CELL_PX)));
       const row = Math.max(0, Math.min(GRID_ROWS - 1, Math.floor(sn.y / CELL_PX)));
-      const idx = row * GRID_COLS + col;
-      if (this.glassAlgae[idx] > 0) {
-        this.glassAlgae[idx] = Math.max(0, this.glassAlgae[idx] - sec * 0.25 * mineralBoost);
+      for (let dr = -1; dr <= 1; dr++) {
+        const nr = row + dr;
+        if (nr < 0 || nr >= GRID_ROWS) continue;
+        for (let dc = -1; dc <= 1; dc++) {
+          const nc = col + dc;
+          if (nc < 0 || nc >= GRID_COLS) continue;
+          const idx = nr * GRID_COLS + nc;
+          if (this.glassAlgae[idx] > 0) {
+            const weight = dr === 0 && dc === 0 ? 1.0 : 0.55;
+            this.glassAlgae[idx] = Math.max(0, this.glassAlgae[idx] - sec * 0.25 * mineralBoost * weight);
+          }
+        }
       }
       let snailPellet: FoodPellet | null = null;
       for (const p of this.pellets) {

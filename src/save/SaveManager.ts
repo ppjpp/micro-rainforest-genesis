@@ -1,3 +1,7 @@
+import type { DailyChronicleEntry } from '../data/DailyChronicle';
+import type { StarterChecklistState } from '../data/OnboardingGuide';
+import type { CareActionRecord, RareHighlightId } from '../engine/CareMomentum';
+import type { EquipmentState } from '../engine/EquipmentController';
 import type { WallPlantInstance } from '../engine/LivingBackWall';
 import {
   cloneRecipe,
@@ -38,6 +42,7 @@ export interface SaveEcoState {
   totalCasualties?: number;
   playMossStrokes?: number;
   sweetSpotStreakDays?: number;
+  woodBiofilm?: number;
 }
 
 export interface SaveCrisesState {
@@ -67,6 +72,17 @@ export interface SaveAudioPrefs {
   sleepTimerMin: number;
 }
 
+export interface SaveCareMomentum {
+  recentActions: CareActionRecord[];
+  shrimpBreedCooldownDay: number;
+  shrimpBerriedCount: number;
+  totalShrimpHatched: number;
+  nextHighlightDay: number;
+  highlightRotation: number;
+  unlockedHighlights: RareHighlightId[];
+  lastPruneGrade: 'S' | 'A' | 'B' | 'C' | null;
+}
+
 export interface SaveSlotPayload {
   version?: number;
   name: string;
@@ -85,6 +101,10 @@ export interface SaveSlotPayload {
   wondersCaptured: string[];
   wallPlants?: WallPlantInstance[];
   audio?: SaveAudioPrefs;
+  equipment?: EquipmentState;
+  chronicleEntries?: DailyChronicleEntry[];
+  careMomentum?: SaveCareMomentum;
+  starterChecklist?: StarterChecklistState;
 }
 
 export interface SaveSlotSummary {
@@ -442,6 +462,9 @@ export class SaveManager {
         ...(rawEco.sweetSpotStreakDays !== undefined
           ? { sweetSpotStreakDays: clamp(toFiniteNumber(rawEco.sweetSpotStreakDays, 0), 0, 365) }
           : {}),
+        ...(rawEco.woodBiofilm !== undefined
+          ? { woodBiofilm: clamp(toFiniteNumber(rawEco.woodBiofilm, 0.08), 0, 1) }
+          : {}),
       },
       crises: {
         whiteMold: clamp(toFiniteNumber(rawCrises.whiteMold, baseCrises.whiteMold), 0, 1),
@@ -471,6 +494,67 @@ export class SaveManager {
             breeze: clamp(toFiniteNumber(input.audio.breeze, 0), 0, 1),
             nocturne: clamp(toFiniteNumber(input.audio.nocturne, 0), 0, 1),
             sleepTimerMin: Math.max(0, toFiniteNumber(input.audio.sleepTimerMin, 0)),
+          }
+        : undefined,
+      equipment: input.equipment && typeof input.equipment === 'object'
+        ? {
+            lightPct: clamp(toFiniteNumber(input.equipment.lightPct, 75), 0, 100),
+            heaterTempC: clamp(toFiniteNumber(input.equipment.heaterTempC, 24), 18, 30),
+            lidOpenPct: clamp(toFiniteNumber(input.equipment.lidOpenPct, 25), 0, 100),
+            flowPreset:
+              input.equipment.flowPreset === 'still' || input.equipment.flowPreset === 'rapids'
+                ? input.equipment.flowPreset
+                : 'waterfall_mid',
+            ambientTempC: clamp(toFiniteNumber(input.equipment.ambientTempC, 22), 10, 35),
+          }
+        : undefined,
+      chronicleEntries: Array.isArray(input.chronicleEntries)
+        ? input.chronicleEntries
+            .filter((e) => e && typeof e === 'object' && typeof e.headline === 'string')
+            .slice(0, 20)
+            .map((e) => ({
+              day: Math.max(1, Math.floor(toFiniteNumber(e.day, 1))),
+              weather: e.weather,
+              headline: e.headline.slice(0, 80),
+              bullets: toStringArray(e.bullets, 6),
+              moodGrade:
+                e.moodGrade === 'S' || e.moodGrade === 'A' || e.moodGrade === 'B' || e.moodGrade === 'C'
+                  ? e.moodGrade
+                  : 'C',
+            }))
+        : undefined,
+      careMomentum: input.careMomentum && typeof input.careMomentum === 'object'
+        ? {
+            recentActions: Array.isArray(input.careMomentum.recentActions)
+              ? input.careMomentum.recentActions
+                  .filter((a) => a && typeof a.type === 'string')
+                  .slice(-16)
+                  .map((a) => ({
+                    type: a.type,
+                    simDay: Math.max(0, toFiniteNumber(a.simDay, 0)),
+                  }))
+              : [],
+            shrimpBreedCooldownDay: Math.max(0, toFiniteNumber(input.careMomentum.shrimpBreedCooldownDay, 2.0)),
+            shrimpBerriedCount: clamp(Math.floor(toFiniteNumber(input.careMomentum.shrimpBerriedCount, 0)), 0, 6),
+            totalShrimpHatched: Math.max(0, Math.floor(toFiniteNumber(input.careMomentum.totalShrimpHatched, 0))),
+            nextHighlightDay: Math.max(0, toFiniteNumber(input.careMomentum.nextHighlightDay, 1.5)),
+            highlightRotation: Math.max(0, Math.floor(toFiniteNumber(input.careMomentum.highlightRotation, 0))),
+            unlockedHighlights: toStringArray(input.careMomentum.unlockedHighlights, 8) as RareHighlightId[],
+            lastPruneGrade:
+              input.careMomentum.lastPruneGrade === 'S' ||
+              input.careMomentum.lastPruneGrade === 'A' ||
+              input.careMomentum.lastPruneGrade === 'B' ||
+              input.careMomentum.lastPruneGrade === 'C'
+                ? input.careMomentum.lastPruneGrade
+                : null,
+          }
+        : undefined,
+      starterChecklist: input.starterChecklist && typeof input.starterChecklist === 'object'
+        ? {
+            tappedCritter: Boolean(input.starterChecklist.tappedCritter),
+            fedOnce: Boolean(input.starterChecklist.fedOnce),
+            mistedOnce: Boolean(input.starterChecklist.mistedOnce),
+            dismissed: Boolean(input.starterChecklist.dismissed),
           }
         : undefined,
     };

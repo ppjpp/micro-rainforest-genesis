@@ -701,7 +701,7 @@ export class GenesisController {
   }
 
   public getMossCoverage(): number {
-    return clamp(this.mossStrokes / 14, 0, 1);
+    return clamp(this.mossStrokes / 16, 0, 1);
   }
 
   public goNextStep(): void {

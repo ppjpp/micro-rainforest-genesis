@@ -118,8 +118,12 @@ const MUTATION_STORY_MAP: Record<string, string> = {
   tetra_neon_glow: '在高溶氧澄澈暮夜水体中觉醒荧光蛋白体色，游弋间划出霓虹青紫微光',
 };
 
-function normalizeSpecies(raw: string): HeroSpeciesId | string {
+export function normalizeHeroSpeciesId(raw: string): HeroSpeciesId | string {
   return SPECIES_ALIAS_MAP[raw] ?? raw;
+}
+
+function normalizeSpecies(raw: string): HeroSpeciesId | string {
+  return normalizeHeroSpeciesId(raw);
 }
 
 function formatDayPrefix(simDay: number): string {

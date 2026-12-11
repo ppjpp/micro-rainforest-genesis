@@ -89,11 +89,11 @@ export function createCinemaSubtitleOverlay(
 
   const wrap = document.createElement('div');
   wrap.className = 'cinema-subtitle-overlay';
-  wrap.style.position = 'fixed';
+  wrap.style.position = 'absolute';
   wrap.style.left = '50%';
-  wrap.style.bottom = '96px';
+  wrap.style.bottom = '112px';
   wrap.style.transform = 'translateX(-50%)';
-  wrap.style.width = 'min(340px, calc(100vw - 32px))';
+  wrap.style.width = 'min(340px, calc(100% - 24px))';
   wrap.style.padding = '10px 14px';
   wrap.style.borderRadius = '18px';
   wrap.style.background =
@@ -159,11 +159,11 @@ export function createOfflineNoteStrip(
   const summary = formatOfflineNoteSummary(report);
   const strip = document.createElement('div');
   strip.className = 'offline-note-strip';
-  strip.style.position = 'fixed';
+  strip.style.position = 'absolute';
   strip.style.left = '50%';
-  strip.style.bottom = '96px';
+  strip.style.bottom = '112px';
   strip.style.transform = 'translateX(-50%)';
-  strip.style.width = 'min(348px, calc(100vw - 24px))';
+  strip.style.width = 'min(348px, calc(100% - 20px))';
   strip.style.padding = '9px 12px';
   strip.style.borderRadius = '18px';
   strip.style.background = 'rgba(22, 26, 32, 0.64)';

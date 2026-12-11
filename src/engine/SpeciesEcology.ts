@@ -292,7 +292,7 @@ export function stepSpeciesEcology(
   let statusNote: string | null = null;
 
   const hasNaturalForage =
-    input.algaePct > 3 ||
+    input.algaePct >= 8 ||
     input.greenWater > 0.04 ||
     input.decayingPellets > 0 ||
     (input.woodBiofilm ?? 0) > 0.02 ||
