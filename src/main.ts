@@ -1347,6 +1347,19 @@ function bootstrap(): void {
             moodLabel = '巡岸觅食';
             activityText = canonSp === 'stiphodon_goby' ? '贴石啃藻仍觉不足' : '沿水陆交界搜寻沉底饵料';
             careAlert = '饱食度偏低，点击去投喂补充饵料';
+          } else if (eco.breedingPrecursors.some((p) => p.species === canonSp)) {
+            moodTone = 'thriving';
+            moodLabel = canonSp === 'stiphodon_goby' ? '求偶护卵' : canonSp === 'vampire_crab' ? '静卧抱卵' : '叶尖护卵';
+            activityText =
+              canonSp === 'stiphodon_goby'
+                ? '体侧泛起霓虹金属蓝求偶光泽，正在石缝边守护卵簇'
+                : canonSp === 'vampire_crab'
+                  ? '在湿润苔岸边静卧护卵，不久便会迎来迷你小蟹'
+                  : '水草叶尖已包好晶莹透明卵，静候新生命破壳';
+          } else if (matched.some((m) => (m.juvenileProgress ?? 1) < 0.99)) {
+            moodTone = 'thriving';
+            moodLabel = '幼体成长';
+            activityText = '新孵化的小家伙正在中段领地慢慢长大，很快就会和亲代齐头并进';
           } else if (canonSp === 'vampire_crab') {
             moodTone = lead.state === 'claw_wave' ? 'thriving' : 'calm';
             moodLabel = lead.state === 'claw_wave' ? '挥螯示好' : '岸边巡逻';
@@ -2023,6 +2036,14 @@ function bootstrap(): void {
       emptyFlora: false,
       emptyFauna: false,
     });
+    const maxGenBySpecies: Record<string, number> = {};
+    for (let bi = 0; bi < heroBios.length; bi++) {
+      const b = heroBios[bi];
+      if (b.gen > (maxGenBySpecies[b.species] ?? 0)) {
+        maxGenBySpecies[b.species] = b.gen;
+      }
+    }
+    eco.syncLineageGenerations(maxGenBySpecies);
     eco.humidityPct = payload.ecoState.humidity;
     eco.waterTannin = payload.ecoState.tannin;
     eco.waterBloom = payload.ecoState.bloom;
@@ -4795,15 +4816,70 @@ function bootstrap(): void {
           !session.carryingState.protected &&
           heroBios.length > 0
         ) {
-          const breedCandidates: Array<{ countKey: string; bioSp: string; mutId?: string }> = [
-            { countKey: 'tetra', bioSp: 'tetra', mutId: 'tetra_neon_glow' },
-            { countKey: 'snail', bioSp: 'mystery_snail', mutId: 'snail_ivory' },
-            { countKey: 'glow_limpet', bioSp: 'glow_limpet' },
-            { countKey: 'stiphodon_goby', bioSp: 'stiphodon_goby' },
-            { countKey: 'vampire_crab', bioSp: 'vampire_crab' },
-            { countKey: 'fire_newt', bioSp: 'fire_newt' },
+          const breedCandidates: Array<{
+            countKey: string;
+            bioSp: 'tetra' | 'mystery_snail' | 'glow_limpet' | 'stiphodon_goby' | 'vampire_crab' | 'fire_newt';
+            mutId?: string;
+            precursorMsg: string;
+          }> = [
+            {
+              countKey: 'tetra',
+              bioSp: 'tetra',
+              mutId: 'tetra_neon_glow',
+              precursorMsg: '✨ 霓虹灯鱼在密草丛中轻盈追尾，留下细碎的银白卵雾',
+            },
+            {
+              countKey: 'snail',
+              bioSp: 'mystery_snail',
+              mutId: 'snail_ivory',
+              precursorMsg: '🐚 神秘螺在水面以上的湿润岩壁挂出了一团粉白螺卵',
+            },
+            {
+              countKey: 'glow_limpet',
+              bioSp: 'glow_limpet',
+              precursorMsg: '🐚 荧光笠螺在沉木水下贴出几颗微光透明卵点',
+            },
+            {
+              countKey: 'stiphodon_goby',
+              bioSp: 'stiphodon_goby',
+              precursorMsg: '🐟 枝牙虾虎泛起霓虹金属蓝求偶发色，在石缝边轻跳护卵',
+            },
+            {
+              countKey: 'vampire_crab',
+              bioSp: 'vampire_crab',
+              precursorMsg: '🦀 吸血鬼小泽蟹在湿润苔岸边静卧抱卵守护',
+            },
+            {
+              countKey: 'fire_newt',
+              bioSp: 'fire_newt',
+              precursorMsg: '🦎 东方蝾螈在水草叶尖包起了晶莹的小水珠卵',
+            },
           ];
-          const steadySpSet = new Set(breedCandidates.map((c) => c.bioSp));
+
+          // 1. Check if any active breeding precursor has matured and is ready to hatch
+          for (let pi = eco.breedingPrecursors.length - 1; pi >= 0; pi--) {
+            const prec = eco.breedingPrecursors[pi];
+            if (simDay - prec.startedDay < prec.durationDays) continue;
+            eco.breedingPrecursors.splice(pi, 1);
+            const cand = breedCandidates.find((c) => c.bioSp === prec.species);
+            if (!cand) continue;
+            let parentRec: HeroRecord | undefined;
+            for (let bi = 0; bi < heroBios.length; bi++) {
+              if (heroBios[bi].species === cand.bioSp && (!parentRec || heroBios[bi].gen > parentRec.gen)) {
+                parentRec = heroBios[bi];
+              }
+            }
+            if (!parentRec || !canBreedNextGeneration(parentRec)) continue;
+            const mutTag = cand.mutId && mutationsUnlocked.indexOf(cand.mutId) !== -1 ? cand.mutId : undefined;
+            const nextGenChild = breedNextGeneration(parentRec, simDay, mutTag);
+            heroBios = [nextGenChild].concat(heroBios).slice(0, 24);
+            eco.spawnOffspringVisual(nextGenChild.species, nextGenChild.gen);
+            eco.grantBreathingHalo(nextGenChild.species);
+            showToast(`✨ 孵化新生：${nextGenChild.name} (第${nextGenChild.gen + 1}代) 在微境中破卵成长`, { ambient: true });
+          }
+
+          // 2. Otherwise start a new breeding precursor when a paired species (>= 2) is ready
+          const steadySpSet = new Set<string>(breedCandidates.map((c) => c.bioSp));
           let lastSteadyBornDay = -99;
           for (let bi = 0; bi < heroBios.length; bi++) {
             const b = heroBios[bi];
@@ -4812,11 +4888,12 @@ function bootstrap(): void {
             }
           }
           let pickedParent: HeroRecord | null = null;
-          let pickedMut: string | undefined;
-          if (simDay - lastSteadyBornDay >= 2.5) {
+          let pickedCand: (typeof breedCandidates)[number] | null = null;
+          if (eco.breedingPrecursors.length === 0 && simDay - lastSteadyBornDay >= 2.5) {
             for (let ci = 0; ci < breedCandidates.length; ci++) {
               const cand = breedCandidates[ci];
-              if ((speciesCountsNow[cand.countKey] ?? 0) <= 0) continue;
+              // Realistic pair requirement: at least 2 individuals in the tank to breed
+              if ((speciesCountsNow[cand.countKey] ?? 0) < 2) continue;
               let latest: HeroRecord | undefined;
               for (let bi = 0; bi < heroBios.length; bi++) {
                 if (heroBios[bi].species === cand.bioSp && (!latest || heroBios[bi].gen > latest.gen)) {
@@ -4827,15 +4904,16 @@ function bootstrap(): void {
               if (!latest || !canBreedNextGeneration(latest) || simDay - latest.bornDay < reqGap) continue;
               if (!pickedParent || latest.gen < pickedParent.gen) {
                 pickedParent = latest;
-                pickedMut = cand.mutId && mutationsUnlocked.indexOf(cand.mutId) !== -1 ? cand.mutId : undefined;
+                pickedCand = cand;
               }
             }
           }
-          if (pickedParent) {
-            const nextGenChild = breedNextGeneration(pickedParent, simDay, pickedMut);
-            heroBios = [nextGenChild].concat(heroBios).slice(0, 24);
-            eco.grantBreathingHalo(nextGenChild.species);
-            showToast(`✨ 血脉延续：${nextGenChild.name} (第${nextGenChild.gen + 1}代) 在微境中诞生成长`, { ambient: true });
+          if (pickedParent && pickedCand) {
+            const started = eco.startBreedingPrecursor(pickedCand.bioSp, simDay, pickedParent.gen + 1);
+            if (started) {
+              eco.grantBreathingHalo(pickedCand.bioSp);
+              showToast(pickedCand.precursorMsg, { ambient: true });
+            }
           }
         }
 

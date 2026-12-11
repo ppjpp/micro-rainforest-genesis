@@ -29,6 +29,13 @@ export interface AmphibiousCritter {
   hasBreathingHalo: boolean;
   depthLayer: CritterDepthLayer;
   desiredDepthLayer: CritterDepthLayer;
+  /** Optional preferred horizontal activity zone so pairs naturally spread out */
+  zoneMinX?: number;
+  zoneMaxX?: number;
+  /** Lineage generation: 0 = F0, 1 = F1, 2 = F2, 3 = F3 */
+  gen?: number;
+  /** 0..1 juvenile growth progress (1 = full adult size) */
+  juvenileProgress?: number;
 }
 
 /**
@@ -107,6 +114,91 @@ export function createInitialAmphibiousCritters(
       desiredDepthLayer: 'front',
     },
   ];
+}
+
+/** Computes a complementary horizontal activity zone for index 0 (left/waterfall), 1 (right), or 2+ (center). */
+export function computeAmphibiousZone(
+  species: AmphibiousSpecies,
+  index: number,
+  waterfallX: number,
+  worldWidth = 640
+): { minX: number; maxX: number; spawnX: number } {
+  const leftFloor = 36;
+  const rightCeil = Math.max(140, worldWidth - 38);
+  const mid = worldWidth * 0.5;
+  const slot = index % 3;
+  if (slot === 0) {
+    const zMin = clamp(waterfallX - 72, leftFloor, mid - 60);
+    const zMax = clamp(Math.max(waterfallX + 125, mid + 18), zMin + 90, rightCeil - 70);
+    const spawnX = species === 'stiphodon_goby'
+      ? clamp(waterfallX + 12, zMin + 8, zMax - 8)
+      : species === 'vampire_crab'
+        ? clamp(waterfallX + 52, zMin + 8, zMax - 8)
+        : clamp(waterfallX + 96, zMin + 8, zMax - 8);
+    return { minX: zMin, maxX: zMax, spawnX };
+  }
+  if (slot === 1) {
+    const zMin = clamp(mid - 16, leftFloor + 70, rightCeil - 100);
+    const zMax = rightCeil;
+    const spawnX = species === 'stiphodon_goby'
+      ? clamp(mid + 128, zMin + 12, zMax - 12)
+      : species === 'vampire_crab'
+        ? clamp(mid + 158, zMin + 12, zMax - 12)
+        : clamp(mid + 98, zMin + 12, zMax - 12);
+    return { minX: zMin, maxX: zMax, spawnX };
+  }
+  const zMin = clamp(worldWidth * 0.26, leftFloor, mid - 40);
+  const zMax = clamp(worldWidth * 0.74, zMin + 90, rightCeil);
+  const spawnX = clamp(mid + (species === 'vampire_crab' ? 24 : -18), zMin + 10, zMax - 10);
+  return { minX: zMin, maxX: zMax, spawnX };
+}
+
+/** Creates a second mate or newly hatched juvenile individual with its own non-crowding zone. */
+export function createAmphibiousCritterVariant(
+  species: AmphibiousSpecies,
+  waterY: number,
+  waterfallX: number,
+  worldWidth: number,
+  slotIndex: number,
+  opts?: { id?: string; gen?: number; juvenileProgress?: number }
+): AmphibiousCritter {
+  const zone = computeAmphibiousZone(species, slotIndex, waterfallX, worldWidth);
+  const name =
+    species === 'vampire_crab'
+      ? '吸血鬼小泽蟹'
+      : species === 'fire_newt'
+        ? '东方红腹蝾螈'
+        : '攀岩吸盘虾虎';
+  const y =
+    species === 'vampire_crab'
+      ? waterY - 2
+      : species === 'fire_newt'
+        ? waterY + 22
+        : waterY + 12;
+  const state: AmphibiousState =
+    species === 'vampire_crab'
+      ? 'shore_patrol'
+      : species === 'fire_newt'
+        ? 'swim'
+        : 'wet_graze';
+  return {
+    id: opts?.id ?? `${species}_${slotIndex + 1}`,
+    species,
+    name,
+    x: zone.spawnX,
+    y,
+    facing: slotIndex % 2 === 0 ? 1 : -1,
+    state,
+    stateTimer: 2.8 + (slotIndex % 3) * 0.9,
+    phase: slotIndex * 2.1 + 0.7,
+    hasBreathingHalo: true,
+    depthLayer: 'front',
+    desiredDepthLayer: 'front',
+    zoneMinX: zone.minX,
+    zoneMaxX: zone.maxX,
+    gen: opts?.gen ?? 0,
+    juvenileProgress: opts?.juvenileProgress ?? 1,
+  };
 }
 
 export interface AmphibiousFoodPellet {
@@ -206,8 +298,26 @@ export function stepAmphibiousCritters(
     const cdt = dt * (speciesSpeedMult?.[c.species] ?? 1);
     const foodInterest = getSpeciesFoodInterest(speciesSatiety?.[c.species] ?? 70);
     const cSmoothK = Math.min(1, cdt * 6.0);
+    if (c.juvenileProgress !== undefined && c.juvenileProgress < 1) {
+      c.juvenileProgress = Math.min(1, c.juvenileProgress + dt / 360);
+    }
     c.phase += cdt * 3.2;
     c.stateTimer -= cdt;
+
+    // Per-individual preferred zone so pairs naturally patrol separate territories
+    const cMinX = c.zoneMinX !== undefined ? Math.max(28, Math.min(c.zoneMinX, worldWidth - 68)) : minX;
+    const cMaxX = c.zoneMaxX !== undefined ? Math.min(worldWidth - 28, Math.max(c.zoneMaxX, cMinX + 40)) : maxX;
+
+    // Gentle personal-space separation between same-species individuals
+    for (let j = 0; j < critters.length; j++) {
+      if (j === i || critters[j].species !== c.species) continue;
+      const dxPeer = c.x - critters[j].x;
+      if (Math.abs(dxPeer) < 38 && Math.abs(c.y - critters[j].y) < 28) {
+        const zoneCenter = (cMinX + cMaxX) * 0.5;
+        c.facing = zoneCenter >= c.x ? 1 : -1;
+        break;
+      }
+    }
 
     if (c.species === 'vampire_crab') {
       const curRock = queryDirectFoothold(c.x, waterY + 2, waterY - 18, waterY + 10);
@@ -265,9 +375,9 @@ export function stepAmphibiousCritters(
       if (c.state === 'shore_patrol') {
         const nextX = c.x + c.facing * 16 * cdt;
         let nextRock: { x: number; y: number } | null = null;
-        if (nextX < minX || nextX > maxX) {
-          c.facing = nextX < minX ? 1 : -1;
-          c.x = clamp(nextX, minX, maxX);
+        if (nextX < cMinX || nextX > cMaxX) {
+          c.facing = nextX < cMinX ? 1 : -1;
+          c.x = clamp(nextX, cMinX, cMaxX);
           c.desiredDepthLayer = Math.sin(c.phase * 0.7) < -0.2 ? 'back' : 'front';
         } else {
           nextRock = queryDirectFoothold(nextX, waterY + 2, waterY - 18, waterY + 10);
@@ -364,9 +474,9 @@ export function stepAmphibiousCritters(
 
       if (c.state === 'swim') {
         c.x += c.facing * 20 * cdt;
-        if (c.x < minX || c.x > maxX) {
-          c.facing = c.x < minX ? 1 : -1;
-          c.x = clamp(c.x, minX, maxX);
+        if (c.x < cMinX || c.x > cMaxX) {
+          c.facing = c.x < cMinX ? 1 : -1;
+          c.x = clamp(c.x, cMinX, cMaxX);
           c.desiredDepthLayer = Math.sin(c.phase * 0.65) < -0.15 ? 'back' : 'front';
         }
         const desiredY = clamp(swimMidY + Math.sin(c.phase * 1.4) * 5, waterY + 8, floorY);
@@ -496,7 +606,7 @@ export function stepAmphibiousCritters(
       }
 
       if (c.state === 'cling') {
-        c.x = clamp(c.x, minX, maxX);
+        c.x = clamp(c.x, cMinX, cMaxX);
         const target = resolveGobyY(c.x);
         approachY(target.y, 4.5, 22);
         if (c.stateTimer <= 0) {
@@ -505,9 +615,9 @@ export function stepAmphibiousCritters(
         }
       } else if (c.state === 'wet_graze') {
         c.x += c.facing * 9 * cdt;
-        if (c.x < minX || c.x > maxX) {
-          c.facing = c.x < minX ? 1 : -1;
-          c.x = clamp(c.x, minX, maxX);
+        if (c.x < cMinX || c.x > cMaxX) {
+          c.facing = c.x < cMinX ? 1 : -1;
+          c.x = clamp(c.x, cMinX, cMaxX);
           c.desiredDepthLayer = Math.sin(c.phase * 0.73) < -0.15 ? 'back' : 'front';
         }
         const target = resolveGobyY(c.x);
@@ -521,9 +631,9 @@ export function stepAmphibiousCritters(
         // Single smooth parabolic benthic hop between stones (no multi-bounce sine jitter or landing snap)
         const hopDuration = 0.95;
         c.x += c.facing * 20 * cdt;
-        if (c.x < minX || c.x > maxX) {
-          c.facing = c.x < minX ? 1 : -1;
-          c.x = clamp(c.x, minX, maxX);
+        if (c.x < cMinX || c.x > cMaxX) {
+          c.facing = c.x < cMinX ? 1 : -1;
+          c.x = clamp(c.x, cMinX, cMaxX);
           c.desiredDepthLayer = Math.sin(c.phase * 0.73) < -0.15 ? 'back' : 'front';
         }
         const target = resolveGobyY(c.x);

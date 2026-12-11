@@ -2194,11 +2194,13 @@ export class HD2DRenderer {
         const tailFreq = 8 + Math.min(12, spd * 0.28);
         const tailFlip = Math.sin(t * tailFreq + te.phase) > 0;
         const pitch = Math.max(-0.22, Math.min(0.22, te.vy * 0.015 * te.facing));
+        const teScale = te.juvenileProgress !== undefined && te.juvenileProgress < 1 ? 0.72 + 0.28 * te.juvenileProgress : 1;
         ctx.save();
         if (satVis.satAlpha < 1) ctx.globalAlpha *= satVis.satAlpha;
-        if (Math.abs(pitch) > 0.01) {
+        if (Math.abs(pitch) > 0.01 || teScale < 0.999) {
           ctx.translate(tx, ty - 2);
-          ctx.rotate(pitch);
+          if (teScale < 0.999) ctx.scale(teScale, teScale);
+          if (Math.abs(pitch) > 0.01) ctx.rotate(pitch);
           ctx.translate(-tx, -(ty - 2));
         }
         const isNeonGlowTetra = hasNeonGlowTetra && idx === 0;
@@ -2231,6 +2233,12 @@ export class HD2DRenderer {
             ? `rgba(255, 92, 232, ${(glintA * 0.9).toFixed(2)})`
             : `rgba(255, 92, 122, ${(glintA * 0.85).toFixed(2)})`;
           ctx.fillRect(Math.round(tx - te.facing * 2) - 1, Math.round(ty - 4), isNeonGlowTetra ? 3 : 2, 1);
+        }
+        // Subtle F1/F2/F3 lineage trait: crisp silver-cyan tail-fin edge sheen in daylight
+        if (!isNeonGlowTetra && (te.gen ?? 0) >= 1 && dayReflect > 0.15) {
+          const genAlpha = Math.min(0.85, (0.34 + (te.gen ?? 1) * 0.14) * dayReflect);
+          ctx.fillStyle = `rgba(220, 250, 255, ${genAlpha.toFixed(2)})`;
+          ctx.fillRect(Math.round(tx - te.facing * 5), Math.round(ty - 5), 2, 1);
         }
         if (dayReflect > 0.12 && Math.sin(t * (tailFreq * 1.15) + te.phase) > 0.15) {
           ctx.fillStyle = isNeonGlowTetra
@@ -2415,6 +2423,13 @@ export class HD2DRenderer {
           const snx = sn.x + (snIdx === 0 ? snailSig.ox : 0);
           const sny = sn.y + 3 + (snIdx === 0 ? snailSig.oy : 0);
           const isIvorySnail = hasIvorySnail && snIdx === 0;
+          const snScale = sn.juvenileProgress !== undefined && sn.juvenileProgress < 1 ? 0.72 + 0.28 * sn.juvenileProgress : 1;
+          ctx.save();
+          if (snScale < 0.999) {
+            ctx.translate(snx, sny);
+            ctx.scale(snScale, snScale);
+            ctx.translate(-snx, -sny);
+          }
           let drewSnail = false;
           if (sn.tuckTimer <= 0 && sn.turnTimer <= 0) {
             const snailAsset = isIvorySnail
@@ -2442,6 +2457,11 @@ export class HD2DRenderer {
               this.drawSprite(ctx, sp, snx, sny);
             }
           }
+          if (!isIvorySnail && (sn.gen ?? 0) >= 1) {
+            ctx.fillStyle = `rgba(255, 244, 214, ${(0.45 + (sn.gen ?? 1) * 0.14).toFixed(2)})`;
+            ctx.fillRect(Math.round(snx - sn.dir * 2), Math.round(sny - 6), 2, 1);
+          }
+          ctx.restore();
           this.drawWetSpecular(ctx, snx - sn.dir * 1, sny - 6, 2, 0.7);
           this.drawAnimalCausticGlint(ctx, snx, sny - 4, activeWaterY, t, sn.x * 0.1);
           if (sn.tuckTimer <= 0 && sn.turnTimer <= 0) {
@@ -3692,14 +3712,21 @@ export class HD2DRenderer {
       }
       drawnPositions.push({ x: baseX, y: baseY });
 
+      const cGen = c.gen ?? 0;
+      const cJuvScale = c.juvenileProgress !== undefined && c.juvenileProgress < 1 ? 0.72 + 0.28 * c.juvenileProgress : 1;
+      const gobyCourtship = c.species === 'stiphodon_goby' && this.eco.breedingPrecursors.some((p) => p.species === 'stiphodon_goby');
+
       ctx.save();
+      const totalScale = (layer !== 'front' ? 0.95 : 1) * cJuvScale;
       if (layer !== 'front') {
         ctx.globalAlpha = trackActive && !isHero ? 0.78 : 0.96;
-        ctx.translate(dx, dy);
-        ctx.scale(0.95, 0.95);
-        ctx.translate(-dx, -dy);
       } else if (trackActive && !isHero) {
         ctx.globalAlpha = 0.82;
+      }
+      if (totalScale < 0.999) {
+        ctx.translate(dx, dy);
+        ctx.scale(totalScale, totalScale);
+        ctx.translate(-dx, -dy);
       }
       if (!isUnderwater) {
         if (overlapsBehind) {
@@ -3734,16 +3761,47 @@ export class HD2DRenderer {
           ctx.fillStyle = 'rgba(255, 224, 150, 0.78)';
           ctx.fillRect(dx + c.facing * 4, dy - 6, 1, 1);
         }
-      } else if (c.species === 'fire_newt' && isNewtSwim) {
-        const wag = Math.round(Math.sin(t * 9.5 + c.phase));
-        const tailX = dx - c.facing * 7;
-        ctx.fillStyle = 'rgba(42, 46, 56, 0.82)';
-        ctx.fillRect(tailX, dy - 1 + wag, 2, 1);
-        ctx.fillStyle = 'rgba(235, 92, 54, 0.78)';
-        ctx.fillRect(tailX - c.facing * 2, dy - 1 - wag, 1, 1);
-      } else if (c.species === 'stiphodon_goby' && Math.sin(t * 4.5 + c.phase) > 0.35) {
-        ctx.fillStyle = 'rgba(136, 232, 245, 0.55)';
-        ctx.fillRect(dx - c.facing * 1, dy - 1, 1, 1);
+        // F1/F2/F3 lineage accent: brighter violet-gold claw tips & carapace luster
+        if (cGen >= 1) {
+          const pulse = 0.62 + 0.28 * Math.sin(t * 3.2 + c.phase);
+          ctx.fillStyle = `rgba(255, 214, 118, ${Math.min(0.95, pulse * (0.65 + cGen * 0.12)).toFixed(2)})`;
+          ctx.fillRect(dx + c.facing * 4, dy - 5, 2, 1);
+          ctx.fillStyle = `rgba(216, 152, 255, ${(0.45 + cGen * 0.14).toFixed(2)})`;
+          ctx.fillRect(dx - 1, dy - 5, 3, 1);
+        }
+      } else if (c.species === 'fire_newt') {
+        if (isNewtSwim) {
+          const wag = Math.round(Math.sin(t * 9.5 + c.phase));
+          const tailX = dx - c.facing * 7;
+          ctx.fillStyle = 'rgba(42, 46, 56, 0.82)';
+          ctx.fillRect(tailX, dy - 1 + wag, 2, 1);
+          ctx.fillStyle = 'rgba(235, 92, 54, 0.78)';
+          ctx.fillRect(tailX - c.facing * 2, dy - 1 - wag, 1, 1);
+        }
+        // F1/F2/F3 lineage accent: richer vermilion-amber belly & dorsal ridge glow
+        if (cGen >= 1) {
+          ctx.fillStyle = `rgba(255, 118, 62, ${(0.55 + cGen * 0.13).toFixed(2)})`;
+          ctx.fillRect(dx - 2, dy - 1, 4, 1);
+          ctx.fillStyle = `rgba(255, 206, 122, ${(0.42 + cGen * 0.12).toFixed(2)})`;
+          ctx.fillRect(dx + c.facing * 1, dy - 3, 2, 1);
+        }
+      } else if (c.species === 'stiphodon_goby') {
+        // F1/F2/F3 lineage & courtship accent: iridescent neon-blue metallic dorsal & flank sheen
+        if (cGen >= 1 || gobyCourtship) {
+          const sheenWave = 0.55 + 0.45 * Math.sin(t * (gobyCourtship ? 7.5 : 4.2) + c.phase);
+          const boost = gobyCourtship ? 0.92 : Math.min(0.88, 0.42 + cGen * 0.16);
+          ctx.fillStyle = `rgba(62, 234, 255, ${(sheenWave * boost).toFixed(2)})`;
+          ctx.fillRect(dx - 2, dy - 4, 4, 1);
+          ctx.fillStyle = `rgba(98, 178, 255, ${(sheenWave * boost * 0.92).toFixed(2)})`;
+          ctx.fillRect(dx - c.facing * 2, dy - 2, 4, 1);
+          if (cGen >= 2 || gobyCourtship) {
+            ctx.fillStyle = `rgba(196, 252, 255, ${(sheenWave * 0.78).toFixed(2)})`;
+            ctx.fillRect(dx + c.facing * 1, dy - 5, 2, 1);
+          }
+        } else if (Math.sin(t * 4.5 + c.phase) > 0.35) {
+          ctx.fillStyle = 'rgba(136, 232, 245, 0.55)';
+          ctx.fillRect(dx - c.facing * 1, dy - 1, 1, 1);
+        }
       }
       if (isUnderwater) {
         this.drawAnimalCausticGlint(ctx, dx, dy - 2, activeWaterY, t, c.phase);
@@ -3758,6 +3816,7 @@ export class HD2DRenderer {
     }
 
     if (layer !== 'front') return;
+    this.drawBreedingPrecursors(ctx, t, activeWaterY);
 
     if (this.eco.hasSpeciesHalo('cherry_shrimp') && this.eco.shrimps.length > 0) {
       const s0 = this.eco.shrimps[0];
@@ -3788,6 +3847,69 @@ export class HD2DRenderer {
       ctx.stroke();
       ctx.restore();
     }
+  }
+
+  /** Renders subtle ecological breeding precursors (egg clutches, amber stone eggs, silvery egg mist, brooding glow). */
+  private drawBreedingPrecursors(ctx: CanvasRenderingContext2D, t: number, activeWaterY: number): void {
+    const precursors = this.eco.breedingPrecursors;
+    if (!precursors || precursors.length === 0) return;
+    ctx.save();
+    for (let i = 0; i < precursors.length; i++) {
+      const p = precursors[i];
+      const px = Math.round(p.x);
+      const py = Math.round(p.y);
+      const pulse = 0.55 + 0.45 * Math.sin(t * 3.4 + i * 1.7);
+      if (p.species === 'mystery_snail') {
+        // Pink-white egg clutch above waterline
+        const ey = Math.min(Math.round(activeWaterY) - 6, py);
+        ctx.fillStyle = 'rgba(226, 173, 164, 0.86)';
+        ctx.fillRect(px - 2, ey - 2, 5, 4);
+        ctx.fillStyle = 'rgba(247, 217, 212, 0.94)';
+        ctx.fillRect(px - 2, ey - 2, 2, 2);
+        ctx.fillRect(px + 1, ey - 1, 2, 2);
+        ctx.fillStyle = `rgba(255, 245, 240, ${(0.65 + pulse * 0.3).toFixed(2)})`;
+        ctx.fillRect(px - 1, ey - 2, 1, 1);
+        ctx.fillRect(px + 1, ey, 1, 1);
+      } else if (p.species === 'glow_limpet') {
+        // Soft aqua-glowing translucent egg dots underwater
+        ctx.fillStyle = `rgba(116, 250, 232, ${(0.35 + pulse * 0.45).toFixed(2)})`;
+        ctx.fillRect(px - 2, py, 1, 1);
+        ctx.fillRect(px + 1, py - 1, 1, 1);
+        ctx.fillRect(px + 2, py + 1, 1, 1);
+      } else if (p.species === 'stiphodon_goby') {
+        // Amber stone-crevice egg cluster + subtle blue courtship glint
+        ctx.fillStyle = `rgba(255, 198, 108, ${(0.55 + pulse * 0.35).toFixed(2)})`;
+        ctx.fillRect(px - 2, py, 2, 1);
+        ctx.fillRect(px + 1, py - 1, 2, 1);
+        ctx.fillStyle = `rgba(82, 232, 255, ${(0.28 + pulse * 0.35).toFixed(2)})`;
+        ctx.fillRect(px, py - 2, 1, 1);
+      } else if (p.species === 'tetra') {
+        // Fine drifting silvery-white egg mist near dense aquatic stems
+        for (let k = 0; k < 5; k++) {
+          const ox = Math.round(Math.sin(t * 1.8 + k * 1.9) * 5);
+          const oy = Math.round(Math.cos(t * 1.5 + k * 2.1) * 4);
+          ctx.fillStyle = `rgba(220, 248, 255, ${(0.28 + pulse * 0.34).toFixed(2)})`;
+          ctx.fillRect(px + ox, py + oy, 1, 1);
+        }
+      } else if (p.species === 'vampire_crab') {
+        // Warm soft brooding glow beside the mossy shoreline
+        const g = ctx.createRadialGradient(px, py, 1, px, py, 8);
+        g.addColorStop(0, `rgba(255, 208, 128, ${(0.24 + pulse * 0.16).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(255, 208, 128, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(px, py, 8, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (p.species === 'fire_newt') {
+        // Translucent dewdrop eggs tucked on stem leaf tips
+        ctx.fillStyle = `rgba(218, 255, 236, ${(0.55 + pulse * 0.35).toFixed(2)})`;
+        ctx.fillRect(px - 1, py - 1, 2, 2);
+        ctx.fillRect(px + 2, py + 1, 2, 2);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+        ctx.fillRect(px - 1, py - 1, 1, 1);
+      }
+    }
+    ctx.restore();
   }
 
   public setPhase4Overlay(overlay: Phase4VisualOverlay | null): void {

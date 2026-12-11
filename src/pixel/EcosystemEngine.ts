@@ -1,9 +1,12 @@
 import { LightingPreset, PALETTE, WATER_Y, WORLD_H, WORLD_W } from './palette';
 import {
+  computeAmphibiousZone,
+  createAmphibiousCritterVariant,
   createInitialAmphibiousCritters,
   dismissCritterHalo,
   stepAmphibiousCritters,
   type AmphibiousCritter,
+  type AmphibiousSpecies,
 } from '../engine/AmphibiousCritters';
 import { getSpeciesFoodInterest } from '../engine/SpeciesEcology';
 import type { RareHighlightId } from '../engine/CareMomentum';
@@ -171,6 +174,8 @@ export interface Tetra {
   phase: number;
   depth: 'back' | 'front';
   gasping?: boolean;
+  gen?: number;
+  juvenileProgress?: number;
 }
 
 export interface GlowLimpet {
@@ -183,6 +188,8 @@ export interface GlowLimpet {
   glowBoost: number;
   phase: number;
   depth: 'back' | 'front';
+  gen?: number;
+  juvenileProgress?: number;
 }
 
 export interface Shrimp {
@@ -208,6 +215,25 @@ export interface Snail {
   tuckTimer: number;
   minX: number;
   maxX: number;
+  gen?: number;
+  juvenileProgress?: number;
+}
+
+export type BreedingPrecursorSpecies =
+  | 'tetra'
+  | 'mystery_snail'
+  | 'glow_limpet'
+  | 'stiphodon_goby'
+  | 'vampire_crab'
+  | 'fire_newt';
+
+export interface BreedingPrecursor {
+  species: BreedingPrecursorSpecies;
+  startedDay: number;
+  durationDays: number;
+  x: number;
+  y: number;
+  nextGen: number;
 }
 
 export interface Isopod {
@@ -556,6 +582,7 @@ export class EcosystemEngine {
   public snails: Snail[] = [];
   public isopods: Isopod[] = [];
   public amphibiousCritters: AmphibiousCritter[] = [];
+  public breedingPrecursors: BreedingPrecursor[] = [];
   public faunaHaloMap: Record<string, boolean> = {};
   public shoreBathPos = { x: 248, y: WATER_Y - 1 };
 
@@ -1149,19 +1176,36 @@ export class EcosystemEngine {
     }
 
     const wfX = this.hooks.getWaterfallX ? this.hooks.getWaterfallX() : 108;
-    const allAmp = createInitialAmphibiousCritters(this.waterY, wfX);
+    const allAmp = createInitialAmphibiousCritters(this.waterY, wfX, WORLD_W);
     const landings = this.hooks.getShoreLandings ? this.hooks.getShoreLandings() : [];
-    if (landings.length > 0) {
-      for (let ai = 0; ai < allAmp.length; ai++) {
-        if (allAmp[ai].species === 'vampire_crab') {
-          allAmp[ai].x = landings[0].x;
-          allAmp[ai].y = Math.min(this.waterY, landings[0].y);
-        }
+    const selectedPrimary = maximal ? allAmp : allAmp.filter((c) => has(c.species));
+    const pairedAmp: AmphibiousCritter[] = [];
+    for (let ai = 0; ai < selectedPrimary.length; ai++) {
+      const primary = selectedPrimary[ai];
+      const z0 = computeAmphibiousZone(primary.species, 0, wfX, WORLD_W);
+      primary.zoneMinX = z0.minX;
+      primary.zoneMaxX = z0.maxX;
+      primary.gen = 0;
+      primary.juvenileProgress = 1;
+      if (primary.species === 'vampire_crab' && landings.length > 0) {
+        primary.x = landings[0].x;
+        primary.y = Math.min(this.waterY, landings[0].y);
       }
+      pairedAmp.push(primary);
+
+      const mate = createAmphibiousCritterVariant(primary.species, this.waterY, wfX, WORLD_W, 1, {
+        id: `${primary.species}_2`,
+        gen: 0,
+        juvenileProgress: 1,
+      });
+      if (mate.species === 'vampire_crab' && landings.length >= 2) {
+        const farLanding = landings[landings.length - 1];
+        mate.x = farLanding.x;
+        mate.y = Math.min(this.waterY, farLanding.y);
+      }
+      pairedAmp.push(mate);
     }
-    this.amphibiousCritters = maximal
-      ? allAmp
-      : allAmp.filter((c) => has(c.species));
+    this.amphibiousCritters = pairedAmp;
   }
 
   private seedAtmosphere(maximal: boolean, spawnInitialFly: boolean): void {
@@ -2370,6 +2414,19 @@ export class EcosystemEngine {
         this.floraAgeDays <= 2.0
           ? 1.0
           : Math.max(0.55, 1.0 - (this.floraAgeDays - 2.0) * 0.45);
+    }
+
+    for (let ti = 0; ti < this.tetras.length; ti++) {
+      const tp = this.tetras[ti].juvenileProgress;
+      if (tp !== undefined && tp < 1) this.tetras[ti].juvenileProgress = Math.min(1, tp + sec / 360);
+    }
+    for (let si = 0; si < this.snails.length; si++) {
+      const sp = this.snails[si].juvenileProgress;
+      if (sp !== undefined && sp < 1) this.snails[si].juvenileProgress = Math.min(1, sp + sec / 360);
+    }
+    for (let li = 0; li < this.glowLimpets.length; li++) {
+      const lp = this.glowLimpets[li].juvenileProgress;
+      if (lp !== undefined && lp < 1) this.glowLimpets[li].juvenileProgress = Math.min(1, lp + sec / 360);
     }
 
     if (this.cyclingMaturity > 0.2) {
@@ -3652,7 +3709,13 @@ export class EcosystemEngine {
 
   public introduceFaunaSpecies(species: StarterFaunaId): boolean {
     const active = this.getActiveFaunaSpeciesIds();
-    if (active.indexOf(species) !== -1) return false;
+    const isPairableAmp = species === 'vampire_crab' || species === 'fire_newt' || species === 'stiphodon_goby';
+    if (isPairableAmp) {
+      const currentCount = this.amphibiousCritters.filter((c) => c.species === species).length;
+      if (currentCount >= 2) return false;
+    } else if (active.indexOf(species) !== -1) {
+      return false;
+    }
     if (species === 'tetra') {
       for (let i = 0; i < 10; i++) {
         const tx = 112 + ((i * 31) % 420);
@@ -3766,29 +3829,222 @@ export class EcosystemEngine {
     }
     if (species === 'vampire_crab' || species === 'fire_newt' || species === 'stiphodon_goby') {
       const wfX = this.hooks.getWaterfallX ? this.hooks.getWaterfallX() : 108;
-      const fresh = createInitialAmphibiousCritters(this.waterY, wfX).filter((c) => c.species === species);
       const landings = this.hooks.getShoreLandings ? this.hooks.getShoreLandings() : [];
-      for (let i = 0; i < fresh.length; i++) {
-        if (fresh[i].species === 'vampire_crab' && landings.length > 0) {
-          fresh[i].x = landings[0].x;
-          fresh[i].y = Math.min(this.waterY, landings[0].y);
+      const existingCount = this.amphibiousCritters.filter((c) => c.species === species).length;
+      if (existingCount >= 3) return false;
+      const slotsToSpawn = existingCount === 0 ? [0, 1] : [existingCount];
+      for (let si = 0; si < slotsToSpawn.length; si++) {
+        const slot = slotsToSpawn[si];
+        const fresh = createAmphibiousCritterVariant(species, this.waterY, wfX, WORLD_W, slot, {
+          id: `${species}_${Date.now()}_${slot}`,
+          gen: 0,
+          juvenileProgress: 1,
+        });
+        if (species === 'vampire_crab' && landings.length > 0) {
+          const landing = slot === 0 ? landings[0] : landings[landings.length - 1];
+          fresh.x = landing.x;
+          fresh.y = Math.min(this.waterY, landing.y);
         }
-        fresh[i].hasBreathingHalo = true;
-        this.amphibiousCritters.push(fresh[i]);
+        fresh.hasBreathingHalo = true;
+        this.amphibiousCritters.push(fresh);
       }
       this.grantBreathingHalo(species);
-      return fresh.length > 0;
+      return true;
     }
     return false;
   }
 
+  public startBreedingPrecursor(
+    species: BreedingPrecursorSpecies,
+    simDay: number,
+    nextGen: number
+  ): BreedingPrecursor | null {
+    if (this.breedingPrecursors.some((p) => p.species === species)) return null;
+    const wfX = this.hooks.getWaterfallX ? this.hooks.getWaterfallX() : 108;
+    let x = WORLD_W * 0.5;
+    let y = this.waterY + 18;
+    if (species === 'mystery_snail') {
+      x = Math.min(WORLD_W - 44, Math.max(44, wfX + 42));
+      y = Math.max(48, this.waterY - 9);
+    } else if (species === 'glow_limpet') {
+      const ref = this.glowLimpets[0];
+      x = ref ? ref.x : 210;
+      y = Math.max(this.waterY + 14, this.sandAt(x) - 6);
+    } else if (species === 'stiphodon_goby') {
+      const ref = this.amphibiousCritters.find((c) => c.species === 'stiphodon_goby');
+      x = ref ? ref.x : wfX + 26;
+      y = Math.max(this.waterY + 12, this.sandAt(x) - 5);
+    } else if (species === 'vampire_crab') {
+      const ref = this.amphibiousCritters.find((c) => c.species === 'vampire_crab');
+      x = ref ? ref.x : wfX + 64;
+      y = this.waterY - 3;
+    } else if (species === 'tetra' || species === 'fire_newt') {
+      const stem = this.stems.length > 0 ? this.stems[Math.floor(this.stems.length * 0.5)] : null;
+      x = stem ? stem.x : WORLD_W * 0.48;
+      y = species === 'fire_newt' ? this.waterY + 16 : this.waterY + 28;
+    }
+    const prec: BreedingPrecursor = {
+      species,
+      startedDay: simDay,
+      durationDays: 1.2,
+      x,
+      y,
+      nextGen,
+    };
+    this.breedingPrecursors.push(prec);
+    return prec;
+  }
+
+  public spawnOffspringVisual(species: string, gen: number): boolean {
+    const clampedGen = Math.max(1, Math.min(3, Math.floor(gen)));
+    if (species === 'vampire_crab' || species === 'fire_newt' || species === 'stiphodon_goby') {
+      const ampSp = species as AmphibiousSpecies;
+      const existing = this.amphibiousCritters.filter((c) => c.species === ampSp);
+      if (existing.length < 3) {
+        const wfX = this.hooks.getWaterfallX ? this.hooks.getWaterfallX() : 108;
+        const child = createAmphibiousCritterVariant(ampSp, this.waterY, wfX, WORLD_W, existing.length, {
+          id: `${ampSp}_f${clampedGen}_${Date.now()}`,
+          gen: clampedGen,
+          juvenileProgress: 0,
+        });
+        this.amphibiousCritters.push(child);
+        return true;
+      }
+      if (existing.length > 0) {
+        const target = existing[existing.length - 1];
+        target.gen = Math.max(target.gen ?? 0, clampedGen);
+        target.juvenileProgress = 0.25;
+        return true;
+      }
+      return false;
+    }
+    if (species === 'tetra') {
+      if (this.tetras.length < 16) {
+        const stem = this.stems.length > 0 ? this.stems[Math.floor(this.stems.length * 0.5)] : null;
+        const tx = stem ? stem.x : WORLD_W * 0.5;
+        this.tetras.push({
+          x: tx,
+          y: this.waterY + 24,
+          vx: 16,
+          vy: 0,
+          facing: 1,
+          flipCooldown: 0.1,
+          phase: Math.random() * 6,
+          depth: 'front',
+          gen: clampedGen,
+          juvenileProgress: 0,
+        });
+        return true;
+      }
+      if (this.tetras.length > 1) {
+        const target = this.tetras[this.tetras.length - 1];
+        target.gen = Math.max(target.gen ?? 0, clampedGen);
+        return true;
+      }
+      return false;
+    }
+    if (species === 'mystery_snail' || species === 'snail') {
+      if (this.snails.length < 4) {
+        const slot = this.snails.length;
+        const minX = slot === 2 ? 260 : 120;
+        const maxX = slot === 2 ? 470 : 320;
+        const sx = (minX + maxX) * 0.5;
+        this.snails.push({
+          x: sx,
+          y: this.sandAt(sx) - 4,
+          dir: slot % 2 === 0 ? 1 : -1,
+          pendingDir: 1,
+          turnTimer: 0,
+          tuckTimer: 0,
+          minX,
+          maxX,
+          gen: clampedGen,
+          juvenileProgress: 0,
+        });
+        return true;
+      }
+      if (this.snails.length > 0) {
+        const target = this.snails[this.snails.length - 1];
+        target.gen = Math.max(target.gen ?? 0, clampedGen);
+        return true;
+      }
+      return false;
+    }
+    if (species === 'glow_limpet') {
+      if (this.glowLimpets.length < 5) {
+        const lx = Math.max(84, Math.min(WORLD_W - 84, 240 + this.glowLimpets.length * 48));
+        this.glowLimpets.push({
+          x: lx,
+          y: Math.max(this.waterY + 14, this.sandAt(lx) - 3),
+          dir: 1,
+          speed: 3.6,
+          minX: Math.max(60, lx - 90),
+          maxX: Math.min(WORLD_W - 60, lx + 90),
+          glowBoost: 0.4,
+          phase: Math.random() * 6,
+          depth: 'front',
+          gen: clampedGen,
+          juvenileProgress: 0,
+        });
+        return true;
+      }
+      if (this.glowLimpets.length > 0) {
+        const target = this.glowLimpets[this.glowLimpets.length - 1];
+        target.gen = Math.max(target.gen ?? 0, clampedGen);
+        return true;
+      }
+      return false;
+    }
+    return false;
+  }
+
+  public syncLineageGenerations(maxGenBySpecies: Record<string, number>): void {
+    const ampSpecies: AmphibiousSpecies[] = ['vampire_crab', 'fire_newt', 'stiphodon_goby'];
+    const wfX = this.hooks.getWaterfallX ? this.hooks.getWaterfallX() : 108;
+    for (let si = 0; si < ampSpecies.length; si++) {
+      const sp = ampSpecies[si];
+      const g = maxGenBySpecies[sp] ?? 0;
+      if (g <= 0) continue;
+      const list = this.amphibiousCritters.filter((c) => c.species === sp);
+      if (list.length === 2) {
+        // Restore the grown-up F1/F2/F3 descendant on save load so the lineage is visible in the tank
+        this.amphibiousCritters.push(
+          createAmphibiousCritterVariant(sp, this.waterY, wfX, WORLD_W, 2, {
+            id: `${sp}_restored_f${g}`,
+            gen: g,
+            juvenileProgress: 1,
+          })
+        );
+      } else if (list.length > 0) {
+        list[list.length - 1].gen = Math.max(list[list.length - 1].gen ?? 0, g);
+      }
+    }
+    const tetraGen = maxGenBySpecies.tetra ?? 0;
+    if (tetraGen > 0 && this.tetras.length > 1) {
+      this.tetras[this.tetras.length - 1].gen = Math.max(this.tetras[this.tetras.length - 1].gen ?? 0, tetraGen);
+    }
+    const snailGen = maxGenBySpecies.mystery_snail ?? 0;
+    if (snailGen > 0 && this.snails.length > 0) {
+      this.snails[this.snails.length - 1].gen = Math.max(this.snails[this.snails.length - 1].gen ?? 0, snailGen);
+    }
+    const limpetGen = maxGenBySpecies.glow_limpet ?? 0;
+    if (limpetGen > 0 && this.glowLimpets.length > 0) {
+      this.glowLimpets[this.glowLimpets.length - 1].gen = Math.max(this.glowLimpets[this.glowLimpets.length - 1].gen ?? 0, limpetGen);
+    }
+  }
+
   public releaseFaunaSpecies(species: StarterFaunaId): boolean {
+    const clearPrecursor = (preSp: BreedingPrecursorSpecies) => {
+      this.breedingPrecursors = this.breedingPrecursors.filter((p) => p.species !== preSp);
+    };
     if (species === 'tetra' && this.tetras.length > 0) {
       this.tetras = [];
+      clearPrecursor('tetra');
       return true;
     }
     if (species === 'glow_limpet' && this.glowLimpets.length > 0) {
       this.glowLimpets = [];
+      clearPrecursor('glow_limpet');
       return true;
     }
     if (species === 'shrimp' && this.shrimps.length > 0) {
@@ -3797,6 +4053,7 @@ export class EcosystemEngine {
     }
     if (species === 'snail' && this.snails.length > 0) {
       this.snails = [];
+      clearPrecursor('mystery_snail');
       return true;
     }
     if (species === 'cobalt_frog') {
@@ -3812,6 +4069,7 @@ export class EcosystemEngine {
     if (species === 'vampire_crab' || species === 'fire_newt' || species === 'stiphodon_goby') {
       const before = this.amphibiousCritters.length;
       this.amphibiousCritters = this.amphibiousCritters.filter((c) => c.species !== species);
+      clearPrecursor(species);
       return this.amphibiousCritters.length < before;
     }
     return false;
@@ -4229,10 +4487,13 @@ export class EcosystemEngine {
         }
       }
     } else if (species === 'vampire_crab' || species === 'fire_newt' || species === 'stiphodon_goby') {
+      let matchedIdx = 0;
       for (const c of this.amphibiousCritters) {
         if (c.species === species) {
-          c.x = cx;
+          const spread = (matchedIdx - 0.5) * 28;
+          c.x = Math.max(36, Math.min(WORLD_W - 36, cx + spread));
           c.y = species === 'stiphodon_goby' ? inWaterY : Math.max(this.waterY - 22, Math.min(sandY - 8, wy));
+          matchedIdx++;
         }
       }
     }

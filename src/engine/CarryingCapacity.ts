@@ -71,11 +71,11 @@ export const FAUNA_BASELINE_COUNTS: Record<string, number> = {
   snail: 2,
   tetra: 10,
   glow_limpet: 3,
-  vampire_crab: 1,
-  stiphodon_goby: 1,
+  vampire_crab: 2,
+  stiphodon_goby: 2,
   cobalt_frog: 1,
   golden_frog: 1,
-  fire_newt: 1,
+  fire_newt: 2,
 };
 
 export const CHALLENGE_GRACE_DURATION_SEC = 180; // 1 eco-day

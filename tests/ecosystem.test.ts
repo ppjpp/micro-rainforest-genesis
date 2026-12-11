@@ -185,9 +185,9 @@ describe('EcosystemEngine v4.0 behaviors', () => {
     expect(frog.isHiding).toBe(true);
   });
 
-  it('spawns 3 amphibious critters with breathing halos, supports shore bathing for both frogs, and dismisses halo on inspectAt', () => {
+  it('spawns paired amphibious critters (3 species x 2) with breathing halos, supports shore bathing for both frogs, and dismisses halo on inspectAt', () => {
     const eco = makeTestEngine();
-    expect(eco.amphibiousCritters).toHaveLength(3);
+    expect(eco.amphibiousCritters).toHaveLength(6);
     expect(eco.frogs.every((f) => f.canBathe)).toBe(true);
 
     const crab = eco.amphibiousCritters[0];

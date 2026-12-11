@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
+  computeAmphibiousZone,
+  createAmphibiousCritterVariant,
   createInitialAmphibiousCritters,
   dismissCritterHalo,
   stepAmphibiousCritters,
@@ -482,5 +484,30 @@ describe('AmphibiousCritters', () => {
     }
     expect(decayingPellet[0].eaten).toBe(true);
     expect(eatenBy).toEqual(['vampire_crab']);
+  });
+
+  it('assigns distinct left/right activity zones to paired gobies and crabs so they do not clump', () => {
+    const waterY = 210;
+    const waterfallX = 110;
+    const z0 = computeAmphibiousZone('stiphodon_goby', 0, waterfallX, 640);
+    const z1 = computeAmphibiousZone('stiphodon_goby', 1, waterfallX, 640);
+    expect(z0.spawnX).toBeLessThan(300);
+    expect(z1.spawnX).toBeGreaterThan(360);
+    expect(z0.maxX).toBeLessThan(z1.maxX);
+
+    const gobyA = createAmphibiousCritterVariant('stiphodon_goby', waterY, waterfallX, 640, 0);
+    const gobyB = createAmphibiousCritterVariant('stiphodon_goby', waterY, waterfallX, 640, 1, {
+      gen: 1,
+      juvenileProgress: 0,
+    });
+    const querySurface = (x: number) => ({ x, y: waterY + 6 });
+    for (let i = 0; i < 40; i++) {
+      stepAmphibiousCritters([gobyA, gobyB], querySurface, waterY, waterfallX, 0.25, () => 260, 640);
+    }
+    expect(gobyA.x).toBeGreaterThanOrEqual(z0.minX - 1);
+    expect(gobyA.x).toBeLessThanOrEqual(z0.maxX + 1);
+    expect(gobyB.x).toBeGreaterThanOrEqual(z1.minX - 1);
+    expect(gobyB.x).toBeLessThanOrEqual(z1.maxX + 1);
+    expect((gobyB.juvenileProgress ?? 0) > 0).toBe(true);
   });
 });
