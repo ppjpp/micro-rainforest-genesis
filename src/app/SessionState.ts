@@ -25,6 +25,8 @@ export interface ActiveInspectCardState {
   heroUid?: string;
   isMutated?: boolean;
   mutationTag?: string;
+  /** Default false: compact single-row bar; tap card to expand full details */
+  expanded?: boolean;
 }
 
 export interface PlaySessionState {

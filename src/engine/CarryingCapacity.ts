@@ -57,6 +57,8 @@ export const FAUNA_LOAD_WEIGHTS: Record<string, number> = {
   cobalt_frog: 1.5,
   golden_frog: 1.5,
   fire_newt: 1.5,
+  day_gecko: 1.0,
+  tree_snail: 0.5,
 };
 
 export const DIURNAL_FAUNA_IDS: readonly string[] = [
@@ -64,6 +66,7 @@ export const DIURNAL_FAUNA_IDS: readonly string[] = [
   'cobalt_frog',
   'golden_frog',
   'stiphodon_goby',
+  'day_gecko',
 ];
 
 export const FAUNA_BASELINE_COUNTS: Record<string, number> = {
@@ -76,6 +79,8 @@ export const FAUNA_BASELINE_COUNTS: Record<string, number> = {
   cobalt_frog: 1,
   golden_frog: 1,
   fire_newt: 2,
+  day_gecko: 1,
+  tree_snail: 2,
 };
 
 export const CHALLENGE_GRACE_DURATION_SEC = 180; // 1 eco-day

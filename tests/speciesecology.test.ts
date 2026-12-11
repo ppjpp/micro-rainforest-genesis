@@ -193,6 +193,21 @@ describe('Species Ecology Closed-Loop Contract', () => {
           caught: false,
           age: 0,
         });
+      } else if (sp === 'day_gecko') {
+        // WB minimal unblock: new feed-required backwall gecko hunts handheld fruit flies
+        const g = eco.dayGeckos[0];
+        eco.fruitFlies.push({
+          id: 998,
+          x: g.x + 16,
+          y: Math.min(eco.waterY - 30, g.y + 8),
+          vx: 0,
+          vy: 0,
+          anchorX: g.x + 16,
+          anchorY: Math.min(eco.waterY - 30, g.y + 8),
+          phase: 0,
+          caught: false,
+          age: 0,
+        });
       }
 
       for (let i = 0; i < 40 && !eco.eatenFeedEvents.some((ev) => ev.species === sp); i++) {

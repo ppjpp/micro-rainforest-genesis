@@ -162,6 +162,8 @@ export interface DartFrog {
   tongueTarget: { x: number; y: number } | null;
   tongueProgress: number;
   isHiding?: boolean;
+  gen?: number;
+  juvenileProgress?: number;
 }
 
 export interface Tetra {
@@ -225,7 +227,9 @@ export type BreedingPrecursorSpecies =
   | 'glow_limpet'
   | 'stiphodon_goby'
   | 'vampire_crab'
-  | 'fire_newt';
+  | 'fire_newt'
+  | 'day_gecko'
+  | 'tree_snail';
 
 export interface BreedingPrecursor {
   species: BreedingPrecursorSpecies;
@@ -234,6 +238,54 @@ export interface BreedingPrecursor {
   x: number;
   y: number;
   nextGen: number;
+}
+
+export interface DayGecko {
+  x: number;
+  y: number;
+  targetX: number;
+  targetY: number;
+  angle: number;
+  facing: 1 | -1;
+  state: 'climb' | 'perch' | 'hunt' | 'sleep';
+  stateTimer: number;
+  headTilt: number;
+  phase: number;
+  gen?: number;
+  juvenileProgress?: number;
+}
+
+export interface TreeSnail {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  facing: 1 | -1;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  tucked: boolean;
+  tuckTimer: number;
+  phase: number;
+  gen?: number;
+  juvenileProgress?: number;
+}
+
+export interface MossDroplet {
+  x: number;
+  y: number;
+  vy: number;
+  radius: number;
+}
+
+export interface BackwallSeepage {
+  x: number;
+  topY: number;
+  bottomY: number;
+  age: number;
+  life: number;
+  phase: number;
 }
 
 export interface Isopod {
@@ -582,8 +634,15 @@ export class EcosystemEngine {
   public snails: Snail[] = [];
   public isopods: Isopod[] = [];
   public amphibiousCritters: AmphibiousCritter[] = [];
+  public dayGeckos: DayGecko[] = [];
+  public treeSnails: TreeSnail[] = [];
+  public mossDroplets: MossDroplet[] = [];
+  public backwallSeepage: BackwallSeepage[] = [];
   public breedingPrecursors: BreedingPrecursor[] = [];
+  public pendingLineageRetirements: Array<{ species: string }> = [];
   public faunaHaloMap: Record<string, boolean> = {};
+  private recentMistSec = 0;
+  private dropletCuriosity: { x: number; timer: number } | null = null;
   public shoreBathPos = { x: 248, y: WATER_Y - 1 };
 
   public bubbles: OxygenBubble[] = [];
@@ -1206,6 +1265,14 @@ export class EcosystemEngine {
       pairedAmp.push(mate);
     }
     this.amphibiousCritters = pairedAmp;
+    this.dayGeckos = [];
+    this.treeSnails = [];
+    if (has('day_gecko')) {
+      this.dayGeckos.push(this.createDayGeckoInstance(0, 0, 1));
+    }
+    if (has('tree_snail')) {
+      this.treeSnails.push(this.createTreeSnailInstance(0, 0, 1), this.createTreeSnailInstance(1, 0, 1));
+    }
   }
 
   private seedAtmosphere(maximal: boolean, spawnInitialFly: boolean): void {
@@ -1331,20 +1398,46 @@ export class EcosystemEngine {
   }
 
   public dismissSpeciesHalo(speciesKey: string): boolean {
-    const wasOn = this.faunaHaloMap[speciesKey] === true;
+    let wasOn = this.faunaHaloMap[speciesKey] === true;
     if (wasOn) {
       this.faunaHaloMap[speciesKey] = false;
+    }
+    for (let i = 0; i < this.amphibiousCritters.length; i++) {
+      if (this.amphibiousCritters[i].species === speciesKey && this.amphibiousCritters[i].hasBreathingHalo) {
+        this.amphibiousCritters[i].hasBreathingHalo = false;
+        wasOn = true;
+      }
     }
     return wasOn;
   }
 
+  /** Clears all starter/discovery halos (used when loading an existing save so known residents don't re-trigger first-met cues). */
+  public clearAllBreathingHalos(): void {
+    this.faunaHaloMap = {};
+    for (let i = 0; i < this.amphibiousCritters.length; i++) {
+      this.amphibiousCritters[i].hasBreathingHalo = false;
+    }
+  }
+
   public inspectAt(wx: number, wy: number): TapInspectHit | null {
+    for (let i = 0; i < this.dayGeckos.length; i++) {
+      const g = this.dayGeckos[i];
+      if (Math.hypot(g.x - wx, g.y - wy) < 22) {
+        return { targetId: 'day_gecko', x: g.x, y: g.y - 4, hadHalo: this.dismissSpeciesHalo('day_gecko') };
+      }
+    }
+    for (let i = 0; i < this.treeSnails.length; i++) {
+      const ts = this.treeSnails[i];
+      if (Math.hypot(ts.x - wx, ts.y - wy) < 22) {
+        return { targetId: 'tree_snail', x: ts.x, y: ts.y - 4, hadHalo: this.dismissSpeciesHalo('tree_snail') };
+      }
+    }
     for (let i = 0; i < this.amphibiousCritters.length; i++) {
       const ac = this.amphibiousCritters[i];
       if (Math.hypot(ac.x - wx, ac.y - 4 - wy) < 20) {
-        const hadHalo = dismissCritterHalo(this.amphibiousCritters, ac.id);
-        this.dismissSpeciesHalo(ac.species);
-        return { targetId: ac.species, x: ac.x, y: ac.y - 4, hadHalo };
+        const hadCritterHalo = dismissCritterHalo(this.amphibiousCritters, ac.id);
+        const hadSpeciesHalo = this.dismissSpeciesHalo(ac.species);
+        return { targetId: ac.species, x: ac.x, y: ac.y - 4, hadHalo: hadCritterHalo || hadSpeciesHalo };
       }
     }
 
@@ -1550,8 +1643,35 @@ export class EcosystemEngine {
       }
     }
 
+    for (const g of this.dayGeckos) {
+      if (Math.hypot(g.x - wx, g.y - wy) < 22) {
+        this.dismissSpeciesHalo('day_gecko');
+        if (g.state === 'sleep') {
+          g.headTilt = 0.22;
+          return '霓虹日行守宫正在高处岩缝安睡，尾巴微微颤了一下';
+        }
+        g.headTilt = g.headTilt >= 0 ? -0.32 : 0.32;
+        g.state = 'climb';
+        g.stateTimer = 1.6;
+        g.targetX = Math.max(48, Math.min(WORLD_W - 48, g.x + (Math.random() > 0.5 ? 42 : -42)));
+        g.targetY = Math.max(46, Math.min(this.waterY - 38, g.y + (Math.random() - 0.5) * 28));
+        return '霓虹蓝尾日行守宫机灵地歪了歪头，顺着背板轻快挪了几步';
+      }
+    }
+
+    for (const ts of this.treeSnails) {
+      if (Math.hypot(ts.x - wx, ts.y - wy) < 22) {
+        this.dismissSpeciesHalo('tree_snail');
+        if (ts.tucked) {
+          return '糖果树蜗正在湿苔缝里打盹，喷雾或入夜后会探头散步';
+        }
+        ts.tuckTimer = 2.4;
+        return '糖果树蜗轻轻收了收触角，慢悠悠贴着湿苔挪动';
+      }
+    }
+
     for (const trap of this.flytraps) {
-      if (Math.hypot(trap.x - wx, trap.y - 9 - wy) < 16) {
+      if (Math.hypot(trap.x - wx, trap.y - 9 - wy) < 18) {
         if (trap.state === 'open') {
           trap.state = 'snap';
           trap.stateTimer = 0.09;
@@ -1559,6 +1679,8 @@ export class EcosystemEngine {
           this.hooks.onTrapSnap?.();
           return '捕蝇草咔哒合拢了夹叶！';
         }
+        this.hooks.onMossTap?.();
+        return '捕蝇草夹叶微微一颤，正在静待重新张开';
       }
     }
 
@@ -1606,6 +1728,25 @@ export class EcosystemEngine {
       return null;
     }
 
+    // 立体背板纯物理轻互动：湿润苔藓/垂吊蕨蔓轻点抖落水珠入水激起涟漪
+    if (wy >= 34 && wy <= this.waterY - 10 && wx >= 34 && wx <= WORLD_W - 34) {
+      this.hooks.onMossTap?.();
+      if (this.humidityPct >= 58 || this.recentMistSec > 0) {
+        const dropCount = 2 + (Math.random() < 0.45 ? 1 : 0);
+        for (let di = 0; di < dropCount; di++) {
+          if (this.mossDroplets.length >= 18) this.mossDroplets.shift();
+          this.mossDroplets.push({
+            x: Math.max(36, Math.min(WORLD_W - 36, wx + (Math.random() - 0.5) * 18)),
+            y: wy + (Math.random() - 0.5) * 8,
+            vy: 18 + Math.random() * 24,
+            radius: 1.6 + Math.random() * 0.7,
+          });
+        }
+        return null;
+      }
+      return '🌿 背板苔藓偏干，先喷点雨雾再试试抖水珠吧';
+    }
+
     this.scrubAt(wx, wy, 14, true);
     return null;
   }
@@ -1629,11 +1770,14 @@ export class EcosystemEngine {
   }
 
   public releaseFruitFlies(wx: number, wy: number): void {
-    const clampedY = Math.min(this.waterY - 16, Math.max(48, wy));
-    for (let i = 0; i < 3; i++) {
+    const highBias = wy < this.waterY * 0.52;
+    const clampedY = highBias
+      ? Math.min(this.waterY * 0.56, Math.max(44, wy))
+      : Math.min(this.waterY - 16, Math.max(58, wy));
+    for (let i = 0; i < 4; i++) {
       this.spawnFlyAt(
-        Math.max(28, Math.min(WORLD_W - 28, wx + (Math.random() - 0.5) * 20)),
-        Math.max(42, Math.min(this.waterY - 18, clampedY + (Math.random() - 0.5) * 16))
+        Math.max(28, Math.min(WORLD_W - 28, wx + (Math.random() - 0.5) * 26)),
+        Math.max(40, Math.min(this.waterY - 18, clampedY + (Math.random() - 0.5) * 18))
       );
     }
   }
@@ -1814,6 +1958,7 @@ export class EcosystemEngine {
       this.prunedCount += cuts;
       this.pruneVitality = Math.min(1, this.pruneVitality + cuts * 0.35);
       this.floraAgeDays = this.pruneVitality >= 0.999 ? 0 : 2.0 + (1.0 - this.pruneVitality) / 0.45;
+      this.reanchorPlantPrecursors();
       this.hooks.onSnip?.();
     }
     if (
@@ -2025,6 +2170,14 @@ export class EcosystemEngine {
     if (species === 'bromeliad') {
       this.hasBromeliad = false;
       this.bromeliadMinis = [];
+      // 保护产在凤梨叶腋附近的守宫卵，稳妥落位到旁侧背板高处岩缝
+      for (let i = 0; i < this.breedingPrecursors.length; i++) {
+        const p = this.breedingPrecursors[i];
+        if (p.species === 'day_gecko') {
+          p.x = Math.max(72, Math.min(WORLD_W - 72, p.x));
+          p.y = Math.max(56, Math.min(this.waterY - 56, p.y));
+        }
+      }
       return;
     }
     if (species === 'pitcher') {
@@ -2428,6 +2581,42 @@ export class EcosystemEngine {
       const lp = this.glowLimpets[li].juvenileProgress;
       if (lp !== undefined && lp < 1) this.glowLimpets[li].juvenileProgress = Math.min(1, lp + sec / 360);
     }
+    for (let fi = 0; fi < this.frogs.length; fi++) {
+      const fp = this.frogs[fi].juvenileProgress;
+      if (fp !== undefined && fp < 1) this.frogs[fi].juvenileProgress = Math.min(1, fp + sec / 360);
+    }
+    // 路线一：中层领地物种（吸血鬼蟹 / 东方蝾螈 / 枝牙虾虎）幼体长成后，老亲代功成身退归隐林深，稳态维持 2 只左右分区
+    const ampNicheSpecies: AmphibiousSpecies[] = ['vampire_crab', 'fire_newt', 'stiphodon_goby'];
+    for (let si = 0; si < ampNicheSpecies.length; si++) {
+      const sp = ampNicheSpecies[si];
+      const members = this.amphibiousCritters.filter((c) => c.species === sp);
+      if (members.length > 2 && members.every((c) => (c.juvenileProgress ?? 1) >= 0.999)) {
+        let oldest = members[0];
+        for (let mi = 1; mi < members.length; mi++) {
+          if ((members[mi].gen ?? 0) < (oldest.gen ?? 0)) oldest = members[mi];
+        }
+        this.amphibiousCritters = this.amphibiousCritters.filter((c) => c !== oldest);
+        const survivors = this.amphibiousCritters.filter((c) => c.species === sp);
+        const wfX = this.hooks.getWaterfallX ? this.hooks.getWaterfallX() : 108;
+        for (let ri = 0; ri < survivors.length; ri++) {
+          const zone = computeAmphibiousZone(sp, ri, wfX, WORLD_W);
+          survivors[ri].zoneMinX = zone.minX;
+          survivors[ri].zoneMaxX = zone.maxX;
+          // WB minimal unblock: AmphibiousCritter has no `homeX`; clamp live x into the new zone
+          survivors[ri].x = Math.max(zone.minX + 10, Math.min(zone.maxX - 10, survivors[ri].x));
+        }
+        this.pendingLineageRetirements.push({ species: sp });
+      }
+    }
+    for (let gi = 0; gi < this.dayGeckos.length; gi++) {
+      const gp = this.dayGeckos[gi].juvenileProgress;
+      if (gp !== undefined && gp < 1) this.dayGeckos[gi].juvenileProgress = Math.min(1, gp + sec / 360);
+    }
+    for (let tsi = 0; tsi < this.treeSnails.length; tsi++) {
+      const tsp = this.treeSnails[tsi].juvenileProgress;
+      if (tsp !== undefined && tsp < 1) this.treeSnails[tsi].juvenileProgress = Math.min(1, tsp + sec / 360);
+    }
+    this.updateBackwallLifeAndDroplets(sec);
 
     if (this.cyclingMaturity > 0.2) {
       const biofilmFloor = 0.045 + 0.035 * this.cyclingMaturity;
@@ -2437,8 +2626,23 @@ export class EcosystemEngine {
     }
 
     if (this.isMisting) {
+      this.recentMistSec = 16;
       this.bromeliadWater = Math.min(1, this.bromeliadWater + sec * 0.35);
       this.humidityPct = Math.min(99, this.humidityPct + sec * 3.5);
+      if (this.backwallSeepage.length < 5 && Math.random() < sec * 1.4) {
+        const wfX = this.hooks.getWaterfallX ? this.hooks.getWaterfallX() : 108;
+        let sx = 54 + Math.random() * (WORLD_W - 108);
+        if (Math.abs(sx - wfX) < 34) sx = Math.min(WORLD_W - 56, wfX + 56 + Math.random() * 140);
+        const topY = 38 + Math.random() * 34;
+        this.backwallSeepage.push({
+          x: sx,
+          topY,
+          bottomY: Math.min(this.waterY - 6, topY + 52 + Math.random() * 64),
+          age: 0,
+          life: 13 + Math.random() * 5,
+          phase: Math.random() * 6.28,
+        });
+      }
       this.mistTimer -= sec;
       if (this.mistTimer <= 0) {
         this.mistTimer = 0.07;
@@ -3298,6 +3502,10 @@ export class EcosystemEngine {
           const surfaceTargetY = this.waterY + 11;
           if (t.y > surfaceTargetY) ay -= 28;
           ax += (WORLD_W * 0.5 - t.x) * 0.18;
+        } else if (this.dropletCuriosity && Math.abs(t.x - this.dropletCuriosity.x) < 96) {
+          const lookY = this.waterY + 14;
+          if (t.y > lookY) ay -= 34;
+          ax += (this.dropletCuriosity.x - t.x) * 0.42;
         }
       }
 
@@ -3704,7 +3912,220 @@ export class EcosystemEngine {
       const sp = this.amphibiousCritters[i].species as StarterFaunaId;
       if (ids.indexOf(sp) === -1) ids.push(sp);
     }
+    if (this.dayGeckos.length > 0) ids.push('day_gecko');
+    if (this.treeSnails.length > 0) ids.push('tree_snail');
     return ids;
+  }
+
+  private createDayGeckoInstance(slot: number, gen: number, juvenileProgress: number): DayGecko {
+    const wfX = this.hooks.getWaterfallX ? this.hooks.getWaterfallX() : 108;
+    const baseX = slot === 0 ? Math.min(WORLD_W - 88, Math.max(210, wfX + 145)) : Math.min(WORLD_W - 64, Math.max(360, wfX + 275));
+    const baseY = slot === 0 ? Math.max(54, Math.min(this.waterY - 64, 86)) : Math.max(64, Math.min(this.waterY - 52, 108));
+    return {
+      x: baseX,
+      y: baseY,
+      targetX: baseX + (slot === 0 ? 36 : -36),
+      targetY: baseY + 12,
+      angle: slot === 0 ? -0.3 : 0.3,
+      facing: slot === 0 ? 1 : -1,
+      state: 'perch',
+      stateTimer: 2.2 + slot * 1.1,
+      headTilt: 0,
+      phase: slot * 2.1,
+      gen,
+      juvenileProgress,
+    };
+  }
+
+  private createTreeSnailInstance(slot: number, gen: number, juvenileProgress: number): TreeSnail {
+    const spans: Array<{ minX: number; maxX: number; minY: number; maxY: number }> = [
+      { minX: 68, maxX: 248, minY: 66, maxY: Math.max(108, this.waterY - 26) },
+      { minX: 332, maxX: 556, minY: 62, maxY: Math.max(108, this.waterY - 26) },
+      { minX: 210, maxX: 420, minY: 54, maxY: Math.max(104, this.waterY - 34) },
+    ];
+    const sp = spans[slot % spans.length];
+    const sx = (sp.minX + sp.maxX) * 0.5 + (slot % 2 === 0 ? -18 : 18);
+    const sy = (sp.minY + sp.maxY) * 0.5;
+    return {
+      x: sx,
+      y: sy,
+      vx: slot % 2 === 0 ? 2.8 : -2.8,
+      vy: 0.6,
+      facing: slot % 2 === 0 ? 1 : -1,
+      minX: sp.minX,
+      maxX: sp.maxX,
+      minY: sp.minY,
+      maxY: sp.maxY,
+      tucked: false,
+      tuckTimer: 0,
+      phase: slot * 1.9,
+      gen,
+      juvenileProgress,
+    };
+  }
+
+  private updateBackwallLifeAndDroplets(sec: number): void {
+    if (this.recentMistSec > 0) this.recentMistSec = Math.max(0, this.recentMistSec - sec);
+    if (this.dropletCuriosity) {
+      this.dropletCuriosity.timer -= sec;
+      if (this.dropletCuriosity.timer <= 0) this.dropletCuriosity = null;
+    }
+
+    // 1. 喷雾后背板渗水丝
+    for (let i = this.backwallSeepage.length - 1; i >= 0; i--) {
+      const sp = this.backwallSeepage[i];
+      sp.age += sec;
+      if (sp.age >= sp.life) {
+        this.backwallSeepage.splice(i, 1);
+        continue;
+      }
+      if (Math.random() < sec * 0.22 && this.mossDroplets.length < 18) {
+        this.mossDroplets.push({
+          x: sp.x + Math.sin(sp.age * 2 + sp.phase) * 2,
+          y: sp.bottomY,
+          vy: 14,
+          radius: 1.5,
+        });
+      }
+    }
+
+    // 2. 苔藓/蕨蔓抖落水珠 -> 落水激起涟漪并吸引附近灯鱼抬头张望
+    for (let i = this.mossDroplets.length - 1; i >= 0; i--) {
+      const d = this.mossDroplets[i];
+      d.vy += 170 * sec;
+      d.y += d.vy * sec;
+      if (d.y >= this.waterY - 1) {
+        this.ripples.push({ x: d.x, radius: 2, age: 0, life: 0.95 });
+        this.hooks.onWaterDrop?.();
+        this.dropletCuriosity = { x: d.x, timer: 3.2 };
+        this.mossDroplets.splice(i, 1);
+      }
+    }
+
+    // WB minimal unblock: EcosystemEngine exposes `lighting` / `lightBlend` (no `lightingPreset`)
+    const isNight = this.lighting === 'night' || this.lightBlend > 1.4;
+    const wfX = this.hooks.getWaterfallX ? this.hooks.getWaterfallX() : 108;
+
+    // 3. 霓虹蓝尾日行守宫：纯日行立体背板巡墙 + 捕食手动投放果蝇 + 夜晚入岩缝安睡
+    const geckoInterest = getSpeciesFoodInterest(this.speciesSatiety.day_gecko ?? 82);
+    const geckoSpeedMult = this.speciesSpeedMult.day_gecko ?? 1;
+    for (let i = 0; i < this.dayGeckos.length; i++) {
+      const g = this.dayGeckos[i];
+      g.phase += sec * 2.4;
+      g.headTilt *= Math.max(0, 1 - sec * 1.4);
+      if (isNight) {
+        g.state = 'sleep';
+        const restX = i === 0 ? Math.min(WORLD_W - 64, Math.max(196, wfX + 120)) : Math.min(WORLD_W - 56, 468);
+        const restY = Math.max(46, Math.min(this.waterY - 76, 62 + i * 16));
+        const dx = restX - g.x;
+        const dy = restY - g.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 3) {
+          const step = Math.min(dist, 24 * sec);
+          g.x += (dx / dist) * step;
+          g.y += (dy / dist) * step;
+          g.angle = Math.atan2(dy, dx);
+          g.facing = dx >= 0 ? 1 : -1;
+        }
+        continue;
+      }
+      if (g.state === 'sleep') {
+        g.state = 'perch';
+        g.stateTimer = 1.6;
+      }
+      // 搜寻背板上方区域手动投放的果蝇
+      let huntFly: FruitFly | null = null;
+      if (geckoInterest > 0 && this.fruitFlies.length > 0) {
+        let bestDist = 148;
+        for (let fi = 0; fi < this.fruitFlies.length; fi++) {
+          const fly = this.fruitFlies[fi];
+          if (fly.caught || fly.y > this.waterY - 22) continue;
+          const d = Math.hypot(fly.x - g.x, fly.y - g.y);
+          if (d < bestDist) {
+            bestDist = d;
+            huntFly = fly;
+          }
+        }
+      }
+      if (huntFly) {
+        g.state = 'hunt';
+        const dx = huntFly.x - g.x;
+        const dy = huntFly.y - g.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 14) {
+          huntFly.caught = true;
+          this.eatenFeedEvents.push({ species: 'day_gecko', foodType: 'fly' });
+          this.hooks.onTongueSnap?.();
+          g.state = 'perch';
+          g.stateTimer = 2.6;
+          g.headTilt = 0.25;
+        } else {
+          const spd = 62 * geckoSpeedMult;
+          g.x += (dx / dist) * Math.min(dist, spd * sec);
+          g.y += (dy / dist) * Math.min(dist, spd * sec);
+          g.angle = Math.atan2(dy, dx);
+          g.facing = dx >= 0 ? 1 : -1;
+        }
+        continue;
+      }
+      g.stateTimer -= sec;
+      if (g.state === 'perch') {
+        if (g.stateTimer <= 0) {
+          g.state = 'climb';
+          g.stateTimer = 2.2 + Math.random() * 2.4;
+          let nx = 56 + Math.random() * (WORLD_W - 112);
+          if (Math.abs(nx - wfX) < 34) nx = Math.min(WORLD_W - 56, wfX + 58 + Math.random() * 140);
+          g.targetX = nx;
+          g.targetY = Math.max(46, Math.min(this.waterY - 38, 52 + Math.random() * Math.max(38, this.waterY - 96)));
+        }
+      } else {
+        const dx = g.targetX - g.x;
+        const dy = g.targetY - g.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < 4 || g.stateTimer <= 0) {
+          g.state = 'perch';
+          g.stateTimer = 2.6 + Math.random() * 3.4;
+          g.headTilt = (Math.random() - 0.5) * 0.4;
+        } else {
+          const spd = 34 * geckoSpeedMult;
+          g.x += (dx / dist) * Math.min(dist, spd * sec);
+          g.y += (dy / dist) * Math.min(dist, spd * sec);
+          g.angle = Math.atan2(dy, dx);
+          g.facing = dx >= 0 ? 1 : -1;
+        }
+      }
+    }
+
+    // 4. 雨林糖果树蜗：高湿/喷雾后或入夜活跃爬行；白天干燥时半缩进湿苔缝打盹（仍可点击）
+    const snailActive = isNight || this.humidityPct >= 70 || this.recentMistSec > 0;
+    const snailSpeedMult = this.speciesSpeedMult.tree_snail ?? 1;
+    for (let i = 0; i < this.treeSnails.length; i++) {
+      const ts = this.treeSnails[i];
+      ts.phase += sec * 1.4;
+      if (ts.tuckTimer > 0) ts.tuckTimer = Math.max(0, ts.tuckTimer - sec);
+      ts.tucked = !snailActive || ts.tuckTimer > 0;
+      if (ts.tucked) continue;
+      ts.x += ts.vx * snailSpeedMult * sec;
+      ts.y += ts.vy * snailSpeedMult * sec;
+      if (ts.x < ts.minX) {
+        ts.x = ts.minX;
+        ts.vx = Math.abs(ts.vx);
+      } else if (ts.x > ts.maxX) {
+        ts.x = ts.maxX;
+        ts.vx = -Math.abs(ts.vx);
+      }
+      if (ts.y < ts.minY) {
+        ts.y = ts.minY;
+        ts.vy = Math.abs(ts.vy);
+      } else if (ts.y > ts.maxY) {
+        ts.y = ts.maxY;
+        ts.vy = -Math.abs(ts.vy);
+      }
+      if (Math.random() < sec * 0.16) {
+        ts.vy = (Math.random() - 0.5) * 1.6;
+      }
+      ts.facing = ts.vx >= 0 ? 1 : -1;
+    }
   }
 
   public introduceFaunaSpecies(species: StarterFaunaId): boolean {
@@ -3851,7 +4272,42 @@ export class EcosystemEngine {
       this.grantBreathingHalo(species);
       return true;
     }
+    if (species === 'day_gecko') {
+      this.dayGeckos.push(this.createDayGeckoInstance(0, 0, 1));
+      this.grantBreathingHalo('day_gecko');
+      return true;
+    }
+    if (species === 'tree_snail') {
+      this.treeSnails.push(this.createTreeSnailInstance(0, 0, 1), this.createTreeSnailInstance(1, 0, 1));
+      this.grantBreathingHalo('tree_snail');
+      return true;
+    }
     return false;
+  }
+
+  /** Re-seats plant-associated breeding eggs safely onto the nearest remaining stem or sand base if trimmed. */
+  private reanchorPlantPrecursors(): void {
+    for (let i = 0; i < this.breedingPrecursors.length; i++) {
+      const p = this.breedingPrecursors[i];
+      if (p.species !== 'tetra' && p.species !== 'fire_newt') continue;
+      if (this.stems.length > 0) {
+        let nearest = this.stems[0];
+        let bestD = Math.abs(nearest.x - p.x);
+        for (let si = 1; si < this.stems.length; si++) {
+          const d = Math.abs(this.stems[si].x - p.x);
+          if (d < bestD) {
+            bestD = d;
+            nearest = this.stems[si];
+          }
+        }
+        p.x = nearest.x;
+        const sandY = this.sandAt(nearest.x);
+        const approxTipY = Math.max(this.waterY + 14, sandY - Math.max(8, nearest.segments * 5));
+        p.y = p.species === 'fire_newt' ? approxTipY : Math.min(sandY - 6, approxTipY + 8);
+      } else {
+        p.y = Math.max(this.waterY + 14, this.sandAt(p.x) - 5);
+      }
+    }
   }
 
   public startBreedingPrecursor(
@@ -3882,6 +4338,13 @@ export class EcosystemEngine {
       const stem = this.stems.length > 0 ? this.stems[Math.floor(this.stems.length * 0.5)] : null;
       x = stem ? stem.x : WORLD_W * 0.48;
       y = species === 'fire_newt' ? this.waterY + 16 : this.waterY + 28;
+    } else if (species === 'day_gecko') {
+      x = this.hasBromeliad ? this.bromeliadPos.x + 12 : Math.min(WORLD_W - 76, wfX + 185);
+      y = this.hasBromeliad ? Math.max(52, this.bromeliadPos.y - 12) : Math.max(58, this.waterY - 72);
+    } else if (species === 'tree_snail') {
+      const ref = this.treeSnails[0];
+      x = ref ? ref.x : 182;
+      y = ref ? ref.y : Math.max(76, this.waterY - 42);
     }
     const prec: BreedingPrecursor = {
       species,
@@ -3895,8 +4358,53 @@ export class EcosystemEngine {
     return prec;
   }
 
+  private createOffspringFrog(frogSp: FrogSpecies, gen: number, juvenileProgress: number): DartFrog {
+    const allowedPerches = frogSp === 'cobalt' ? [0, 1, 2, 3, 4, 8] : [1, 4, 5, 6, 7, 9];
+    const occupied = new Set(this.frogs.map((f) => f.perchIdx));
+    let perchIdx = allowedPerches.find((idx) => !occupied.has(idx) && idx < this.frogPerches.length);
+    if (perchIdx === undefined) perchIdx = frogSp === 'cobalt' ? 2 : 6;
+    const perch = this.frogPerches[perchIdx] ?? this.frogPerches[0];
+    return {
+      species: frogSp,
+      x: perch.x,
+      y: perch.y,
+      depth: perch.depth,
+      facing: frogSp === 'cobalt' ? -1 : 1,
+      state: 'idle',
+      stateTimer: 2.2,
+      blinkTimer: 1.8,
+      perchIdx,
+      allowedPerches,
+      shelterPerchIdx: frogSp === 'cobalt' ? 3 : 7,
+      canBathe: true,
+      hopFrom: { x: perch.x, y: perch.y },
+      hopTo: { x: perch.x, y: perch.y },
+      hopProgress: 0,
+      hopIntoBath: false,
+      tongueTarget: null,
+      tongueProgress: 0,
+      gen,
+      juvenileProgress,
+    };
+  }
+
   public spawnOffspringVisual(species: string, gen: number): boolean {
     const clampedGen = Math.max(1, Math.min(3, Math.floor(gen)));
+    if (species === 'cobalt_dart' || species === 'golden_dart') {
+      const frogSp: FrogSpecies = species === 'cobalt_dart' ? 'cobalt' : 'golden';
+      const existing = this.frogs.filter((f) => f.species === frogSp);
+      if (existing.length >= 2) {
+        // 已达两代同堂上限（2 只），最老亲代功成身退归隐林深，腾出栖位给新一代幼蛙
+        let oldest = existing[0];
+        for (let i = 1; i < existing.length; i++) {
+          if ((existing[i].gen ?? 0) < (oldest.gen ?? 0)) oldest = existing[i];
+        }
+        this.frogs = this.frogs.filter((f) => f !== oldest);
+        this.pendingLineageRetirements.push({ species });
+      }
+      this.frogs.push(this.createOffspringFrog(frogSp, clampedGen, 0));
+      return true;
+    }
     if (species === 'vampire_crab' || species === 'fire_newt' || species === 'stiphodon_goby') {
       const ampSp = species as AmphibiousSpecies;
       const existing = this.amphibiousCritters.filter((c) => c.species === ampSp);
@@ -3919,7 +4427,7 @@ export class EcosystemEngine {
       return false;
     }
     if (species === 'tetra') {
-      if (this.tetras.length < 16) {
+      if (this.tetras.length < 15) {
         const stem = this.stems.length > 0 ? this.stems[Math.floor(this.stems.length * 0.5)] : null;
         const tx = stem ? stem.x : WORLD_W * 0.5;
         this.tetras.push({
@@ -3944,7 +4452,7 @@ export class EcosystemEngine {
       return false;
     }
     if (species === 'mystery_snail' || species === 'snail') {
-      if (this.snails.length < 4) {
+      if (this.snails.length < 3) {
         const slot = this.snails.length;
         const minX = slot === 2 ? 260 : 120;
         const maxX = slot === 2 ? 470 : 320;
@@ -3971,7 +4479,7 @@ export class EcosystemEngine {
       return false;
     }
     if (species === 'glow_limpet') {
-      if (this.glowLimpets.length < 5) {
+      if (this.glowLimpets.length < 4) {
         const lx = Math.max(84, Math.min(WORLD_W - 84, 240 + this.glowLimpets.length * 48));
         this.glowLimpets.push({
           x: lx,
@@ -3995,27 +4503,66 @@ export class EcosystemEngine {
       }
       return false;
     }
+    if (species === 'day_gecko') {
+      if (this.dayGeckos.length >= 2) {
+        let oldest = this.dayGeckos[0];
+        for (let i = 1; i < this.dayGeckos.length; i++) {
+          if ((this.dayGeckos[i].gen ?? 0) < (oldest.gen ?? 0)) oldest = this.dayGeckos[i];
+        }
+        this.dayGeckos = this.dayGeckos.filter((g) => g !== oldest);
+        this.pendingLineageRetirements.push({ species: 'day_gecko' });
+      }
+      this.dayGeckos.push(this.createDayGeckoInstance(this.dayGeckos.length, clampedGen, 0));
+      return true;
+    }
+    if (species === 'tree_snail') {
+      if (this.treeSnails.length < 3) {
+        this.treeSnails.push(this.createTreeSnailInstance(this.treeSnails.length, clampedGen, 0));
+        return true;
+      }
+      if (this.treeSnails.length > 0) {
+        const target = this.treeSnails[this.treeSnails.length - 1];
+        target.gen = Math.max(target.gen ?? 0, clampedGen);
+        return true;
+      }
+      return false;
+    }
     return false;
   }
 
   public syncLineageGenerations(maxGenBySpecies: Record<string, number>): void {
+    // 箭毒蛙：有繁衍记录时恢复两代同堂（第 2 只已长成后代）
+    const frogPairs: Array<{ bioSp: string; frogSp: FrogSpecies }> = [
+      { bioSp: 'cobalt_dart', frogSp: 'cobalt' },
+      { bioSp: 'golden_dart', frogSp: 'golden' },
+    ];
+    for (let fi = 0; fi < frogPairs.length; fi++) {
+      const g = maxGenBySpecies[frogPairs[fi].bioSp] ?? 0;
+      if (g <= 0) continue;
+      const existing = this.frogs.filter((f) => f.species === frogPairs[fi].frogSp);
+      if (existing.length === 1) {
+        this.frogs.push(this.createOffspringFrog(frogPairs[fi].frogSp, g, 1));
+      } else if (existing.length >= 2) {
+        existing[existing.length - 1].gen = Math.max(existing[existing.length - 1].gen ?? 0, g);
+      }
+    }
+    // 霓虹日行守宫：有繁衍记录时恢复两代同堂（最多 2 只）
+    const geckoGen = maxGenBySpecies.day_gecko ?? 0;
+    if (geckoGen > 0) {
+      if (this.dayGeckos.length === 1) {
+        this.dayGeckos.push(this.createDayGeckoInstance(1, geckoGen, 1));
+      } else if (this.dayGeckos.length >= 2) {
+        this.dayGeckos[this.dayGeckos.length - 1].gen = Math.max(this.dayGeckos[this.dayGeckos.length - 1].gen ?? 0, geckoGen);
+      }
+    }
+    // 中层领地物种（蟹/蝾螈/虾虎）：稳态严格维持 2 只，读档时不额外生出常驻第 3 只，仅同步第 2 只的高世代特征
     const ampSpecies: AmphibiousSpecies[] = ['vampire_crab', 'fire_newt', 'stiphodon_goby'];
-    const wfX = this.hooks.getWaterfallX ? this.hooks.getWaterfallX() : 108;
     for (let si = 0; si < ampSpecies.length; si++) {
       const sp = ampSpecies[si];
       const g = maxGenBySpecies[sp] ?? 0;
       if (g <= 0) continue;
       const list = this.amphibiousCritters.filter((c) => c.species === sp);
-      if (list.length === 2) {
-        // Restore the grown-up F1/F2/F3 descendant on save load so the lineage is visible in the tank
-        this.amphibiousCritters.push(
-          createAmphibiousCritterVariant(sp, this.waterY, wfX, WORLD_W, 2, {
-            id: `${sp}_restored_f${g}`,
-            gen: g,
-            juvenileProgress: 1,
-          })
-        );
-      } else if (list.length > 0) {
+      if (list.length > 0) {
         list[list.length - 1].gen = Math.max(list[list.length - 1].gen ?? 0, g);
       }
     }
@@ -4030,6 +4577,10 @@ export class EcosystemEngine {
     const limpetGen = maxGenBySpecies.glow_limpet ?? 0;
     if (limpetGen > 0 && this.glowLimpets.length > 0) {
       this.glowLimpets[this.glowLimpets.length - 1].gen = Math.max(this.glowLimpets[this.glowLimpets.length - 1].gen ?? 0, limpetGen);
+    }
+    const treeSnailGen = maxGenBySpecies.tree_snail ?? 0;
+    if (treeSnailGen > 0 && this.treeSnails.length > 0) {
+      this.treeSnails[this.treeSnails.length - 1].gen = Math.max(this.treeSnails[this.treeSnails.length - 1].gen ?? 0, treeSnailGen);
     }
   }
 
@@ -4071,6 +4622,16 @@ export class EcosystemEngine {
       this.amphibiousCritters = this.amphibiousCritters.filter((c) => c.species !== species);
       clearPrecursor(species);
       return this.amphibiousCritters.length < before;
+    }
+    if (species === 'day_gecko' && this.dayGeckos.length > 0) {
+      this.dayGeckos = [];
+      clearPrecursor('day_gecko');
+      return true;
+    }
+    if (species === 'tree_snail' && this.treeSnails.length > 0) {
+      this.treeSnails = [];
+      clearPrecursor('tree_snail');
+      return true;
     }
     return false;
   }
@@ -4207,6 +4768,10 @@ export class EcosystemEngine {
         }
         return { species: speciesId, message: `🍃 因长期饥饿，${removed.name}暂隐林深寻觅新栖所` };
       }
+    }
+    if (speciesId === 'day_gecko' && this.dayGeckos.length > 0) {
+      this.dayGeckos.pop();
+      return { species: 'day_gecko', message: '🍃 因长期缺少果蝇，1 只霓虹日行守宫暂离背板另觅食源' };
     }
     return null;
   }

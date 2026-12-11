@@ -17,7 +17,9 @@ export type HeroSpeciesId =
   | 'morpho'
   | 'treefrog'
   | 'otocinclus'
-  | 'amano_shrimp';
+  | 'amano_shrimp'
+  | 'day_gecko'
+  | 'tree_snail';
 
 export interface HeroRecord {
   uid: string;
@@ -54,6 +56,8 @@ const SPECIES_NAME_POOLS: Record<string, readonly string[]> = {
   treefrog: ['翠影', '夜鸣', '绿叶', '眠枝'],
   otocinclus: ['青吸', '溪影', '净叶', '小精'],
   amano_shrimp: ['大和', '晶须', '清藻', '白羽'],
+  day_gecko: ['青霓', '电尾', '碧壁', '翠影'],
+  tree_snail: ['糖壳', '粉旋', '露珠', '苔螺'],
 };
 
 const SPECIES_ALIAS_MAP: Record<string, HeroSpeciesId> = {
@@ -80,6 +84,8 @@ const SPECIES_ALIAS_MAP: Record<string, HeroSpeciesId> = {
   oto: 'otocinclus',
   amano: 'amano_shrimp',
   amano_shrimp: 'amano_shrimp',
+  day_gecko: 'day_gecko',
+  tree_snail: 'tree_snail',
 };
 
 const SPECIES_CN_MAP: Record<string, string> = {
@@ -98,6 +104,8 @@ const SPECIES_CN_MAP: Record<string, string> = {
   glass_frog: '透明玻璃蛙',
   morpho: '蓝闪蝶',
   treefrog: '红眼绿树蛙',
+  day_gecko: '霓虹蓝尾日行守宫',
+  tree_snail: '雨林糖果树蜗',
 };
 
 const MUTATION_TAG_CN_MAP: Record<string, string> = {

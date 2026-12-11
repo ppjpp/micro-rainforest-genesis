@@ -354,7 +354,8 @@ export class GenesisController {
   }
 
   public getStep7BioLoad(): number {
-    const weights: Record<StarterFaunaId, number> = {
+    // WB minimal unblock: backwall-only species (day_gecko/tree_snail) are not offered in the step-7 picker
+    const weights: Partial<Record<StarterFaunaId, number>> = {
       shrimp: 0.5,
       snail: 0.5,
       tetra: 1.0,
@@ -373,7 +374,8 @@ export class GenesisController {
   }
 
   public toggleStep7Fauna(f: StarterFaunaId): { active: boolean; toxicRisk: boolean; overCapacity?: boolean } {
-    const weights: Record<StarterFaunaId, number> = {
+    // WB minimal unblock: backwall-only species (day_gecko/tree_snail) are not offered in the step-7 picker
+    const weights: Partial<Record<StarterFaunaId, number>> = {
       shrimp: 0.5,
       snail: 0.5,
       tetra: 1.0,

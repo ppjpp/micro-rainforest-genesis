@@ -70,6 +70,20 @@ export const INSPECT_CATALOG: readonly InspectProfile[] = [
     tagline: '只在洁净湿润的静夜现身，透过半透明腹壁可见微闪心跳。',
     careTip: '保持高湿度与高洁净度，夜幕降临后就能与它不期而遇。',
   },
+  {
+    id: 'day_gecko',
+    nameCn: '霓虹蓝尾日行守宫',
+    category: '两栖生灵',
+    tagline: '栖息在立体背板与高处沉木立面的翠绿精灵，拖着一抹电光蓝尾利落巡墙。',
+    careTip: '纯日行需投喂，往背板高处投放果蝇能看它飞扑捕食；入夜后会找高处岩缝安静入睡。',
+  },
+  {
+    id: 'tree_snail',
+    nameCn: '雨林糖果树蜗',
+    category: '两栖生灵',
+    tagline: '背着粉白糖果旋纹小壳的背板净手，偏爱在喷雾后或静夜里沿湿苔漫步。',
+    careTip: '自持型不需额外投喂，啃食背板微菌膜并抑制白霉；白天偏干时会半缩进苔缝打盹。',
+  },
 
   // 水中精灵 (5)
   {

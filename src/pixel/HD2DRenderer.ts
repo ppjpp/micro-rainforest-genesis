@@ -467,9 +467,11 @@ export class HD2DRenderer {
     const activeWaterY = this.getActiveWaterY();
     const ox = Math.round(WORLD_W * 0.52 + Math.sin(t * 0.45) * 65);
     const oy = Math.round(activeWaterY + 26 + Math.cos(t * 0.9) * 8);
-    const ax = Math.round(this.eco.valleyTargetX + Math.sin(t * 0.35 + 1.2) * 34);
+    const amanoCenter = Math.max(210, Math.min(WORLD_W - 210, Math.round((this.eco.valleyTargetX + WORLD_W * 0.5) * 0.5)));
+    const ax = Math.max(125, Math.min(WORLD_W - 125, Math.round(amanoCenter + Math.sin(t * 0.24 + 1.2) * 115)));
     const floorA = this.world.sandProfile[Math.max(0, Math.min(WORLD_W - 1, ax))] ?? activeWaterY + 38;
-    const ay = Math.round(Math.min(TANK_BOTTOM_Y - 12, floorA - 2));
+    const swimLift = Math.round(Math.max(0, Math.sin(t * 0.68 + 0.5)) * 7);
+    const ay = Math.round(Math.max(activeWaterY + 14, Math.min(TANK_BOTTOM_Y - 12, floorA - 3 - swimLift)));
     return {
       oto: { x: ox, y: oy },
       amano: this.eco.cyclingMaturity >= 0.92 ? { x: ax, y: ay } : null,
@@ -505,6 +507,12 @@ export class HD2DRenderer {
     }
     if ((key === 'glow_limpet' || key === 'limpet') && this.eco.glowLimpets.length > 0) {
       return { x: this.eco.glowLimpets[0].x, y: this.eco.glowLimpets[0].y - 2 };
+    }
+    if (key === 'day_gecko' && this.eco.dayGeckos.length > 0) {
+      return { x: this.eco.dayGeckos[0].x, y: this.eco.dayGeckos[0].y - 2 };
+    }
+    if (key === 'tree_snail' && this.eco.treeSnails.length > 0) {
+      return { x: this.eco.treeSnails[0].x, y: this.eco.treeSnails[0].y - 2 };
     }
     if ((key === 'rubber_isopod' || key === 'isopod') && this.eco.isopods.length > 0) {
       return { x: this.eco.isopods[0].x, y: this.eco.isopods[0].y - 3 };
@@ -1282,9 +1290,12 @@ export class HD2DRenderer {
       ctx.arc(fx, fy - 6, auraR, 0, Math.PI * 2);
       ctx.fill();
     }
-    if (scaleX !== 1 || scaleY !== 1) {
+    const frogJuvScale = f.juvenileProgress !== undefined && f.juvenileProgress < 1 ? 0.76 + 0.24 * f.juvenileProgress : 1;
+    const effScaleX = scaleX * frogJuvScale;
+    const effScaleY = scaleY * frogJuvScale;
+    if (effScaleX !== 1 || effScaleY !== 1) {
       ctx.translate(fx, fy);
-      ctx.scale(scaleX, scaleY);
+      ctx.scale(effScaleX, effScaleY);
       ctx.translate(-fx, -fy);
     }
     if (hiFrogCanvas) {
@@ -2486,14 +2497,18 @@ export class HD2DRenderer {
         const amanoSig = this.getSignaturePose('amano_shrimp');
         const ax = rarePos.amano.x + amanoSig.ox;
         const ay = rarePos.amano.y + amanoSig.oy;
+        const amanoFacingRight = Math.cos(t * 0.24 + 1.2) > 0;
         const amanoHi = renderHiDefFaunaCanvas(HID_AMANO_WALK);
         this.drawContactShadow(ctx, rarePos.amano.x, rarePos.amano.y, 6);
         if (amanoHi) {
-          this.drawRareSpriteCanvas(ctx, amanoHi, ax, ay, Math.cos(t * 0.35 + 1.2) > 0);
+          this.drawRareSpriteCanvas(ctx, amanoHi, ax, ay, amanoFacingRight);
         } else {
           const amano = this.getExtraSprite('amano', AMANO_SHRIMP);
           if (amano) ctx.drawImage(amano, ax - 6, ay - 5);
         }
+        // Crisp translucent silver-aqua carapace highlight so Amano shrimp reads clearly over dark substrate
+        ctx.fillStyle = 'rgba(222, 248, 255, 0.72)';
+        ctx.fillRect(Math.round(ax + (amanoFacingRight ? 1 : -2)), Math.round(ay - 4), 2, 1);
         if (amanoSig.action) {
           drawSignatureActionFx(ctx, ax, ay - 2, amanoSig.action, t);
         }
@@ -3816,6 +3831,7 @@ export class HD2DRenderer {
     }
 
     if (layer !== 'front') return;
+    this.drawBackwallLifeAndDroplets(ctx, t, activeWaterY);
     this.drawBreedingPrecursors(ctx, t, activeWaterY);
 
     if (this.eco.hasSpeciesHalo('cherry_shrimp') && this.eco.shrimps.length > 0) {
@@ -3846,6 +3862,197 @@ export class HD2DRenderer {
       ctx.moveTo(fx + r - arm, fy + r); ctx.lineTo(fx + r, fy + r); ctx.lineTo(fx + r, fy + r - arm);
       ctx.stroke();
       ctx.restore();
+    }
+  }
+
+  /** Renders backwall post-mist seepage, tapped moss droplets, Neon Day Geckos, and Candy Tree Snails. */
+  private drawBackwallLifeAndDroplets(ctx: CanvasRenderingContext2D, t: number, activeWaterY: number): void {
+    // 1. Post-mist seepage streaks trickling down the mossy backwall
+    if (this.eco.backwallSeepage.length > 0) {
+      ctx.save();
+      for (let i = 0; i < this.eco.backwallSeepage.length; i++) {
+        const sp = this.eco.backwallSeepage[i];
+        const fadeIn = Math.min(1, sp.age / 1.4);
+        const fadeOut = Math.min(1, Math.max(0, (sp.life - sp.age) / 3.0));
+        const alpha = 0.34 * fadeIn * fadeOut;
+        if (alpha <= 0.02) continue;
+        ctx.strokeStyle = `rgba(186, 242, 255, ${alpha.toFixed(3)})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        const steps = 6;
+        for (let k = 0; k <= steps; k++) {
+          const frac = k / steps;
+          const sy = sp.topY + (sp.bottomY - sp.topY) * frac;
+          const sx = sp.x + Math.sin(frac * 4.5 + sp.phase + t * 0.8) * 1.6;
+          if (k === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
+        ctx.stroke();
+        // Moving glistening bead sliding down the thread
+        const beadFrac = ((t * 0.42 + sp.phase) % 1 + 1) % 1;
+        const bx = sp.x + Math.sin(beadFrac * 4.5 + sp.phase + t * 0.8) * 1.6;
+        const by = sp.topY + (sp.bottomY - sp.topY) * beadFrac;
+        ctx.fillStyle = `rgba(225, 252, 255, ${(alpha * 1.9).toFixed(3)})`;
+        ctx.fillRect(Math.round(bx), Math.round(by), 1.5, 2);
+      }
+      ctx.restore();
+    }
+
+    // 2. Falling glistening water droplets from tapped moist moss / fern
+    if (this.eco.mossDroplets.length > 0) {
+      ctx.save();
+      for (let i = 0; i < this.eco.mossDroplets.length; i++) {
+        const d = this.eco.mossDroplets[i];
+        const dx = Math.round(d.x);
+        const dy = Math.round(d.y);
+        if (dy > activeWaterY) continue;
+        ctx.fillStyle = 'rgba(176, 238, 255, 0.88)';
+        ctx.beginPath();
+        ctx.ellipse(dx, dy, d.radius * 0.75, d.radius * 1.18, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+        ctx.fillRect(dx - 0.5, dy - 1, 1, 1);
+      }
+      ctx.restore();
+    }
+
+    // 3. Rain-forest Candy Tree Snails (雨林糖果树蜗)
+    for (let i = 0; i < this.eco.treeSnails.length; i++) {
+      const ts = this.eco.treeSnails[i];
+      const gen = ts.gen ?? 0;
+      const juv = ts.juvenileProgress ?? 1;
+      const scale = 0.72 + 0.28 * juv;
+      const sx = Math.round(ts.x);
+      const sy = Math.round(ts.y);
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.scale(ts.facing * scale, scale);
+      // Soft contact shadow on backwall
+      ctx.fillStyle = 'rgba(8, 18, 12, 0.34)';
+      ctx.beginPath();
+      ctx.ellipse(0, 2.2, ts.tucked ? 3.8 : 5.2, 1.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (!ts.tucked) {
+        // Cream-peach soft foot & two delicate eye stalks
+        ctx.fillStyle = '#f2dec8';
+        ctx.fillRect(-4, 0.5, 8.5, 2);
+        ctx.fillStyle = '#e4c8ae';
+        ctx.fillRect(3.5, -1.6, 1, 2.4);
+        ctx.fillRect(4.8, -1.2, 1, 2);
+        ctx.fillStyle = '#2b1e1a';
+        ctx.fillRect(3.6, -2, 0.9, 0.9);
+        ctx.fillRect(4.9, -1.6, 0.9, 0.9);
+      }
+      // Candy-striped pastel rose & cream spiral shell
+      ctx.fillStyle = gen >= 1 ? '#f9d7e6' : '#f4c7d8';
+      ctx.beginPath();
+      ctx.arc(-0.8, -1.2, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#fff5ea';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.arc(-0.8, -1.2, 2.2, 0.2, Math.PI * 1.55);
+      ctx.stroke();
+      ctx.fillStyle = gen >= 2 ? '#ffe6a8' : '#d882a6';
+      ctx.fillRect(-1.5, -1.8, 1.5, 1.4);
+      if (gen >= 1) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+        ctx.fillRect(-2.4, -3.2, 1.2, 1.2);
+      }
+      ctx.restore();
+      if (this.eco.hasSpeciesHalo('tree_snail')) {
+        this.drawBreathingHalo(ctx, sx, sy - 1, t, '255, 198, 224');
+      }
+    }
+
+    // 4. Neon Blue-Tailed Day Geckos (霓虹蓝尾日行守宫)
+    for (let i = 0; i < this.eco.dayGeckos.length; i++) {
+      const g = this.eco.dayGeckos[i];
+      const gen = g.gen ?? 0;
+      const juv = g.juvenileProgress ?? 1;
+      const scale = 0.74 + 0.26 * juv;
+      const gx = Math.round(g.x);
+      const gy = Math.round(g.y);
+      const wiggle = g.state === 'climb' || g.state === 'hunt' ? Math.sin(g.phase * 4.5) * 0.14 : 0;
+      const drawAngle = g.state === 'sleep' ? -0.35 : g.angle + wiggle;
+      ctx.save();
+      ctx.translate(gx, gy);
+      ctx.rotate(drawAngle);
+      ctx.scale(scale, scale);
+
+      // Soft wall contact shadow
+      ctx.fillStyle = 'rgba(6, 16, 12, 0.36)';
+      ctx.beginPath();
+      ctx.ellipse(0, 1.8, 8.5, 2.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Electric neon-blue tail (slightly paler on juvenile, brighter cyan-gold flecks on F1+)
+      const tailWave = g.state === 'sleep' ? 0.5 : Math.sin(g.phase * 2.2) * 1.4;
+      ctx.strokeStyle = juv < 0.7 ? '#64c8f2' : '#26d8ff';
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-4, 0);
+      ctx.quadraticCurveTo(-8.5, tailWave, -12.5, -tailWave * 0.6);
+      ctx.stroke();
+      ctx.strokeStyle = '#9cf4ff';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(-5, -0.3);
+      ctx.quadraticCurveTo(-8.5, tailWave - 0.3, -11.5, -tailWave * 0.5);
+      ctx.stroke();
+
+      // Four tiny clinging emerald legs
+      ctx.strokeStyle = '#38c768';
+      ctx.lineWidth = 1.2;
+      const legStride = g.state === 'climb' || g.state === 'hunt' ? Math.sin(g.phase * 5) * 1.2 : 0;
+      ctx.beginPath();
+      ctx.moveTo(2.5, -1.5); ctx.lineTo(4.2 + legStride, -4.2);
+      ctx.moveTo(2.5, 1.5); ctx.lineTo(4.2 - legStride, 4.2);
+      ctx.moveTo(-2.5, -1.5); ctx.lineTo(-4.0 - legStride, -4.0);
+      ctx.moveTo(-2.5, 1.5); ctx.lineTo(-4.0 + legStride, 4.0);
+      ctx.stroke();
+
+      // Vibrant emerald-green slender torso
+      ctx.fillStyle = '#36d66c';
+      ctx.beginPath();
+      ctx.ellipse(0.5, 0, 5.2, 2.3, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Dorsal stripe / F1+ golden-teal flecks
+      ctx.fillStyle = gen >= 1 ? '#ffe478' : '#8ef7a2';
+      ctx.fillRect(-1.5, -0.7, 4.2, 1.1);
+      if (gen >= 1) {
+        ctx.fillStyle = '#74f4ff';
+        ctx.fillRect(-2.5, -0.5, 1, 1);
+        ctx.fillRect(1.5, -0.5, 1, 1);
+      }
+
+      // Expressive tilted head + dark glossy eyes
+      ctx.save();
+      ctx.translate(5.2, 0);
+      ctx.rotate(g.headTilt);
+      ctx.fillStyle = '#4be67e';
+      ctx.beginPath();
+      ctx.ellipse(1.6, 0, 2.8, 1.9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (g.state === 'sleep') {
+        ctx.fillStyle = '#1b5e38';
+        ctx.fillRect(1.6, -1.3, 1.4, 0.5);
+        ctx.fillRect(1.6, 0.8, 1.4, 0.5);
+      } else {
+        ctx.fillStyle = '#101816';
+        ctx.fillRect(1.8, -1.4, 1.1, 1.1);
+        ctx.fillRect(1.8, 0.4, 1.1, 1.1);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(2.1, -1.3, 0.5, 0.5);
+        ctx.fillRect(2.1, 0.5, 0.5, 0.5);
+      }
+      ctx.restore();
+      ctx.restore();
+
+      if (this.eco.hasSpeciesHalo('day_gecko')) {
+        this.drawBreathingHalo(ctx, gx, gy - 1, t, '98, 246, 212');
+      }
     }
   }
 
@@ -3904,6 +4111,21 @@ export class HD2DRenderer {
         // Translucent dewdrop eggs tucked on stem leaf tips
         ctx.fillStyle = `rgba(218, 255, 236, ${(0.55 + pulse * 0.35).toFixed(2)})`;
         ctx.fillRect(px - 1, py - 1, 2, 2);
+      } else if (p.species === 'day_gecko') {
+        // 2 tiny white calcareous eggs tucked in high backwall crevice / bromeliad axil
+        ctx.fillStyle = 'rgba(232, 238, 234, 0.92)';
+        ctx.fillRect(px - 2, py - 1, 2, 2);
+        ctx.fillRect(px + 1, py - 1, 2, 2);
+        ctx.fillStyle = `rgba(255, 255, 255, ${(0.65 + pulse * 0.3).toFixed(2)})`;
+        ctx.fillRect(px - 2, py - 1, 1, 1);
+        ctx.fillRect(px + 1, py - 1, 1, 1);
+      } else if (p.species === 'tree_snail') {
+        // Tiny translucent pearl micro-egg cluster tucked in moist backwall moss
+        ctx.fillStyle = `rgba(255, 224, 236, ${(0.5 + pulse * 0.38).toFixed(2)})`;
+        ctx.fillRect(px - 2, py, 1, 1);
+        ctx.fillRect(px, py - 1, 1, 1);
+        ctx.fillRect(px + 2, py, 1, 1);
+        ctx.fillRect(px + 1, py + 1, 1, 1);
         ctx.fillRect(px + 2, py + 1, 2, 2);
         ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
         ctx.fillRect(px - 1, py - 1, 1, 1);

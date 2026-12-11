@@ -637,6 +637,8 @@ function bootstrap(): void {
     if (eco.morpho) pushUnique('morpho');
     if (eco.tetras.length > 0) pushUnique('ember_tetra');
     if (eco.glowLimpets.length > 0) pushUnique('glow_limpet');
+    if (eco.dayGeckos.length > 0) pushUnique('day_gecko');
+    if (eco.treeSnails.length > 0) pushUnique('tree_snail');
     if (eco.isopods.length > 0) pushUnique('isopod');
     for (const c of eco.amphibiousCritters) {
       pushUnique(c.species);
@@ -1134,12 +1136,12 @@ function bootstrap(): void {
   };
 
   const MUTATION_LABELS: Record<string, string> = {
-    shrimp_goldback: '✨ 鎏金背脊虾 (F2)',
-    shrimp_snow: '❄️ 水晶玉白虾 (F2)',
-    snail_ivory: '🤍 象牙瓷白螺 (F2)',
-    rotala_crimson: '🌺 血焰红宫廷 (F2)',
-    frog_starlight: '🌟 星斑幽光蛙 (F2)',
-    tetra_neon_glow: '💠 荧光霓虹灯鱼 (F2)',
+    shrimp_goldback: '✨ 鎏金背脊虾',
+    shrimp_snow: '❄️ 水晶玉白虾',
+    snail_ivory: '🤍 象牙瓷白螺',
+    rotala_crimson: '🌺 血焰红宫廷',
+    frog_starlight: '🌟 星斑幽光蛙',
+    tetra_neon_glow: '💠 荧光霓虹灯鱼',
   };
 
   const getSpeciesCountsMap = (): Record<string, number> => {
@@ -1148,6 +1150,8 @@ function bootstrap(): void {
       glow_limpet: eco.glowLimpets.length,
       shrimp: eco.shrimps.length,
       snail: eco.snails.length,
+      day_gecko: eco.dayGeckos.length,
+      tree_snail: eco.treeSnails.length,
       cobalt_frog: 0,
       golden_frog: 0,
       vampire_crab: 0,
@@ -1170,6 +1174,8 @@ function bootstrap(): void {
     if (targetId === 'mystery_snail' || targetId === 'snail') return 'snail';
     if (targetId === 'ember_tetra' || targetId === 'neon_tetra' || targetId === 'tetra') return 'tetra';
     if (targetId === 'glow_limpet' || targetId === 'limpet') return 'glow_limpet';
+    if (targetId === 'day_gecko') return 'day_gecko';
+    if (targetId === 'tree_snail') return 'tree_snail';
     if (targetId === 'cobalt_dart' || targetId === 'cobalt_frog') return 'cobalt_frog';
     if (targetId === 'golden_dart' || targetId === 'golden_frog') return 'golden_frog';
     if (targetId === 'vampire_crab' || targetId === 'fire_newt' || targetId === 'stiphodon_goby') return targetId;
@@ -1270,6 +1276,38 @@ function bootstrap(): void {
             moodTone = 'calm';
             moodLabel = '慢爬净壁';
             activityText = '伸展触角缓缓滑行刮除缸壁绿藻';
+          }
+        }
+      } else if (canonSp === 'day_gecko') {
+        count = eco.dayGeckos.length;
+        if (count > 0) {
+          if (isNight) {
+            moodTone = 'sleep';
+            moodLabel = '岩缝安睡';
+            activityText = '入夜后静静趴在背板高处岩缝休息，清晨光照亮起后会重新巡墙';
+          } else if (isHungry) {
+            moodTone = 'hungry';
+            moodLabel = '贴壁待食';
+            activityText = '腹中偏空、正歪头盯着背板高处等待飞虫';
+            careAlert = '建议朝背板高处投放活体果蝇';
+          } else {
+            moodTone = 'thriving';
+            moodLabel = '巡守背板';
+            activityText = '拖着电光蓝尾在立体背板与沉木立面轻快攀爬，守护附生植物';
+          }
+        }
+      } else if (canonSp === 'tree_snail') {
+        count = eco.treeSnails.length;
+        if (count > 0) {
+          const anyActive = eco.treeSnails.some((ts) => !ts.tucked);
+          if (!anyActive) {
+            moodTone = 'sleep';
+            moodLabel = '苔缝打盹';
+            activityText = '正在背板湿苔缝里半缩着壳打盹，喷雾或入夜后会探头散步';
+          } else {
+            moodTone = 'calm';
+            moodLabel = '湿苔漫步';
+            activityText = '沿着湿润背板与叶缘缓缓滑行，啃食微菌膜并抑制白霉';
           }
         }
       } else if (canonSp === 'glow_limpet') {
@@ -1675,6 +1713,24 @@ function bootstrap(): void {
     if (lifecycleState.glassFrog.visible) {
       critterPoints.push({ x: Math.round(lifecycleState.glassFrog.x + 7), y: Math.round(lifecycleState.glassFrog.y + 4), label: '透明玻璃蛙', isAquatic: false });
     }
+    const placeBackwallLabel = (rawX: number, rawY: number, label: string) => {
+      let lx = Math.round(rawX);
+      let ly = Math.round(rawY);
+      const occupied = [...shelters, ...floraPoints, ...critterPoints];
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const clash = occupied.some((o) => Math.abs(o.x - lx) < 42 && Math.abs(o.y - ly) < 16);
+        if (!clash) break;
+        ly = Math.max(36, ly - 15);
+        if (attempt === 2) lx = Math.min(WORLD_W - 44, Math.max(44, lx + 28));
+      }
+      critterPoints.push({ x: lx, y: ly, label, isAquatic: false });
+    };
+    for (const dg of pickViewportFirst(eco.dayGeckos, 2)) {
+      placeBackwallLabel(dg.x, dg.y - 6, dg.state === 'sleep' ? '日行守宫·安睡' : '霓虹日行守宫');
+    }
+    for (const ts of pickViewportFirst(eco.treeSnails, 2)) {
+      placeBackwallLabel(ts.x, ts.y - 5, ts.tucked ? '糖果树蜗·打盹' : '雨林糖果树蜗');
+    }
 
     const effNo3 = Math.max(2, Math.round(session.statefulNo3));
     const loadSplitNow = splitFaunaLoadByCounts(getSpeciesCountsMap());
@@ -1794,7 +1850,7 @@ function bootstrap(): void {
       off: '已收起生态仪表台，回归观缸视角',
       nitrogen: '全景桌面 · 净水养分专业仪表台（缸内仅留呼吸光提示）',
       microclimate: '全景桌面 · 湿气溶氧专业仪表台（缸内仅留呼吸光提示）',
-      shelter: '透视镜 · 全缸生灵植物标牌与庇护栖位',
+      shelter: '🐾 万物标牌 · 时间已暂停，生物定格便于查看（退出后恢复）',
     };
     showToast(tips[session.ecoLensMode]);
     renderHud();
@@ -2044,6 +2100,7 @@ function bootstrap(): void {
       }
     }
     eco.syncLineageGenerations(maxGenBySpecies);
+    eco.clearAllBreathingHalos();
     eco.humidityPct = payload.ecoState.humidity;
     eco.waterTannin = payload.ecoState.tannin;
     eco.waterBloom = payload.ecoState.bloom;
@@ -3007,21 +3064,28 @@ function bootstrap(): void {
     }
 
     if (toolMode === 'observe' && session.activeInspectCard) {
+      const card = session.activeInspectCard;
+      const isExpanded = Boolean(card.expanded);
       const ic = document.createElement('div');
       ic.id = 'tap-inspect-card';
-      ic.className = 'inspect-card';
+      ic.className = `inspect-card${isExpanded ? ' expanded' : ' compact'}`;
+      ic.addEventListener('click', () => {
+        if (!session.activeInspectCard) return;
+        session.activeInspectCard.expanded = !session.activeInspectCard.expanded;
+        renderHud();
+      });
 
       const head = document.createElement('div');
       head.className = 'inspect-head';
       const leftRow = document.createElement('div');
       leftRow.style.display = 'flex';
       leftRow.style.alignItems = 'center';
-      leftRow.style.gap = '8px';
+      leftRow.style.gap = isExpanded ? '8px' : '6px';
       leftRow.style.minWidth = '0';
       const portraitEl = createFaunaPortraitElement(
-        normalizePortraitSpeciesId(session.activeInspectCard.targetId),
-        42,
-        session.activeInspectCard.mutationTag
+        normalizePortraitSpeciesId(card.targetId),
+        isExpanded ? 40 : 28,
+        card.mutationTag
       );
       if (portraitEl) {
         leftRow.appendChild(portraitEl);
@@ -3031,27 +3095,42 @@ function bootstrap(): void {
       titleWrap.className = 'inspect-title-wrap';
       const titleEl = document.createElement('span');
       titleEl.className = 'inspect-title';
-      titleEl.textContent = session.activeInspectCard.title;
+      titleEl.textContent = card.title;
       titleWrap.appendChild(titleEl);
-      if (session.activeInspectCard.badge) {
+      if (card.badge) {
         const badgeEl = document.createElement('span');
         badgeEl.className = 'inspect-badge';
-        badgeEl.textContent = session.activeInspectCard.badge;
+        badgeEl.textContent = card.badge;
         titleWrap.appendChild(badgeEl);
+      }
+      if (!isExpanded && card.satietyPct !== undefined && card.satietyPct < 30) {
+        const hungryEl = document.createElement('span');
+        hungryEl.className = 'inspect-badge';
+        hungryEl.textContent = `偏饿 ${card.satietyPct}%`;
+        titleWrap.appendChild(hungryEl);
       }
       leftRow.appendChild(titleWrap);
 
       const headBtns = document.createElement('div');
       headBtns.style.display = 'flex';
       headBtns.style.alignItems = 'center';
-      headBtns.style.gap = '6px';
+      headBtns.style.gap = '5px';
+      headBtns.style.flexShrink = '0';
+
+      const expandHint = document.createElement('span');
+      expandHint.className = 'inspect-expand-hint';
+      expandHint.textContent = isExpanded ? '收起 ▴' : '详情 ▾';
+      headBtns.appendChild(expandHint);
+
       if (portraitEl) {
         const trackBtn = document.createElement('button');
         trackBtn.id = 'btn-inspect-locate';
         trackBtn.className = 'locate-track-btn';
-        trackBtn.textContent = '🎯 定位追踪';
-        trackBtn.addEventListener('click', () => {
-          triggerLocateTrack(session.activeInspectCard!.targetId, session.activeInspectCard!.title);
+        trackBtn.textContent = isExpanded ? '🎯 定位追踪' : '🎯';
+        trackBtn.title = '定位追踪';
+        trackBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          triggerLocateTrack(card.targetId, card.title);
         });
         headBtns.appendChild(trackBtn);
       }
@@ -3061,33 +3140,36 @@ function bootstrap(): void {
       closeBtn.style.width = '24px';
       closeBtn.style.height = '24px';
       setIconLabel(closeBtn, 'close', undefined, 12);
-      closeBtn.addEventListener('click', () => {
+      closeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
         dismissInspectAndReturnCamera();
         renderHud();
       });
       headBtns.appendChild(closeBtn);
       head.appendChild(leftRow);
       head.appendChild(headBtns);
-
-      const subEl = document.createElement('div');
-      subEl.className = 'inspect-sub';
-      subEl.textContent = session.activeInspectCard.subtitle;
-
-      const tipEl = document.createElement('div');
-      tipEl.className = 'inspect-tip';
-      tipEl.textContent = `照料小贴士：${session.activeInspectCard.careTip}`;
-
       ic.appendChild(head);
-      ic.appendChild(subEl);
-      ic.appendChild(tipEl);
-      if (session.activeInspectCard.roleLine || session.activeInspectCard.satietyPct !== undefined) {
-        const roleEl = document.createElement('div');
-        roleEl.className = 'inspect-tip';
-        const rolePart = session.activeInspectCard.roleLine ? `生态职能：${session.activeInspectCard.roleLine}` : '';
-        const satVal = session.activeInspectCard.satietyPct;
-        const satPart = satVal !== undefined ? `饱食度 ${satVal}%${satVal < 30 ? '（偏饿，需投喂）' : ''}` : '';
-        roleEl.textContent = [rolePart, satPart].filter(Boolean).join(' · ');
-        ic.appendChild(roleEl);
+
+      if (isExpanded) {
+        const subEl = document.createElement('div');
+        subEl.className = 'inspect-sub';
+        subEl.textContent = card.subtitle;
+
+        const tipEl = document.createElement('div');
+        tipEl.className = 'inspect-tip';
+        tipEl.textContent = `照料小贴士：${card.careTip}`;
+
+        ic.appendChild(subEl);
+        ic.appendChild(tipEl);
+        if (card.roleLine || card.satietyPct !== undefined) {
+          const roleEl = document.createElement('div');
+          roleEl.className = 'inspect-tip';
+          const rolePart = card.roleLine ? `生态职能：${card.roleLine}` : '';
+          const satVal = card.satietyPct;
+          const satPart = satVal !== undefined ? `饱食度 ${satVal}%${satVal < 30 ? '（偏饿，需投喂）' : ''}` : '';
+          roleEl.textContent = [rolePart, satPart].filter(Boolean).join(' · ');
+          ic.appendChild(roleEl);
+        }
       }
       bottom.appendChild(ic);
     }
@@ -3139,7 +3221,7 @@ function bootstrap(): void {
       const lensModes: Array<{ id: EcoLensMode; label: string }> = [
         { id: 'nitrogen', label: '💧 净水养分' },
         { id: 'microclimate', label: '🌫️ 湿气溶氧' },
-        { id: 'shelter', label: '🐾 万物标牌' },
+        { id: 'shelter', label: session.ecoLensMode === 'shelter' ? '⏸ 万物标牌（已暂停）' : '🐾 万物标牌' },
         { id: 'off', label: '✕ 关闭' },
       ];
       for (const lm of lensModes) {
@@ -3180,6 +3262,9 @@ function bootstrap(): void {
           session.unseenWondersCount = 0;
         } else if (unseenBios > 0) {
           wondersTab = 'bios';
+        }
+        if (wondersTab === 'bios' && unseenBios > 0) {
+          heroBios = heroBios.map((b) => (b.seenByUser === false ? { ...b, seenByUser: true } : b));
         }
         session.wondersModalOpen = true;
         renderHud();
@@ -4243,8 +4328,11 @@ function bootstrap(): void {
       }
     }
 
-    eco.step(dtSec);
-    if (genesis.phase === 'play' && eco.eatenFeedEvents.length > 0) {
+    const shelterPaused = genesis.phase === 'play' && session.ecoLensMode === 'shelter';
+    if (!shelterPaused) {
+      eco.step(dtSec);
+    }
+    if (genesis.phase === 'play' && !shelterPaused && eco.eatenFeedEvents.length > 0) {
       const fedList = eco.eatenFeedEvents.splice(0, eco.eatenFeedEvents.length);
       const countsNow = getSpeciesCountsMap();
       for (let i = 0; i < fedList.length; i++) {
@@ -4260,7 +4348,7 @@ function bootstrap(): void {
     }
     renderer.render();
 
-    if (genesis.phase === 'play') {
+    if (genesis.phase === 'play' && !shelterPaused) {
       simDay += dtSec / 180;
       if (eco.isMisting) {
         const prevHold = mistHoldSec;
@@ -4761,6 +4849,7 @@ function bootstrap(): void {
                 : undefined;
             const child = breedNextGeneration(parentBio, simDay, mutForChild);
             heroBios = [child].concat(heroBios).slice(0, 24);
+            eco.spawnOffspringVisual(child.species, child.gen);
             eco.grantBreathingHalo(child.species);
             triggerCutscene({
               kind: 'offspring_born',
@@ -4818,7 +4907,7 @@ function bootstrap(): void {
         ) {
           const breedCandidates: Array<{
             countKey: string;
-            bioSp: 'tetra' | 'mystery_snail' | 'glow_limpet' | 'stiphodon_goby' | 'vampire_crab' | 'fire_newt';
+            bioSp: 'tetra' | 'mystery_snail' | 'glow_limpet' | 'stiphodon_goby' | 'vampire_crab' | 'fire_newt' | 'day_gecko' | 'tree_snail';
             mutId?: string;
             precursorMsg: string;
           }> = [
@@ -4853,6 +4942,16 @@ function bootstrap(): void {
               countKey: 'fire_newt',
               bioSp: 'fire_newt',
               precursorMsg: '🦎 东方蝾螈在水草叶尖包起了晶莹的小水珠卵',
+            },
+            {
+              countKey: 'day_gecko',
+              bioSp: 'day_gecko',
+              precursorMsg: '🦎 霓虹蓝尾日行守宫在背板高处隐蔽岩缝产下了 2 枚白色小钙壳卵',
+            },
+            {
+              countKey: 'tree_snail',
+              bioSp: 'tree_snail',
+              precursorMsg: '🐌 雨林糖果树蜗在湿润苔藓缝里产下了一小簇半透明珍珠微卵',
             },
           ];
 
@@ -4915,6 +5014,15 @@ function bootstrap(): void {
               showToast(pickedCand.precursorMsg, { ambient: true });
             }
           }
+        }
+
+        if (eco.pendingLineageRetirements.length > 0) {
+          const retiredList = eco.pendingLineageRetirements.splice(0, eco.pendingLineageRetirements.length);
+          for (let ri = 0; ri < retiredList.length; ri++) {
+            const spName = translateSpeciesName(retiredList[ri].species);
+            showToast(`🌿 新一代${spName}已长成独当一面，老亲代功成身退、归隐林深，血脉继续传承`, { ambient: true });
+          }
+          renderHud();
         }
 
         const hlRes = stepRareHighlights(

@@ -809,6 +809,12 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
       tb.textContent = td.label;
       tb.addEventListener('click', () => {
         ctx.setWondersTab(td.id);
+        if (td.id === 'bios') {
+          const curBios = ctx.getHeroBios();
+          if (curBios.some((b) => b.seenByUser === false)) {
+            ctx.setHeroBios(curBios.map((b) => (b.seenByUser === false ? { ...b, seenByUser: true } : b)));
+          }
+        }
         ctx.renderHud();
       });
       tabs.appendChild(tb);
@@ -817,6 +823,11 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
 
     if (ctx.getWondersTab() === 'wonders') {
       if (ctx.mutationsUnlocked.length > 0) {
+        const mutHeader = document.createElement('div');
+        mutHeader.className = 'wonder-hint';
+        mutHeader.style.marginBottom = '4px';
+        mutHeader.textContent = `✨ 已解锁稀有变异 (${ctx.mutationsUnlocked.length}/6)`;
+        card.appendChild(mutHeader);
         const mutRow = document.createElement('div');
         mutRow.className = 'chem-chips';
         for (const m of ctx.mutationsUnlocked) {
@@ -894,8 +905,8 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
               satietyPct: null,
               isHungry: false,
               moodTone: 'away',
-              moodLabel: '已传后代',
-              activityText: '后代已在缸中成长，原个体留存于谱系记录',
+              moodLabel: '归隐林深',
+              activityText: '新一代已长大接棒，它功成身退归隐深林，血脉与生平永留谱系',
               careAlert: null,
               recommendedFeed: null,
             };
@@ -1310,6 +1321,8 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
       { id: 'cobalt_frog', label: '🐸钴蓝蛙' },
       { id: 'golden_frog', label: '🐸黄金蛙' },
       { id: 'fire_newt', label: '🦎蝾螈' },
+      { id: 'day_gecko', label: '🦎日行守宫' },
+      { id: 'tree_snail', label: '🐌糖果树蜗' },
     ];
     for (const fn of playFaunaDefs) {
       const inTank = activeFaunaIds.indexOf(fn.id) !== -1;

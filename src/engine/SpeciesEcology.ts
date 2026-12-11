@@ -19,6 +19,7 @@ export const FEED_REQUIRED_SPECIES: readonly string[] = [
   'cobalt_frog',
   'golden_frog',
   'fire_newt',
+  'day_gecko',
 ];
 
 export const SELF_SUSTAINING_SPECIES: readonly string[] = [
@@ -26,6 +27,7 @@ export const SELF_SUSTAINING_SPECIES: readonly string[] = [
   'snail',
   'stiphodon_goby',
   'glow_limpet',
+  'tree_snail',
 ];
 
 export interface SpeciesEcologyState {
@@ -42,6 +44,8 @@ export interface SpeciesRoleMetrics {
   crabEff: number;
   newtEff: number;
   frogEff: number;
+  geckoEff: number;
+  treeSnailEff: number;
   tetraEff: number;
   shrimpGreenWaterClearRate: number;
   snailGreenWaterClearRate: number;
@@ -231,6 +235,8 @@ export function computeSpeciesRoles(
   const limpetEff = effFor('glow_limpet');
   const crabEff = effFor('vampire_crab');
   const newtEff = effFor('fire_newt');
+  const geckoEff = effFor('day_gecko');
+  const treeSnailEff = effFor('tree_snail');
   const tetraEff = effFor('tetra');
 
   const cobaltCnt = Math.max(0, Math.floor(counts.cobalt_frog ?? 0));
@@ -263,16 +269,18 @@ export function computeSpeciesRoles(
     crabEff,
     newtEff,
     frogEff,
+    geckoEff,
+    treeSnailEff,
     tetraEff,
     shrimpGreenWaterClearRate: 0.0012 * shrimpEff,
     snailGreenWaterClearRate: 0.0016 * snailEff,
     limpetAlgaeClearRate: 0.0018 * limpetEff,
     gobyAlgaeClearRate: 0.0014 * gobyEff,
     gobyAnaerobicClearRate: 0.002 * gobyEff,
-    crabMoldMultiplier: 1 - 0.22 * Math.min(1, crabEff / 2),
+    crabMoldMultiplier: Math.max(0.62, 1 - 0.22 * Math.min(1, crabEff / 2) - 0.12 * Math.min(1, treeSnailEff / 2)),
     crabDecayNh3Multiplier: 1 - 0.25 * Math.min(1, crabEff / 2),
     newtPlanariaClearRate: 0.0035 * newtEff,
-    frogFloraBonus: 0.18 * Math.min(1, frogEff / 2),
+    frogFloraBonus: 0.18 * Math.min(1, frogEff / 2) + 0.08 * Math.min(1, geckoEff / 1.5),
     tetraDoBonusPerSec: 0.006 * tetraEff,
     hungrySpeciesIds,
     hasHungrySpecies: hungrySpeciesIds.length > 0,
@@ -313,7 +321,7 @@ export function stepSpeciesEcology(
       : FEED_REQUIRED_DECAY_PER_DAY / ECO_DAY_SEC;
 
     let sat = Math.max(0, prevSat - decayPerSec * dt);
-    if (isSelfSustainingSpecies(id) && hasNaturalForage) {
+    if (isSelfSustainingSpecies(id) && (hasNaturalForage || id === 'tree_snail')) {
       sat = Math.max(SATIETY_SELF_SUSTAIN_FLOOR, sat);
     }
     sat = Math.round(sat * 100) / 100;
@@ -388,6 +396,10 @@ export function getSpeciesRoleInfo(speciesId: string): SpeciesRoleInfo {
     case 'cobalt_frog':
     case 'golden_frog':
       return { roleLabel: '控果蝇 · 滋养凤梨附生', dietLabel: '需投喂（活体果蝇）', isFeedRequired: true };
+    case 'day_gecko':
+      return { roleLabel: '巡守背板 · 护叶捕飞虫', dietLabel: '需投喂（活体果蝇）', isFeedRequired: true };
+    case 'tree_snail':
+      return { roleLabel: '清洁湿苔 · 抑制背板白霉', dietLabel: '自持型（啃食苔藓微菌膜）', isFeedRequired: false };
     case 'tetra':
       return { roleLabel: '群游微搅水 · 辅助增氧', dietLabel: '需投喂（沉降鱼粮）', isFeedRequired: true };
     default:

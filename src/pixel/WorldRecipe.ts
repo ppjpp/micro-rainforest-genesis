@@ -30,7 +30,9 @@ export type StarterFaunaId =
   | 'vampire_crab'
   | 'fire_newt'
   | 'stiphodon_goby'
-  | 'glow_limpet';
+  | 'glow_limpet'
+  | 'day_gecko'
+  | 'tree_snail';
 export type GenesisBuildStage = 'empty' | 'drainage' | 'substrate' | 'hardscape' | 'water' | 'flora' | 'complete';
 
 export interface WorldRecipe {

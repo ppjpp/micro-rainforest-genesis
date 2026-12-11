@@ -735,7 +735,8 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
     const ritualHint = document.createElement('div');
     ritualHint.className = 'genesis-desc';
     if (ctx.session.step7ActiveFaunaBrush) {
-      const brushLabels: Record<StarterFaunaId, string> = {
+      // WB minimal unblock: backwall-only species are not in the step-7 brush, so the map is partial
+      const brushLabels: Partial<Record<StarterFaunaId, string>> = {
         shrimp: '🦐 樱花虾（点水中放生）',
         snail: '🐌 神秘螺（点水中放生）',
         tetra: '🐟 红绿灯鱼（点水中放生）',
