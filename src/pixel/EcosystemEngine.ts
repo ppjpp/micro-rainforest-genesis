@@ -34,7 +34,7 @@ export interface EcoInitOptions {
   emptyFauna?: boolean;
 }
 
-export type StemSpecies = 'rotala' | 'vallisneria' | 'anubias' | 'marimo';
+export type StemSpecies = 'rotala' | 'ludwigia' | 'vallisneria' | 'anubias' | 'marimo';
 export type FrogSpecies = 'cobalt' | 'golden';
 export type FlytrapState = 'open' | 'snap' | 'closed' | 'digest';
 export type DartFrogState = 'idle' | 'stalk' | 'crouch' | 'leap' | 'tongue' | 'bathing' | 'sleep';
@@ -372,7 +372,7 @@ export function getStemJoints(
   windEnergy: number
 ): Array<{ x: number; y: number }> {
   const pts: Array<{ x: number; y: number }> = [{ x: p.x, y: p.baseY }];
-  const flex = p.species === 'vallisneria' ? 1.45 : p.species === 'rotala' ? 1.0 : 0.35;
+  const flex = p.species === 'vallisneria' ? 1.45 : p.species === 'rotala' ? 1.0 : p.species === 'ludwigia' ? 0.78 : 0.35;
   const gustLocal = Math.max(0, 1 - Math.abs(p.x - windWaveX) / 110) * windEnergy;
   let cx = p.x;
   let cy = p.baseY;
@@ -752,7 +752,7 @@ export class EcosystemEngine {
     this.bromeliadMinis = [];
     this.lotusPads = [];
 
-    const has = (id: StarterFloraId) => flora.indexOf(id) !== -1;
+    const has = (id: StarterFloraId | StemSpecies) => flora.indexOf(id as StarterFloraId) !== -1;
     this.hasBromeliad = has('bromeliad');
     this.hasDendrobium = has('orchid');
     if (maximal) this.bromeliadWater = 1.0;
@@ -1801,7 +1801,7 @@ export class EcosystemEngine {
       }
     }
     const baseY = this.sandAt(wx);
-    const maxSegments = species === 'vallisneria' ? 13 : species === 'rotala' ? 12 : species === 'anubias' ? 3 : 2;
+    const maxSegments = species === 'vallisneria' ? 13 : species === 'rotala' ? 12 : species === 'ludwigia' ? 10 : species === 'anubias' ? 3 : 2;
     this.stems.push({
       id: this.nextId++,
       species,
@@ -2346,6 +2346,13 @@ export class EcosystemEngine {
         this.floraAgeDays <= 2.0
           ? 1.0
           : Math.max(0.55, 1.0 - (this.floraAgeDays - 2.0) * 0.45);
+    }
+
+    if (this.cyclingMaturity > 0.2) {
+      const biofilmFloor = 0.045 + 0.035 * this.cyclingMaturity;
+      if (this.woodBiofilm < biofilmFloor) {
+        this.woodBiofilm = Math.min(biofilmFloor, this.woodBiofilm + 0.0025 * this.cyclingMaturity * sec);
+      }
     }
 
     if (this.isMisting) {
@@ -3338,7 +3345,7 @@ export class EcosystemEngine {
         sh.x += (target.x - sh.x) * Math.min(1, sec * 3.2);
         sh.y += (target.y - sh.y) * Math.min(1, sec * 3.2);
         if (this.woodBiofilm > 0) {
-          this.woodBiofilm = Math.max(0, this.woodBiofilm - sec * 0.008);
+          this.woodBiofilm = Math.max(0, this.woodBiofilm - sec * 0.0012);
         }
         if (sh.timer <= 0 || this.flowIntensity > 1.25) {
           sh.mode = 'forage';

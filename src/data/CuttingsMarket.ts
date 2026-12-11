@@ -176,7 +176,7 @@ export function computeFloraNitrateAbsorption(stemCounts: Record<string, number>
   return Math.round(total * 100) / 100;
 }
 
-export const PLANTABLE_CUTTING_SPECIES = ['rotala', 'vallisneria', 'anubias', 'fern_vine'] as const;
+export const PLANTABLE_CUTTING_SPECIES = ['rotala', 'ludwigia', 'vallisneria', 'anubias', 'fern_vine'] as const;
 export type PlantableCuttingSpecies = (typeof PLANTABLE_CUTTING_SPECIES)[number];
 
 export function getTotalCuttingsCount(basket: Record<string, number>): number {

@@ -42,21 +42,26 @@ export interface NitrateBalanceInput {
   floraBiomassU: number;
   pruneVitality: number;
   detritusNo3PerSec?: number;
+  greenWater?: number;
   dtSec: number;
 }
 
 /**
- * Stateful NO3 accumulation ODE (0..80 ppm).
- * dNO3/dt = 0.011 * bioloadU - 0.0078 * floraBiomassU * pruneVitality + detritusNo3PerSec
+ * Stateful NO3 accumulation ODE (0..80 ppm) with Michaelis-Menten concentration-dependent
+ * flora/algae uptake so NO3 settles at an interior equilibrium instead of pinning at 0 or 80.
  */
 export function stepNitrateBalance(currentNo3: number, input: NitrateBalanceInput): number {
-  const safeCur = Number.isFinite(currentNo3) ? currentNo3 : 8;
+  const safeCur = Number.isFinite(currentNo3) ? Math.max(0, currentNo3) : 8;
   const dt = Math.max(0.01, Math.min(10, Number.isFinite(input.dtSec) ? input.dtSec : 1));
   const bioload = Math.max(0, Number.isFinite(input.bioloadU) ? input.bioloadU : 0);
   const flora = Math.max(0, Number.isFinite(input.floraBiomassU) ? input.floraBiomassU : 0);
   const vitality = Math.max(0.3, Math.min(1.2, Number.isFinite(input.pruneVitality) ? input.pruneVitality : 1));
   const detritus = Math.max(0, Number.isFinite(input.detritusNo3PerSec ?? 0) ? (input.detritusNo3PerSec ?? 0) : 0);
-  const dNo3 = 0.011 * bioload - 0.0078 * flora * vitality + detritus;
+  const green = Math.max(0, Math.min(1, Number.isFinite(input.greenWater ?? 0) ? (input.greenWater ?? 0) : 0));
+  const uptakeFactor = (2.0 * safeCur) / (safeCur + 15.0);
+  const floraUptake = 0.0078 * flora * vitality * uptakeFactor;
+  const algaeAndDenitSink = green * 0.018 * uptakeFactor + 0.0005 * safeCur;
+  const dNo3 = 0.011 * bioload - floraUptake - algaeAndDenitSink + detritus;
   const next = safeCur + dNo3 * dt;
   return Math.max(0, Math.min(80, Math.round(next * 1000) / 1000));
 }
@@ -115,7 +120,7 @@ export function stepMicroClimate(input: MicroClimateInput): MicroClimateResult {
     const netGrowth = Math.max(0.002, 0.018 * nutrientExcess * shadeFactor - grazerSuppression * 0.35);
     greenWater = clamp(greenWater + netGrowth * dt, 0, 1);
     duckweedCover = clamp(duckweedCover + 0.011 * nutrientExcess * dt, 0, 1);
-  } else if (input.no3 <= 20) {
+  } else if (input.no3 <= 25) {
     const clearGreen = (input.lighting === 'night' ? 0.004 : 0.001) + grazerSuppression;
     greenWater = clamp(greenWater - clearGreen * dt, 0, 1);
     if (input.no3 < 14) {

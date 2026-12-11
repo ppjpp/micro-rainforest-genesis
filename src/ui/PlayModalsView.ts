@@ -1124,11 +1124,21 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
       list.className = 'wonders-grid';
       for (const fl of FLORA_GUIDE_CATALOG) {
         const count = ctx.cuttingsBasket[fl.id] || 0;
+        const isInTank =
+          fl.id === 'moss'
+            ? ctx.session.playMossStrokes > 0 || ctx.world.recipe.starterFlora.indexOf('carpet') !== -1
+            : fl.id === 'bromeliad'
+              ? ctx.eco.hasBromeliad
+              : fl.id === 'orchid'
+                ? ctx.eco.hasDendrobium
+                : fl.id === 'fern_vine'
+                  ? ctx.eco.vines.length > 0
+                  : ctx.eco.stems.some((s) => s.species === fl.id);
         const item = document.createElement('div');
-        item.className = `wonder-item${count > 0 ? ' unlocked' : ''}`;
+        item.className = `wonder-item${count > 0 || isInTank ? ' unlocked' : ''}`;
         const ft = document.createElement('div');
         ft.className = 'wonder-title';
-        ft.textContent = count > 0 ? `${fl.name} · 篮存 ${count}` : fl.name;
+        ft.textContent = count > 0 ? `${fl.name} · 篮存 ${count}` : isInTank ? `${fl.name} · 在缸中` : fl.name;
         const fh = document.createElement('div');
         fh.className = 'wonder-hint';
         fh.textContent = `${fl.ecoTags.slice(0, 2).join(' / ')} · 吸氮 ${fl.nitrateUptake}`;

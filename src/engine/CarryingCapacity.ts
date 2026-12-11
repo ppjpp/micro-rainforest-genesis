@@ -66,6 +66,18 @@ export const DIURNAL_FAUNA_IDS: readonly string[] = [
   'stiphodon_goby',
 ];
 
+export const FAUNA_BASELINE_COUNTS: Record<string, number> = {
+  shrimp: 6,
+  snail: 2,
+  tetra: 10,
+  glow_limpet: 3,
+  vampire_crab: 1,
+  stiphodon_goby: 1,
+  cobalt_frog: 1,
+  golden_frog: 1,
+  fire_newt: 1,
+};
+
 export const CHALLENGE_GRACE_DURATION_SEC = 180; // 1 eco-day
 export const CHALLENGE_CASUALTY_STRESS_SEC = 60;
 export const MAX_AMMONIA_MGL = 10.0;
@@ -95,6 +107,7 @@ export function computeFloraBiomassU(params: {
 }): number {
   const uptakeBySpecies: Record<string, number> = {
     rotala: 1.6,
+    ludwigia: 1.35,
     vallisneria: 1.25,
     anubias: 0.65,
     marimo: 0.55,
@@ -126,6 +139,40 @@ export function splitFaunaLoad(faunaIds: readonly string[]): {
     const id = faunaIds[i];
     const w = FAUNA_LOAD_WEIGHTS[id] ?? 0;
     if (w <= 0) continue;
+    if (DIURNAL_FAUNA_IDS.indexOf(id) !== -1) {
+      diurnalLoad += w;
+    } else {
+      nocturnalLoad += w;
+    }
+  }
+  return {
+    diurnalLoad: Math.round(diurnalLoad * 100) / 100,
+    nocturnalLoad: Math.round(nocturnalLoad * 100) / 100,
+    totalLoad: Math.round((diurnalLoad + nocturnalLoad) * 100) / 100,
+  };
+}
+
+/**
+ * Splits active fauna load by individual population counts so breeding adds load
+ * and casualties immediately relieve bioload.
+ */
+export function splitFaunaLoadByCounts(counts: Record<string, number>): {
+  diurnalLoad: number;
+  nocturnalLoad: number;
+  totalLoad: number;
+} {
+  let diurnalLoad = 0;
+  let nocturnalLoad = 0;
+  const keys = Object.keys(counts);
+  for (let i = 0; i < keys.length; i++) {
+    const id = keys[i];
+    const cnt = Math.max(0, Math.floor(Number.isFinite(counts[id]) ? counts[id] : 0));
+    if (cnt <= 0) continue;
+    const baseW = FAUNA_LOAD_WEIGHTS[id] ?? 0;
+    if (baseW <= 0) continue;
+    const baseCnt = FAUNA_BASELINE_COUNTS[id] ?? 1;
+    const scale = cnt <= baseCnt ? cnt / baseCnt : 1 + 0.65 * ((cnt - baseCnt) / baseCnt);
+    const w = baseW * scale;
     if (DIURNAL_FAUNA_IDS.indexOf(id) !== -1) {
       diurnalLoad += w;
     } else {
@@ -306,16 +353,29 @@ export function stepCarryingCapacity(
   let no3Delta = 0;
   let greenWaterDelta = 0;
   let whiteMoldDelta = 0;
+  const bioOx = nextDo >= 4.0
+    ? 0.015 * Math.max(0.4, mBio) * clamp((nextDo - 3.5) / 2.5, 0.25, 1.0)
+    : 0;
 
   if (isProtected) {
     protElapsed += dt;
-    // Sanctuary & grace NEVER auto-clean greenWater or whiteMold; only cap runaway NH3 at 1.2 while overloaded
+    // Sanctuary & grace NEVER auto-clean greenWater or whiteMold; cap runaway NH3 at 1.2 while overloaded,
+    // while allowing aerobic nitrification to clear NH3 once overload subsides.
     if (overloaded) {
       const drho = Math.max(0, loadRatio - 1.05);
-      nh3Delta = nh3 < 1.2 ? Math.min(1.2 - nh3, 0.012 * drho * dt) : 0;
+      if (drho > 0) {
+        const netRate = 0.016 * drho - bioOx * 0.35;
+        if (netRate >= 0) {
+          nh3Delta = nh3 < PROTECTED_AMMONIA_CAP ? Math.min(PROTECTED_AMMONIA_CAP - nh3, netRate * dt) : 0;
+        } else {
+          nh3Delta = -Math.min(nh3, -netRate * dt);
+        }
+      } else {
+        nh3Delta = -Math.min(nh3, bioOx * dt);
+      }
       no3Delta = 0.16 * drho * dt;
     } else {
-      nh3Delta = -Math.min(nh3, 0.015 * Math.max(0.4, mBio) * dt);
+      nh3Delta = -Math.min(nh3, bioOx * dt);
     }
     stressSec = Math.max(0, stressSec - dt * 2);
 
@@ -336,10 +396,11 @@ export function stepCarryingCapacity(
   } else {
     if (overloaded) {
       const drho = Math.max(0, loadRatio - 1.05);
-      nh3Delta = 0.018 * drho * dt;
+      const netRate = 0.018 * drho - bioOx * 0.45;
+      nh3Delta = netRate >= 0 ? netRate * dt : -Math.min(nh3, -netRate * dt);
       no3Delta = 0.22 * drho * dt;
     } else {
-      nh3Delta = -Math.min(nh3, 0.015 * Math.max(0.4, mBio) * dt);
+      nh3Delta = -Math.min(nh3, bioOx * dt);
     }
 
     if (!input.sanctuaryLock) {

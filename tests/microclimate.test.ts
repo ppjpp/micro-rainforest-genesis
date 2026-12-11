@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { stepMicroClimate, type MicroClimateInput } from '../src/engine/MicroClimateLoop';
+import { stepMicroClimate, stepNitrateBalance, type MicroClimateInput } from '../src/engine/MicroClimateLoop';
 
 function makeBaseInput(overrides: Partial<MicroClimateInput> = {}): MicroClimateInput {
   return {
@@ -95,5 +95,35 @@ describe('MicroClimateLoop crisis evolution & F2 mutations', () => {
     expect(res.newlyUnlockedMutations).not.toContain('shrimp_goldback');
     expect(res.newlyUnlockedMutations).toContain('rotala_crimson');
     expect(res.newlyUnlockedMutations).toContain('frog_starlight');
+  });
+
+  it('converges NO3 to an interior steady state and lets greenWater draw down excess nitrate', () => {
+    let no3 = 8;
+    for (let i = 0; i < 600; i++) {
+      no3 = stepNitrateBalance(no3, {
+        bioloadU: 6.0,
+        floraBiomassU: 7.0,
+        pruneVitality: 1.0,
+        dtSec: 5,
+      });
+    }
+    expect(no3).toBeGreaterThan(10);
+    expect(no3).toBeLessThan(35);
+
+    const withGreen = stepNitrateBalance(60, {
+      bioloadU: 5.0,
+      floraBiomassU: 4.0,
+      pruneVitality: 1.0,
+      greenWater: 0.8,
+      dtSec: 10,
+    });
+    const withoutGreen = stepNitrateBalance(60, {
+      bioloadU: 5.0,
+      floraBiomassU: 4.0,
+      pruneVitality: 1.0,
+      greenWater: 0,
+      dtSec: 10,
+    });
+    expect(withGreen).toBeLessThan(withoutGreen);
   });
 });

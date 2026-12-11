@@ -884,6 +884,63 @@ export class HD2DRenderer {
       return;
     }
 
+    if (p.species === 'ludwigia') {
+      // Broad opposite oval leaves: olive-emerald upper face + wine-crimson underside & copper-red crown
+      const fadedL = this.eco.rotalaRedness < 0.38;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i];
+        const b = pts[i + 1];
+        const prog = i / Math.max(1, pts.length - 1);
+        const stemX = Math.round((a.x + b.x) * 0.5);
+        const stemY = Math.round((a.y + b.y) * 0.5);
+        const span = prog > 0.8 ? 3 : 5;
+        const underCol = fadedL ? PALETTE.foliage.shadow : prog < 0.3 ? '#4c262b' : '#7b2534';
+        const topCol =
+          agedTips && prog > 0.68
+            ? '#b8b15e'
+            : fadedL
+              ? prog < 0.45
+                ? PALETTE.foliage.dark
+                : PALETTE.foliage.mid
+              : prog < 0.38
+                ? PALETTE.foliage.mid
+                : prog < 0.72
+                  ? '#5c8c42'
+                  : '#b8463e';
+        const highlightCol =
+          agedTips && prog > 0.68
+            ? '#d0c670'
+            : fadedL || prog < 0.55
+              ? PALETTE.foliage.lit
+              : '#e06c55';
+
+        // Stout reddish-olive central stem
+        ctx.fillStyle = fadedL ? PALETTE.foliage.shadow : '#61282c';
+        ctx.fillRect(stemX, Math.round(b.y), 1, Math.ceil(p.segLen));
+
+        // Opposite broad oval leaves (crimson underside + green/copper upper blade)
+        ctx.fillStyle = underCol;
+        ctx.fillRect(stemX - span, stemY + 1, span, 1);
+        ctx.fillRect(stemX + 1, stemY + 1, span, 1);
+
+        ctx.fillStyle = topCol;
+        ctx.fillRect(stemX - span, stemY - 1, span, 2);
+        ctx.fillRect(stemX + 1, stemY - 1, span, 2);
+
+        ctx.fillStyle = highlightCol;
+        ctx.fillRect(stemX - Math.max(1, span - 1), stemY - 1, Math.max(1, span - 2), 1);
+        ctx.fillRect(stemX + 2, stemY - 1, Math.max(1, span - 2), 1);
+
+        if (prog > 0.8) {
+          ctx.fillStyle = fadedL ? PALETTE.foliage.bright : '#c94a3f';
+          ctx.fillRect(stemX - 2, Math.round(b.y) - 1, 5, 2);
+          ctx.fillStyle = agedTips ? '#d0c670' : fadedL ? PALETTE.foliage.rim : '#ee8266';
+          ctx.fillRect(stemX - 1, Math.round(b.y) - 2, 3, 1);
+        }
+      }
+      return;
+    }
+
     // Layered HD-2D coral-crimson Rotala whorls: dark back-layer leaves + vibrant front opposing leaflets + glowing crown bud
     const faded = this.eco.rotalaRedness < 0.45;
     for (let i = 0; i < pts.length - 1; i++) {

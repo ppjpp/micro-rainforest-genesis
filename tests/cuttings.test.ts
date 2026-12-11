@@ -40,7 +40,7 @@ function makeTestEco(): EcosystemEngine {
 describe('CuttingsMarket', () => {
   it('provides at least 8 flora guide entries with lookup support', () => {
     expect(FLORA_GUIDE_CATALOG.length).toBeGreaterThanOrEqual(8);
-    expect(PLANTABLE_CUTTING_SPECIES).toEqual(['rotala', 'vallisneria', 'anubias', 'fern_vine']);
+    expect(PLANTABLE_CUTTING_SPECIES).toEqual(['rotala', 'ludwigia', 'vallisneria', 'anubias', 'fern_vine']);
     const rotala = getFloraGuideEntry('rotala');
     expect(rotala).toBeDefined();
     expect(rotala?.name).toBe('红宫廷');

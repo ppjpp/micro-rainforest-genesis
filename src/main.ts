@@ -115,6 +115,7 @@ import {
   computeFloraBiomassU,
   createCarryingCapacityState,
   splitFaunaLoad,
+  splitFaunaLoadByCounts,
   stepCarryingCapacity,
 } from './engine/CarryingCapacity';
 import {
@@ -1609,7 +1610,7 @@ function bootstrap(): void {
     }
 
     const effNo3 = Math.max(2, Math.round(session.statefulNo3));
-    const loadSplitNow = splitFaunaLoad(eco.getActiveFaunaSpeciesIds());
+    const loadSplitNow = splitFaunaLoadByCounts(getSpeciesCountsMap());
     const wallEcoNow = computeBackWallEcoModifiers(world.backWallStyle, world.upperWaterStyle, wallPlants);
 
     return {
@@ -2604,6 +2605,7 @@ function bootstrap(): void {
       } else {
         const opts: Array<{ id: PlantChoice; label: string; unlimited?: boolean }> = [
           { id: 'rotala', label: '🌿 红宫廷' },
+          { id: 'ludwigia', label: '🍁 红丁香' },
           { id: 'vallisneria', label: '🌾 苦草' },
           { id: 'anubias', label: '🍀 小水榕' },
           { id: 'fern_vine', label: '🪴 垂吊藤' },
@@ -3392,6 +3394,7 @@ function bootstrap(): void {
         microCrises.duckweedCover = Math.min(microCrises.duckweedCover, eco.duckweedCover);
         const spNames: Record<string, string> = {
           rotala: '红宫廷',
+          ludwigia: '红丁香',
           vallisneria: '苦草',
           anubias: '小水榕',
           marimo: '绿藻球',
@@ -4264,7 +4267,7 @@ function bootstrap(): void {
           mossCoverage: mossCovNow,
           epiphyteCount: epiCount,
         });
-        const faunaSplit = splitFaunaLoad(eco.getActiveFaunaSpeciesIds());
+        const faunaSplit = splitFaunaLoadByCounts(speciesCountsNow);
         const lightFactor = lighting === 'night' ? 0.05 : lighting === 'dusk' ? 0.45 : 1.0;
         stepWallFloraGrowth(wallPlants, eco.humidityPct, lightFactor, wallEco.wallGrowthMultiplier, evalDt);
         const anaerobicRatio = chemNow.thinDrainageCount / 16;
@@ -4302,13 +4305,6 @@ function bootstrap(): void {
           eco.nitriteLevel,
           session.carryingState.dissolvedO2
         );
-        if (capRes.greenWaterDelta !== 0) {
-          microCrises.greenWater = Math.max(0, Math.min(1, microCrises.greenWater + capRes.greenWaterDelta));
-        }
-        if (capRes.whiteMoldDelta !== 0) {
-          const moldAdj = capRes.whiteMoldDelta > 0 ? capRes.whiteMoldDelta * wallEco.moldMultiplier : capRes.whiteMoldDelta;
-          microCrises.whiteMold = Math.max(0, Math.min(1, microCrises.whiteMold + moldAdj));
-        }
         if (capRes.casualtyTriggered) {
           const cas = eco.applyGracefulCasualty();
           if (cas) showToast(cas.message);
@@ -4327,6 +4323,7 @@ function bootstrap(): void {
             floraBiomassU: floraU + wallEco.wallFloraBiomassU,
             pruneVitality: eco.pruneVitality,
             detritusNo3PerSec: Math.max(0, capRes.no3Delta) / Math.max(0.1, evalDt),
+            greenWater: microCrises.greenWater,
             dtSec: evalDt,
           }) + dissolvedNo3
         );

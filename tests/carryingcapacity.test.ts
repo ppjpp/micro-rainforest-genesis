@@ -6,8 +6,10 @@ import {
   computeFloraBiomassU,
   createCarryingCapacityState,
   splitFaunaLoad,
+  splitFaunaLoadByCounts,
   stepCarryingCapacity,
   type CarryingCapacityInput,
+  type CarryingCapacityState,
 } from '../src/engine/CarryingCapacity';
 
 function makeInput(overrides: Partial<CarryingCapacityInput> = {}): CarryingCapacityInput {
@@ -277,5 +279,45 @@ describe('CarryingCapacity dynamic closed-loop & emergency protection', () => {
       overloaded: false,
     };
     expect(canIntroduceFauna(tightFitState, 6.5, 0.5, true).ok).toBe(true);
+  });
+
+  it('scales bioload by individual counts so breeding adds load and casualties relieve load', () => {
+    const base = splitFaunaLoadByCounts({ shrimp: 6, tetra: 10 });
+    expect(base.totalLoad).toBe(1.5);
+
+    const bred = splitFaunaLoadByCounts({ shrimp: 14, tetra: 10 });
+    expect(bred.totalLoad).toBeGreaterThan(1.8);
+
+    const afterCasualty = splitFaunaLoadByCounts({ shrimp: 6, tetra: 9 });
+    expect(afterCasualty.totalLoad).toBeLessThan(1.5);
+  });
+
+  it('allows biofilter nitrification to clear NH3 from 1.2 and auto-unlock protection once overload subsides', () => {
+    let state: CarryingCapacityState = {
+      ...createCarryingCapacityState(8.5, 7.2),
+      overloaded: true,
+      protected: true,
+      protectionSource: 'sanctuary',
+    };
+    let nh3 = 1.2;
+    let unlocked = false;
+    for (let sec = 1; sec <= 150; sec++) {
+      const res = stepCarryingCapacity(
+        state,
+        makeInput({
+          diurnalLoad: 2.5,
+          nocturnalLoad: 2.0,
+          bioMaturity: 0.9,
+          ammonia: nh3,
+        }),
+        1
+      );
+      state = res.nextState;
+      nh3 = Math.max(0, nh3 + res.nh3Delta);
+      if (res.protectionJustEnded) unlocked = true;
+    }
+    expect(nh3).toBeLessThanOrEqual(0.25);
+    expect(unlocked).toBe(true);
+    expect(state.protected).toBe(false);
   });
 });
