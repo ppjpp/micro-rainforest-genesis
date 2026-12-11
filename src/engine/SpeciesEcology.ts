@@ -172,9 +172,12 @@ export function getSpeciesAppetite(state: SpeciesEcologyState, speciesId: string
 export function feedSpeciesSatiety(
   state: SpeciesEcologyState,
   speciesId: string,
-  foodType: 'pellet' | 'fly'
+  foodType: 'pellet' | 'fly',
+  speciesCount = 1
 ): SpeciesEcologyState {
-  const gain = foodType === 'fly' ? FLY_SATIETY_GAIN : PELLET_SATIETY_GAIN;
+  const baseGain = foodType === 'fly' ? FLY_SATIETY_GAIN : PELLET_SATIETY_GAIN;
+  const effectiveCount = Math.max(1, Math.min(12, Math.round(Number.isFinite(speciesCount) ? speciesCount : 1)));
+  const gain = baseGain / effectiveCount;
   const cur = getSpeciesSatiety(state, speciesId);
   const nextSat = clamp(cur + gain, 0, 100);
   return {

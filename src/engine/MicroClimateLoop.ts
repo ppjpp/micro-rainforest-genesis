@@ -189,7 +189,7 @@ export function stepMicroClimate(input: MicroClimateInput): MicroClimateResult {
     if (
       !existing.has('tetra_neon_glow') &&
       (input.tetraCount ?? 0) >= 6 &&
-      input.doMgL >= 7.5 &&
+      input.doMgL >= 6.8 &&
       (input.lighting === 'night' || input.lighting === 'dusk')
     ) {
       newlyUnlockedMutations.push('tetra_neon_glow');

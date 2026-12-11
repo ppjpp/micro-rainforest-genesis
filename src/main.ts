@@ -4194,17 +4194,19 @@ function bootstrap(): void {
         }
 
         // Species ecological roles & satiety loop
+        const speciesCountsNow = getSpeciesCountsMap();
         if (eco.eatenFeedEvents.length > 0) {
           const fedList = eco.eatenFeedEvents.splice(0, eco.eatenFeedEvents.length);
           for (let i = 0; i < fedList.length; i++) {
+            const sp = fedList[i].species;
             session.speciesEcoState = feedSpeciesSatiety(
               session.speciesEcoState,
-              fedList[i].species,
-              fedList[i].foodType
+              sp,
+              fedList[i].foodType,
+              speciesCountsNow[sp] ?? 1
             );
           }
         }
-        const speciesCountsNow = getSpeciesCountsMap();
         const ecoStep = stepSpeciesEcology(
           session.speciesEcoState,
           {

@@ -177,19 +177,18 @@ describe('Freshwater Bioluminescent Species: glow_limpet (夜光溪螺) & F2 tet
     expect(eco.glowLimpets[0].glowBoost).toBe(1.0);
   });
 
-  it('unlocks F2 tetra_neon_glow under sweet-spot nocturnal conditions and resolves its sprite and label', () => {
+  it('unlocks F2 tetra_neon_glow under realistic nocturnal DO (>= 6.8) and blocks below threshold', () => {
     expect(translateMutationTag('tetra_neon_glow')).toContain('霓虹荧光');
     expect(getHiDefFaunaAsset('tetra', 0, 'tetra_neon_glow')).toBe(HID_TETRA_NEON_GLOW_A);
 
-    const res = stepMicroClimate({
+    const baseInput = {
       dtSec: 1,
       simDay: 8,
       humidityPct: 80,
       tempC: 24,
       nh3: 0.02,
       no3: 10,
-      doMgL: 8.2,
-      lighting: 'night',
+      lighting: 'night' as const,
       fanActive: false,
       hasSpringtail: true,
       shrimpCount: 4,
@@ -200,9 +199,14 @@ describe('Freshwater Bioluminescent Species: glow_limpet (夜光溪螺) & F2 tet
       currentCrises: { whiteMold: 0, greenWater: 0, duckweedCover: 0.2, planaria: 0 },
       sanctuaryLock: false,
       sweetSpotStreakDays: 3,
-      unlockedMutations: [],
+      unlockedMutations: [] as string[],
       hasCareMomentum: true,
-    });
-    expect(res.newlyUnlockedMutations).toContain('tetra_neon_glow');
+    };
+
+    const unlocked = stepMicroClimate({ ...baseInput, doMgL: 7.0 });
+    expect(unlocked.newlyUnlockedMutations).toContain('tetra_neon_glow');
+
+    const blocked = stepMicroClimate({ ...baseInput, doMgL: 6.4 });
+    expect(blocked.newlyUnlockedMutations).not.toContain('tetra_neon_glow');
   });
 });

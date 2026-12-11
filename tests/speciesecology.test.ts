@@ -364,4 +364,20 @@ describe('Species Ecology Closed-Loop Contract', () => {
     }
     expect(eco.eatenFeedEvents.some((ev) => ev.species === 'snail')).toBe(true);
   });
+
+  it('scales per-pellet satiety gain by species population count so a school of fish does not hit 100% in one feed', () => {
+    let state = createSpeciesEcologyState(['tetra'], 25);
+    // 1 feed tap drops 4 pellets; for a school of 10 tetras, eating all 4 raises average satiety gradually
+    for (let i = 0; i < 4; i++) {
+      state = feedSpeciesSatiety(state, 'tetra', 'pellet', 10);
+    }
+    const afterOneFeed = getSpeciesSatiety(state, 'tetra');
+    expect(afterOneFeed).toBeGreaterThan(35);
+    expect(afterOneFeed).toBeLessThan(50);
+
+    // Solitary frog (count=1) still gets full per-fly gain
+    let frogState = createSpeciesEcologyState(['cobalt_frog'], 25);
+    frogState = feedSpeciesSatiety(frogState, 'cobalt_frog', 'fly', 1);
+    expect(getSpeciesSatiety(frogState, 'cobalt_frog')).toBe(70);
+  });
 });
