@@ -155,7 +155,7 @@ import { GenesisController } from './genesis/GenesisController';
 import { getStep7EvolutionAct, type CyclingHistoryPoint, type CyclingSnapshot } from './genesis/CyclingEngine';
 import { EcosystemEngine, type StemSpecies } from './pixel/EcosystemEngine';
 import { HD2DRenderer, type CameraPreset, type PostcardFormat, type PostcardMeta } from './pixel/HD2DRenderer';
-import { WORLD_H, WORLD_W, resolveAutoLightingPreset, type LightingPreset } from './pixel/palette';
+import { WORLD_H, WORLD_W, resolveGameDayLightingPreset, type LightingPreset } from './pixel/palette';
 import { createFaunaPortraitElement } from './pixel/HiDefFaunaSprites';
 import { bakeWorld, paintMossCluster, type BakedWorld } from './pixel/WorldBaker';
 import {
@@ -2056,7 +2056,7 @@ function bootstrap(): void {
 
     lightingAuto = Boolean(payload.ecoState.lightingAuto);
     lighting = lightingAuto
-      ? resolveAutoLightingPreset(new Date())
+      ? resolveGameDayLightingPreset(simDay)
       : payload.ecoState.light <= 5
         ? 'night'
         : payload.ecoState.light <= 45
@@ -2561,7 +2561,7 @@ function bootstrap(): void {
       lightQuickBtn.className = `icon-pill${lightingAuto || lighting !== 'day' ? ' active' : ''}`;
       const periodCnNow = lighting === 'day' ? '日光' : lighting === 'dusk' ? '暮色' : '萤夜';
       lightQuickBtn.title = lightingAuto
-        ? `切换光影（当前：自动 · ${periodCnNow}）`
+        ? `切换光影（当前：自动昼夜 · ${periodCnNow}）`
         : `切换光影（当前：${periodCnNow}）`;
       setIconLabel(
         lightQuickBtn,
@@ -2580,7 +2580,7 @@ function bootstrap(): void {
           lighting = 'night';
         } else {
           lightingAuto = true;
-          lighting = resolveAutoLightingPreset(new Date());
+          lighting = resolveGameDayLightingPreset(simDay);
         }
         eco.lighting = lighting;
         eqController.setLightPct(lighting === 'night' ? 8 : lighting === 'dusk' ? 40 : 75);
@@ -2589,7 +2589,7 @@ function bootstrap(): void {
         }
         if (lightingAuto) {
           const pCn = lighting === 'day' ? '日光' : lighting === 'dusk' ? '暮色' : '萤夜';
-          showToast(`🕒 已切至自动光影（按当前时间：${pCn}）`);
+          showToast(`🕒 已切至自动昼夜（随游戏时间流转 · ${pCn}）`);
         } else {
           showToast(lighting === 'day' ? '☀️ 已切至日光漫射' : lighting === 'dusk' ? '🌅 已切至暮色柔光' : '🌙 已切至萤夜荧光');
         }
@@ -4266,7 +4266,7 @@ function bootstrap(): void {
         const evalDt = microEvalAccum;
         microEvalAccum = 0;
         if (lightingAuto) {
-          const autoPreset = resolveAutoLightingPreset(new Date());
+          const autoPreset = resolveGameDayLightingPreset(simDay);
           if (autoPreset !== lighting) {
             lighting = autoPreset;
             eco.lighting = lighting;
@@ -4297,7 +4297,10 @@ function bootstrap(): void {
         const wallEco = computeBackWallEcoModifiers(world.backWallStyle, world.upperWaterStyle, wallPlants);
         waterTempC = eqEnv.nextState.tempC;
         if (!eco.isMisting && !eco.isFanning) {
-          const rawHumDelta = wMod.humidityDelta * 0.04 + (eqEnv.nextState.humidityPct - eco.humidityPct) * 0.15;
+          const diurnalHumDelta =
+            lighting === 'night' ? 0.03 * evalDt : lighting === 'day' ? -0.02 * evalDt : 0;
+          const rawHumDelta =
+            wMod.humidityDelta * 0.04 + (eqEnv.nextState.humidityPct - eco.humidityPct) * 0.15 + diurnalHumDelta;
           const adjHumDelta = rawHumDelta < 0 ? rawHumDelta * wallEco.humidityEvapMultiplier : rawHumDelta;
           eco.humidityPct = Math.max(35, Math.min(99, eco.humidityPct + adjHumDelta));
         }
@@ -4322,7 +4325,8 @@ function bootstrap(): void {
         } else if (evStep.justExpired) {
           renderHud();
         }
-        const effTempC = waterTempC + evStep.effects.tempDeltaC;
+        const diurnalTempDelta = lighting === 'day' ? 0.4 : lighting === 'night' ? -0.6 : 0;
+        const effTempC = waterTempC + evStep.effects.tempDeltaC + diurnalTempDelta;
         eco.waterTempC = effTempC;
         if (evStep.effects.humidityDeltaPerSec !== 0) {
           eco.humidityPct = Math.max(35, Math.min(99, eco.humidityPct + evStep.effects.humidityDeltaPerSec * evalDt));
@@ -4700,10 +4704,15 @@ function bootstrap(): void {
             }
             return best;
           };
+          const frogGenReady = (rec: HeroRecord | undefined): boolean => {
+            if (!rec || !canBreedNextGeneration(rec)) return false;
+            const reqGap = rec.gen === 0 ? 10 : rec.gen === 1 ? 16 : 22;
+            return simDay - rec.bornDay >= reqGap;
+          };
           const rawCobaltParent = hasCobaltInTank ? latestBySp('cobalt_dart') : undefined;
           const rawGoldenParent = hasGoldenInTank ? latestBySp('golden_dart') : undefined;
-          const cobaltParent = rawCobaltParent && canBreedNextGeneration(rawCobaltParent) ? rawCobaltParent : undefined;
-          const goldenParent = rawGoldenParent && canBreedNextGeneration(rawGoldenParent) ? rawGoldenParent : undefined;
+          const cobaltParent = frogGenReady(rawCobaltParent) ? rawCobaltParent : undefined;
+          const goldenParent = frogGenReady(rawGoldenParent) ? rawGoldenParent : undefined;
           let parentBio: HeroRecord | undefined;
           if (cobaltParent && goldenParent) {
             parentBio =
@@ -4760,7 +4769,8 @@ function bootstrap(): void {
               latestShrimp = b;
             }
           }
-          if (latestShrimp && canBreedNextGeneration(latestShrimp) && simDay - latestShrimp.bornDay >= 6) {
+          const shrimpReqGap = latestShrimp ? (latestShrimp.gen === 0 ? 10 : latestShrimp.gen === 1 ? 16 : 22) : 10;
+          if (latestShrimp && canBreedNextGeneration(latestShrimp) && simDay - latestShrimp.bornDay >= shrimpReqGap) {
             const shrimpMut =
               mutationsUnlocked.find((m) => (m === 'shrimp_snow' || m === 'shrimp_goldback') && m !== latestShrimp.mutationTag) ??
               mutationsUnlocked.find((m) => m === 'shrimp_goldback' || m === 'shrimp_snow');
@@ -4786,21 +4796,32 @@ function bootstrap(): void {
             { countKey: 'vampire_crab', bioSp: 'vampire_crab' },
             { countKey: 'fire_newt', bioSp: 'fire_newt' },
           ];
+          const steadySpSet = new Set(breedCandidates.map((c) => c.bioSp));
+          let lastSteadyBornDay = -99;
+          for (let bi = 0; bi < heroBios.length; bi++) {
+            const b = heroBios[bi];
+            if (b.gen > 0 && steadySpSet.has(b.species) && b.bornDay > lastSteadyBornDay) {
+              lastSteadyBornDay = b.bornDay;
+            }
+          }
           let pickedParent: HeroRecord | null = null;
           let pickedMut: string | undefined;
-          for (let ci = 0; ci < breedCandidates.length; ci++) {
-            const cand = breedCandidates[ci];
-            if ((speciesCountsNow[cand.countKey] ?? 0) <= 0) continue;
-            let latest: HeroRecord | undefined;
-            for (let bi = 0; bi < heroBios.length; bi++) {
-              if (heroBios[bi].species === cand.bioSp && (!latest || heroBios[bi].gen > latest.gen)) {
-                latest = heroBios[bi];
+          if (simDay - lastSteadyBornDay >= 2.5) {
+            for (let ci = 0; ci < breedCandidates.length; ci++) {
+              const cand = breedCandidates[ci];
+              if ((speciesCountsNow[cand.countKey] ?? 0) <= 0) continue;
+              let latest: HeroRecord | undefined;
+              for (let bi = 0; bi < heroBios.length; bi++) {
+                if (heroBios[bi].species === cand.bioSp && (!latest || heroBios[bi].gen > latest.gen)) {
+                  latest = heroBios[bi];
+                }
               }
-            }
-            if (!latest || !canBreedNextGeneration(latest) || simDay - latest.bornDay < 10) continue;
-            if (!pickedParent || latest.gen < pickedParent.gen) {
-              pickedParent = latest;
-              pickedMut = cand.mutId && mutationsUnlocked.indexOf(cand.mutId) !== -1 ? cand.mutId : undefined;
+              const reqGap = latest ? (latest.gen === 0 ? 10 : latest.gen === 1 ? 16 : 20) : 10;
+              if (!latest || !canBreedNextGeneration(latest) || simDay - latest.bornDay < reqGap) continue;
+              if (!pickedParent || latest.gen < pickedParent.gen) {
+                pickedParent = latest;
+                pickedMut = cand.mutId && mutationsUnlocked.indexOf(cand.mutId) !== -1 ? cand.mutId : undefined;
+              }
             }
           }
           if (pickedParent) {

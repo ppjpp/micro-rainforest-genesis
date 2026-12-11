@@ -212,22 +212,22 @@ export function createEmptyWonderEvalSnapshot(): WonderEvalSnapshot {
 function matchesWonder(id: string, s: WonderEvalSnapshot): boolean {
   switch (id) {
     case 'W01':
-      return s.simDay >= 3 && s.tongueCatchCount >= 6 && s.healthScore >= 84;
+      return s.simDay >= 4 && s.tongueCatchCount >= 6 && s.healthScore >= 84;
     case 'W02':
       return s.simDay >= 2 && s.trapSnapCount >= 4;
     case 'W03':
-      return s.simDay >= 3 && s.isNight && s.tetraCount >= 8 && s.dissolvedO2 >= 7.8 && s.waterClarity >= 0.85;
+      return s.simDay >= 11 && s.isNight && s.tetraCount >= 8 && s.dissolvedO2 >= 7.8 && s.waterClarity >= 0.85;
     case 'W04':
-      return s.simDay >= 3 && s.shrimpGrazingCount >= 24 && s.waterClarity >= 0.86;
+      return s.simDay >= 6 && s.shrimpGrazingCount >= 24 && s.waterClarity >= 0.86;
     case 'W05':
-      return s.simDay >= 4 && s.snailCount >= 1 && s.algaePct <= 4 && s.fogPct <= 5;
+      return s.simDay >= 13 && s.snailCount >= 1 && s.algaePct <= 4 && s.fogPct <= 5;
     case 'W06':
-      return s.simDay >= 4 && s.frogBathingCount >= 4 && s.humidityPct >= 80;
+      return s.simDay >= 16 && s.frogBathingCount >= 4 && s.humidityPct >= 80;
     case 'W07':
-      return s.simDay >= 4 && s.isNight && s.biolumSporeActive && s.fireflyCount >= 12 && s.humidityPct >= 78;
+      return s.simDay >= 26 && s.isNight && s.biolumSporeActive && s.fireflyCount >= 12 && s.humidityPct >= 78;
     case 'W08':
       return (
-        s.simDay >= 6 &&
+        s.simDay >= 44 &&
         !s.isNight &&
         s.morphoPerched &&
         s.humidityPct >= 82 &&
@@ -235,22 +235,22 @@ function matchesWonder(id: string, s: WonderEvalSnapshot): boolean {
         s.mossCoverage >= 0.6
       );
     case 'W09':
-      return s.simDay >= 3 && !s.isNight && s.plantBubbleCount >= 18 && s.dissolvedO2 >= 8.0;
+      return s.simDay >= 5 && !s.isNight && s.plantBubbleCount >= 18 && s.dissolvedO2 >= 8.0;
     case 'W10':
       return s.simDay >= 2 && s.isopodRollCount >= 5;
     case 'W11':
-      return s.simDay >= 4 && s.tanninLevel >= 0.52 && s.waterClarity >= 0.82 && s.healthScore >= 84;
+      return s.simDay >= 19 && s.tanninLevel >= 0.52 && s.waterClarity >= 0.82 && s.healthScore >= 84;
     case 'W12':
-      return s.simDay >= 5 && s.mossCoverage >= 0.8 && s.playMossTended && s.humidityPct >= 78;
+      return s.simDay >= 30 && s.mossCoverage >= 0.8 && s.playMossTended && s.humidityPct >= 78;
     case 'W13':
-      return s.simDay >= 3 && s.prunedCount >= 8 && s.healthScore >= 84;
+      return s.simDay >= 8 && s.prunedCount >= 8 && s.healthScore >= 84;
     case 'W14':
-      return s.simDay >= 4 && s.flowIntensity >= 1.35 && s.dissolvedO2 >= 8.6 && s.waterClarity >= 0.85;
+      return s.simDay >= 22 && s.flowIntensity >= 1.35 && s.dissolvedO2 >= 8.6 && s.waterClarity >= 0.85;
     case 'W15':
-      return s.simDay >= 7 && s.algaePct <= 2 && s.fogPct <= 2 && s.healthScore >= 92;
+      return s.simDay >= 52 && s.algaePct <= 2 && s.fogPct <= 2 && s.healthScore >= 92;
     case 'W16':
       return (
-        s.simDay >= 5 &&
+        s.simDay >= 35 &&
         s.genesisCompleted &&
         s.waterClarity >= 0.92 &&
         s.whiteMold <= 0.02 &&

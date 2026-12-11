@@ -179,21 +179,22 @@ export function stepMicroClimate(input: MicroClimateInput): MicroClimateResult {
   const newlyUnlockedMutations: string[] = [];
   const streakReady = (input.sweetSpotStreakDays ?? 0) >= 2;
   const careGate = input.hasCareMomentum !== false;
-  if (careGate && sweetSpotScore >= 82 && input.simDay >= 7 && streakReady) {
-    if (!existing.has('shrimp_goldback') && input.shrimpCount >= 4 && input.doMgL >= 7.8) {
+  if (careGate && sweetSpotScore >= 82 && input.simDay >= 12 && streakReady) {
+    if (!existing.has('shrimp_goldback') && input.simDay >= 12 && input.shrimpCount >= 4 && input.doMgL >= 7.8) {
       newlyUnlockedMutations.push('shrimp_goldback');
     }
     if (
-      !existing.has('shrimp_snow') &&
-      input.shrimpCount >= 4 &&
-      input.tempC <= 22.5 &&
-      input.no3 <= 14 &&
-      (input.tanninLevel ?? 0) <= 0.25
+      !existing.has('tetra_neon_glow') &&
+      input.simDay >= 18 &&
+      (input.tetraCount ?? 0) >= 6 &&
+      input.doMgL >= 6.8 &&
+      (input.lighting === 'night' || input.lighting === 'dusk')
     ) {
-      newlyUnlockedMutations.push('shrimp_snow');
+      newlyUnlockedMutations.push('tetra_neon_glow');
     }
     if (
       !existing.has('snail_ivory') &&
+      input.simDay >= 24 &&
       input.snailCount >= 1 &&
       input.no3 <= 18 &&
       input.nh3 <= 0.08 &&
@@ -204,6 +205,7 @@ export function stepMicroClimate(input: MicroClimateInput): MicroClimateResult {
     }
     if (
       !existing.has('rotala_crimson') &&
+      input.simDay >= 32 &&
       (input.rotalaCount === undefined || input.rotalaCount >= 1) &&
       (input.tanninLevel ?? 0) >= 0.35 &&
       input.nh3 <= 0.1
@@ -212,6 +214,7 @@ export function stepMicroClimate(input: MicroClimateInput): MicroClimateResult {
     }
     if (
       !existing.has('frog_starlight') &&
+      input.simDay >= 40 &&
       (input.frogCount === undefined || input.frogCount >= 1) &&
       (input.lighting === 'night' || (input.mossCoverage ?? 0) >= 0.5) &&
       input.humidityPct >= 75
@@ -219,12 +222,14 @@ export function stepMicroClimate(input: MicroClimateInput): MicroClimateResult {
       newlyUnlockedMutations.push('frog_starlight');
     }
     if (
-      !existing.has('tetra_neon_glow') &&
-      (input.tetraCount ?? 0) >= 6 &&
-      input.doMgL >= 6.8 &&
-      (input.lighting === 'night' || input.lighting === 'dusk')
+      !existing.has('shrimp_snow') &&
+      input.simDay >= 48 &&
+      input.shrimpCount >= 4 &&
+      input.tempC <= 22.5 &&
+      input.no3 <= 14 &&
+      (input.tanninLevel ?? 0) <= 0.25
     ) {
-      newlyUnlockedMutations.push('tetra_neon_glow');
+      newlyUnlockedMutations.push('shrimp_snow');
     }
   }
 

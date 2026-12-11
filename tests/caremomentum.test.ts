@@ -72,7 +72,7 @@ describe('CareMomentum hard gate, shrimp breeding, prune rating & rare highlight
   it('blocks F2 mutation unlocks in MicroClimateLoop when hasCareMomentum is false', () => {
     const baseInput = {
       dtSec: 1,
-      simDay: 8,
+      simDay: 60,
       humidityPct: 86,
       tempC: 24,
       nh3: 0.02,

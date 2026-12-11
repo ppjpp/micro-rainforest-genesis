@@ -470,7 +470,7 @@ export class HD2DRenderer {
     const ay = Math.round(Math.min(TANK_BOTTOM_Y - 12, floorA - 2));
     return {
       oto: { x: ox, y: oy },
-      amano: { x: ax, y: ay },
+      amano: this.eco.cyclingMaturity >= 0.92 ? { x: ax, y: ay } : null,
     };
   }
 
@@ -2216,11 +2216,19 @@ export class HD2DRenderer {
       const drawRareOto = () => {
         if (!rarePos.oto) return;
         const otoSig = this.getSignaturePose('otocinclus');
+        const facingRight = Math.cos(t * 0.45) > 0;
         const ox = rarePos.oto.x + otoSig.ox;
-        const oy = rarePos.oto.y + otoSig.oy;
+        const oy = rarePos.oto.y + otoSig.oy + Math.sin(t * 3.2) * 0.8;
         const otoHi = renderHiDefFaunaCanvas(HID_OTO_SWIM);
         if (otoHi) {
-          this.drawRareSpriteCanvas(ctx, otoHi, ox, oy, Math.cos(t * 0.45) > 0);
+          this.drawRareSpriteCanvas(ctx, otoHi, ox, oy, facingRight);
+          // Subtle translucent tail-flutter highlight & pearl belly shimmer
+          const tailX = Math.round(ox + (facingRight ? -7 : 7));
+          const tailY = Math.round(oy - 4 + Math.sin(t * 14) * 0.9);
+          ctx.fillStyle = 'rgba(218, 245, 242, 0.48)';
+          ctx.fillRect(tailX, tailY, 1, 2);
+          ctx.fillStyle = 'rgba(244, 252, 248, 0.32)';
+          ctx.fillRect(Math.round(ox - 2), Math.round(oy - 3), 4, 1);
         } else {
           const oto = this.getExtraSprite('oto', OTOCINCLUS);
           if (oto) ctx.drawImage(oto, ox - 6, oy - 5);
@@ -3251,31 +3259,47 @@ export class HD2DRenderer {
       const gf = hiGlass || this.getExtraSprite('glassFrog', GLASS_FROG, isStarGlass ? 'frog_starlight' : undefined);
       const gx = Math.round(p4.glassFrog.x + gfSig.ox);
       const gy = Math.round(p4.glassFrog.y + gfSig.oy);
+      // Soft translucent jade/crystal aura under the perched glass frog
+      const auraGrad = ctx.createRadialGradient(gx + 8, gy + 5, 1, gx + 8, gy + 5, 10);
+      auraGrad.addColorStop(0, isStarGlass ? 'rgba(150, 245, 255, 0.22)' : 'rgba(165, 255, 195, 0.22)');
+      auraGrad.addColorStop(1, 'rgba(165, 255, 195, 0)');
+      ctx.fillStyle = auraGrad;
+      ctx.beginPath();
+      ctx.arc(gx + 8, gy + 5, 10, 0, Math.PI * 2);
+      ctx.fill();
       if (gf) {
         ctx.save();
-        ctx.globalAlpha = 0.84;
+        ctx.globalAlpha = 0.88;
         ctx.drawImage(gf, gx, gy);
         ctx.restore();
       }
-      this.drawWetSpecular(ctx, gx + 4, gy + 3, 2, 0.7);
+      // Dewdrop specular highlights on translucent back & golden eyes
+      this.drawWetSpecular(ctx, gx + 4, gy + 3, 2, 0.65);
       if (this.eco.lightBlend > 1.25) {
-        ctx.fillStyle = 'rgba(220, 255, 200, 0.65)';
+        ctx.fillStyle = 'rgba(255, 246, 178, 0.72)';
         ctx.fillRect(gx + 4, gy + 1, 1, 1);
         ctx.fillRect(gx + 11, gy + 1, 1, 1);
       }
       if (this.eco.hasSpeciesHalo('glass_frog')) {
-        this.drawBreathingHalo(ctx, gx + 7, gy + 5, t, '132, 245, 255');
+        this.drawBreathingHalo(ctx, gx + 8, gy + 5, t, '132, 245, 255');
       }
-      // Translucent emerald venter rhythmic heartbeat glow
-      const hb = Math.sin(p4.glassFrog.heartbeatPhase * gfSig.heartPulseRate);
-      if (hb > 0.15) {
-        ctx.fillStyle = `rgba(255, 118, 152, ${(0.28 + hb * 0.28).toFixed(2)})`;
-        ctx.fillRect(gx + 6, gy + 4, 4, 3);
-        ctx.fillStyle = '#ff6b8b';
+      // Soft radial translucent heartbeat pulse inside the glass venter
+      const hb = Math.max(0, Math.sin(p4.glassFrog.heartbeatPhase * gfSig.heartPulseRate));
+      if (hb > 0.12) {
+        const pulseR = 2.6 + hb * 2.2;
+        const hbGrad = ctx.createRadialGradient(gx + 8, gy + 5.5, 0.3, gx + 8, gy + 5.5, pulseR);
+        hbGrad.addColorStop(0, `rgba(255, 110, 148, ${(0.52 + hb * 0.35).toFixed(2)})`);
+        hbGrad.addColorStop(0.55, `rgba(255, 138, 172, ${(0.22 + hb * 0.18).toFixed(2)})`);
+        hbGrad.addColorStop(1, 'rgba(255, 138, 172, 0)');
+        ctx.fillStyle = hbGrad;
+        ctx.beginPath();
+        ctx.arc(gx + 8, gy + 5.5, pulseR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = isStarGlass ? '#ff9ee8' : '#ff6b8d';
         ctx.fillRect(gx + 7, gy + 5, 2, 1);
       }
       if (gfSig.action) {
-        drawSignatureActionFx(ctx, gx + 7, gy + 9, gfSig.action, t);
+        drawSignatureActionFx(ctx, gx + 8, gy + 9, gfSig.action, t);
       }
     }
 

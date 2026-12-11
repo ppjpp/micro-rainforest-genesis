@@ -17,9 +17,9 @@ describe('WondersCatalog 18 eco-wonders evaluation', () => {
     }
   });
 
-  it('triggers W01, W15 (day 7+), W16, W17, W18 accurately and deduplicates alreadyUnlocked', () => {
+  it('triggers W01, W15 (day 52+), W16, W17, W18 accurately and deduplicates alreadyUnlocked', () => {
     const snap = createEmptyWonderEvalSnapshot();
-    snap.simDay = 7;
+    snap.simDay = 52;
     snap.tongueCatchCount = 6;
     snap.algaePct = 1;
     snap.fogPct = 1;
@@ -48,7 +48,7 @@ describe('WondersCatalog 18 eco-wonders evaluation', () => {
     expect(res.completionPct).toBe(Math.round((res.allUnlocked.length / 18) * 100));
   });
 
-  it('prevents Day-1/Day-2 bursts and staggers unlocks across Day 2 -> Day 5 -> Day 6+', () => {
+  it('prevents Day-1/Day-2 bursts and staggers unlocks across early -> mid -> late tank days', () => {
     const base = createEmptyWonderEvalSnapshot();
     base.simDay = 1;
     base.genesisCompleted = true;
@@ -83,20 +83,20 @@ describe('WondersCatalog 18 eco-wonders evaluation', () => {
     );
     expect(day2Active).toEqual(['W02', 'W10']);
 
-    // Day 5 unlocks W12 & W16 mastery, while 3-star W08 still waits for Day 6
-    const day5Ids = evaluateWonders({ ...base, simDay: 5 }, []).newlyUnlocked.map((w) => w.id);
-    expect(day5Ids).toContain('W12');
-    expect(day5Ids).toContain('W16');
-    expect(day5Ids).not.toContain('W08');
+    // Day 35 unlocks W12 & W16 mastery, while late 3-star W08 still waits for Day 44
+    const day35Ids = evaluateWonders({ ...base, simDay: 35 }, []).newlyUnlocked.map((w) => w.id);
+    expect(day35Ids).toContain('W12');
+    expect(day35Ids).toContain('W16');
+    expect(day35Ids).not.toContain('W08');
 
-    // Day 6 unlocks epic 3-star W08
-    const day6Ids = evaluateWonders({ ...base, simDay: 6 }, []).newlyUnlocked.map((w) => w.id);
-    expect(day6Ids).toContain('W08');
+    // Day 44 unlocks epic 3-star W08
+    const day44Ids = evaluateWonders({ ...base, simDay: 44 }, []).newlyUnlocked.map((w) => w.id);
+    expect(day44Ids).toContain('W08');
   });
 
   it('distinguishes day vs night wonders (W03, W07, W08)', () => {
     const daySnap = createEmptyWonderEvalSnapshot();
-    daySnap.simDay = 6;
+    daySnap.simDay = 44;
     daySnap.isNight = false;
     daySnap.morphoPerched = true;
     daySnap.humidityPct = 84;

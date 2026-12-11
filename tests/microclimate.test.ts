@@ -77,7 +77,7 @@ describe('MicroClimateLoop crisis evolution & F2 mutations', () => {
   it('unlocks F2 rare color-morph mutations when golden sweet-spot conditions are met', () => {
     const res = stepMicroClimate(
       makeBaseInput({
-        simDay: 12,
+        simDay: 42,
         sweetSpotStreakDays: 3,
         humidityPct: 82,
         tempC: 24,
@@ -130,7 +130,7 @@ describe('MicroClimateLoop crisis evolution & F2 mutations', () => {
   it('unlocks shrimp_snow in cool clear low-NO3 water and snail_ivory in warm tannin clean water', () => {
     const snowRes = stepMicroClimate(
       makeBaseInput({
-        simDay: 10,
+        simDay: 50,
         sweetSpotStreakDays: 3,
         tempC: 21.5,
         no3: 10,
@@ -142,7 +142,7 @@ describe('MicroClimateLoop crisis evolution & F2 mutations', () => {
 
     const ivoryRes = stepMicroClimate(
       makeBaseInput({
-        simDay: 10,
+        simDay: 26,
         sweetSpotStreakDays: 3,
         tempC: 24,
         no3: 12,
@@ -158,7 +158,7 @@ describe('MicroClimateLoop crisis evolution & F2 mutations', () => {
   it('enforces explicit streak and species gates for frog_starlight and rotala_crimson', () => {
     const noStreak = stepMicroClimate(
       makeBaseInput({
-        simDay: 12,
+        simDay: 42,
         humidityPct: 82,
         nh3: 0.02,
         no3: 10,
@@ -172,7 +172,7 @@ describe('MicroClimateLoop crisis evolution & F2 mutations', () => {
 
     const missingSpecies = stepMicroClimate(
       makeBaseInput({
-        simDay: 12,
+        simDay: 42,
         sweetSpotStreakDays: 3,
         humidityPct: 82,
         nh3: 0.02,

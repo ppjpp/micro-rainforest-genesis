@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveAutoLightingPreset, WORLD_H, WORLD_W } from '../src/pixel/palette';
+import { resolveAutoLightingPreset, resolveGameDayLightingPreset, WORLD_H, WORLD_W } from '../src/pixel/palette';
 import { SaveManager, SAVE_VERSION, type SaveSlotPayload } from '../src/save/SaveManager';
 import { createShowcaseRecipe } from '../src/pixel/WorldRecipe';
 import { FAUNA_LOAD_WEIGHTS, splitFaunaLoad } from '../src/engine/CarryingCapacity';
@@ -41,6 +41,13 @@ describe('Auto Day/Night Lighting Mode', () => {
     expect(resolveAutoLightingPreset(new Date(2026, 5, 1, 19, 29))).toBe('dusk');
     expect(resolveAutoLightingPreset(new Date(2026, 5, 1, 19, 30))).toBe('night');
     expect(resolveAutoLightingPreset(new Date(2026, 5, 1, 23, 45))).toBe('night');
+  });
+
+  it('cycles in-game day lighting cleanly through dawn -> day -> dusk -> night', () => {
+    expect(resolveGameDayLightingPreset(1.02)).toBe('dusk');
+    expect(resolveGameDayLightingPreset(1.25)).toBe('day');
+    expect(resolveGameDayLightingPreset(1.6)).toBe('dusk');
+    expect(resolveGameDayLightingPreset(1.8)).toBe('night');
   });
 
   it('registers auto_light icon and persists lightingAuto in SaveManager', () => {
@@ -183,7 +190,7 @@ describe('Freshwater Bioluminescent Species: glow_limpet (夜光溪螺) & F2 tet
 
     const baseInput = {
       dtSec: 1,
-      simDay: 8,
+      simDay: 20,
       humidityPct: 80,
       tempC: 24,
       nh3: 0.02,

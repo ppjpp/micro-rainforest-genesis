@@ -27,6 +27,26 @@ export function resolveAutoLightingPreset(date: Date = new Date()): LightingPres
   return 'night';
 }
 
+/**
+ * Resolves in-game simulated day progress (fractional part of simDay, 0..1)
+ * to a natural rainforest diurnal cycle (1 full game day = 3 real minutes):
+ * - 0.00 - 0.08 (晨曦) -> 'dusk'
+ * - 0.08 - 0.54 (日光) -> 'day'
+ * - 0.54 - 0.66 (暮色) -> 'dusk'
+ * - 0.66 - 1.00 (萤夜) -> 'night'
+ */
+export function resolveGameDayLightingPreset(simDay: number): LightingPreset {
+  const safeDay = Number.isFinite(simDay) ? simDay : 0;
+  const phase = ((safeDay % 1) + 1) % 1;
+  if (phase >= 0.08 && phase < 0.54) {
+    return 'day';
+  }
+  if (phase < 0.08 || (phase >= 0.54 && phase < 0.66)) {
+    return 'dusk';
+  }
+  return 'night';
+}
+
 export const PALETTE = {
   bg: {
     void: '#040a0b',
