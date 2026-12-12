@@ -1,3 +1,4 @@
+import { el as mkEl } from './ui/dom';
 import { AudioEngine } from './audio/AudioEngine';
 import { initLocale, onLocaleChange, t } from './i18n';
 import { createPlaySessionState, resetPlaySessionState } from './app/SessionState';
@@ -320,8 +321,7 @@ function bootstrap(): void {
   const renderer = new HD2DRenderer(mountEl, world, eco);
   renderer.setViewportMode('showcase');
 
-  const toast = document.createElement('div');
-  toast.className = 'toast-banner';
+  const toast = mkEl('div', 'toast-banner');
   stageShell.appendChild(toast);
   let toastTimer: number | null = null;
   let lastAmbientToastAt = 0;
@@ -383,8 +383,7 @@ function bootstrap(): void {
     toastTimer = window.setTimeout(() => toast.classList.remove('show'), durationMs);
   };
 
-  const impactCard = document.createElement('div');
-  impactCard.className = 'impact-card';
+  const impactCard = mkEl('div', 'impact-card');
   stageShell.appendChild(impactCard);
   let impactTimer: number | null = null;
   const showImpactCard = (
@@ -442,9 +441,7 @@ function bootstrap(): void {
     const iconEl = createIosIconElement(icon, size);
     if (iconEl) el.appendChild(iconEl);
     if (label) {
-      const span = document.createElement('span');
-      span.className = 'btn-lbl';
-      span.textContent = label;
+      const span = mkEl('span', 'btn-lbl', label);
       el.appendChild(span);
     }
   };
@@ -457,8 +454,7 @@ function bootstrap(): void {
     backdrop.addEventListener('click', (ev) => {
       if (ev.target === backdrop) onDismiss();
     });
-    const grabber = document.createElement('div');
-    grabber.className = 'ios-grabber';
+    const grabber = mkEl('div', 'ios-grabber');
     card.appendChild(grabber);
   };
   let showShowcaseSkip = false;
@@ -1010,14 +1006,10 @@ function bootstrap(): void {
       } else {
         cyclingDom.cyclingCausalEl.style.display = 'flex';
         cyclingDom.cyclingCausalEl.innerHTML = '';
-        const cTitle = document.createElement('div');
-        cTitle.className = 'causal-review-title';
-        cTitle.textContent = '📋 创世因果回顾';
+        const cTitle = mkEl('div', 'causal-review-title', '📋 创世因果回顾');
         cyclingDom.cyclingCausalEl.appendChild(cTitle);
         for (const note of snap.causalNotes) {
-          const item = document.createElement('div');
-          item.className = 'causal-review-item';
-          item.textContent = note;
+          const item = mkEl('div', 'causal-review-item', note);
           cyclingDom.cyclingCausalEl.appendChild(item);
         }
       }
@@ -2369,28 +2361,19 @@ function bootstrap(): void {
   };
 
   const renderShowcaseHud = () => {
-    const top = document.createElement('div');
-    top.className = 'hud-top';
+    const top = mkEl('div', 'hud-top');
 
     if (showShowcaseSkip) {
-      const badge = document.createElement('div');
-      badge.className = 'tank-badge';
-      const titleEl = document.createElement('div');
-      titleEl.className = 'tank-badge-title';
-      titleEl.textContent = '幽林秘瀑 · 第 42 日';
-      const subEl = document.createElement('div');
-      subEl.className = 'tank-badge-sub';
-      subEl.textContent = '示范生态缸序幕 · 00:00 / 00:26';
+      const badge = mkEl('div', 'tank-badge');
+      const titleEl = mkEl('div', 'tank-badge-title', '幽林秘瀑 · 第 42 日');
+      const subEl = mkEl('div', 'tank-badge-sub', '示范生态缸序幕 · 00:00 / 00:26');
       showcaseTimerEl = subEl;
       badge.appendChild(titleEl);
       badge.appendChild(subEl);
 
-      const actions = document.createElement('div');
-      actions.className = 'top-actions';
+      const actions = mkEl('div', 'top-actions');
 
-      const muteBtn = document.createElement('button');
-      muteBtn.id = 'btn-showcase-mute';
-      muteBtn.className = `icon-pill${audio.isMuted() ? '' : ' active'}`;
+      const muteBtn = mkEl('button', `icon-pill${audio.isMuted() ? '' : ' active'}`, undefined, 'btn-showcase-mute');
       muteBtn.title = audio.isMuted() ? '开启声场' : '一键静音';
       setIconLabel(muteBtn, audio.isMuted() ? 'mute' : 'unmute', undefined, 17);
       muteBtn.addEventListener('click', () => {
@@ -2404,9 +2387,7 @@ function bootstrap(): void {
       const savedTopSlots = getSortedNonEmptySlots();
       const nonEmptySlot = savedTopSlots[0];
       if (nonEmptySlot) {
-        const resumeBtn = document.createElement('button');
-        resumeBtn.id = 'btn-showcase-resume';
-        resumeBtn.className = 'pill-btn primary-glow';
+        const resumeBtn = mkEl('button', 'pill-btn primary-glow', undefined, 'btn-showcase-resume');
         setIconLabel(resumeBtn, 'archive', '继续', 14);
         resumeBtn.addEventListener('click', () => {
           audio.initOnGesture();
@@ -2415,9 +2396,7 @@ function bootstrap(): void {
         actions.appendChild(resumeBtn);
       }
 
-      const skipBtn = document.createElement('button');
-      skipBtn.id = 'btn-showcase-skip';
-      skipBtn.className = 'pill-btn';
+      const skipBtn = mkEl('button', 'pill-btn', undefined, 'btn-showcase-skip');
       setIconLabel(skipBtn, 'chevron_right', nonEmptySlot ? '跳过' : '跳过序幕', 14);
       skipBtn.addEventListener('click', () => {
         audio.initOnGesture();
@@ -2431,21 +2410,15 @@ function bootstrap(): void {
     }
     hudRoot.appendChild(top);
 
-    const footer = document.createElement('div');
-    footer.className = 'showcase-footer';
+    const footer = mkEl('div', 'showcase-footer');
 
-    const actCaption = document.createElement('div');
-    actCaption.className = 'showcase-act-caption';
+    const actCaption = mkEl('div', 'showcase-act-caption');
     showcaseActCaptionEl = actCaption;
 
-    const showcaseTitle = document.createElement('div');
-    showcaseTitle.className = 'showcase-title';
-    showcaseTitle.textContent = '微境雨林 · 造物主纪元';
+    const showcaseTitle = mkEl('div', 'showcase-title', '微境雨林 · 造物主纪元');
     showcaseTitleEl = showcaseTitle;
 
-    const tagline = document.createElement('div');
-    tagline.className = 'showcase-tagline';
-    tagline.textContent = '方寸玻璃之内，一整个呼吸的世界';
+    const tagline = mkEl('div', 'showcase-tagline', '方寸玻璃之内，一整个呼吸的世界');
     showcaseTaglineEl = tagline;
 
     const savedSlots = getSortedNonEmptySlots();
@@ -2462,10 +2435,7 @@ function bootstrap(): void {
     ctaWrap.style.pointerEvents = 'none';
 
     if (latestSlot) {
-      const continueBtn = document.createElement('button');
-      continueBtn.id = 'btn-showcase-continue-latest';
-      continueBtn.className = 'showcase-cta';
-      continueBtn.textContent = `📂 继续微境 · 「${latestSlot.name}」第 ${Math.floor(latestSlot.simDay)} 日`;
+      const continueBtn = mkEl('button', 'showcase-cta', `📂 继续微境 · 「${latestSlot.name}」第 ${Math.floor(latestSlot.simDay)} 日`, 'btn-showcase-continue-latest');
       continueBtn.addEventListener('click', () => {
         audio.initOnGesture();
         loadPlaySlot(latestSlot.slotIndex);
@@ -2478,20 +2448,14 @@ function bootstrap(): void {
       subRow.style.justifyContent = 'center';
       subRow.style.flexWrap = 'wrap';
 
-      const pickSlotBtn = document.createElement('button');
-      pickSlotBtn.id = 'btn-showcase-pick-slot';
-      pickSlotBtn.className = 'pill-btn';
-      pickSlotBtn.textContent = `🗂 选择存档 (${savedSlots.length}/3)`;
+      const pickSlotBtn = mkEl('button', 'pill-btn', `🗂 选择存档 (${savedSlots.length}/3)`, 'btn-showcase-pick-slot');
       pickSlotBtn.addEventListener('click', () => {
         audio.initOnGesture();
         session.worldMenuOpen = true;
         renderHud();
       });
 
-      const newTankBtn = document.createElement('button');
-      newTankBtn.id = 'btn-start-genesis';
-      newTankBtn.className = 'pill-btn';
-      newTankBtn.textContent = '✨ 开新缸 (7 步创世)';
+      const newTankBtn = mkEl('button', 'pill-btn', '✨ 开新缸 (7 步创世)', 'btn-start-genesis');
       newTankBtn.addEventListener('click', () => {
         audio.initOnGesture();
         genesis.beginTransitionToGenesis();
@@ -2502,10 +2466,7 @@ function bootstrap(): void {
       subRow.appendChild(newTankBtn);
       ctaWrap.appendChild(subRow);
     } else {
-      const ctaBtn = document.createElement('button');
-      ctaBtn.id = 'btn-start-genesis';
-      ctaBtn.className = 'showcase-cta';
-      ctaBtn.textContent = '✨ 开启我的创世 · 搭建第 1 号世界';
+      const ctaBtn = mkEl('button', 'showcase-cta', '✨ 开启我的创世 · 搭建第 1 号世界', 'btn-start-genesis');
       ctaBtn.addEventListener('click', () => {
         audio.initOnGesture();
         genesis.beginTransitionToGenesis();
@@ -2579,9 +2540,7 @@ function bootstrap(): void {
     syncPureLandscapeLayout();
     if (session.pureObserve) {
       const topSpacer = document.createElement('div');
-      const exitBtn = document.createElement('button');
-      exitBtn.className = 'pill-btn pure-exit';
-      exitBtn.textContent = t('cc.pureExit');
+      const exitBtn = mkEl('button', 'pill-btn pure-exit', t('cc.pureExit'));
       exitBtn.addEventListener('click', () => {
         session.pureObserve = false;
         audio.setAmbientBoost(false);
@@ -2605,8 +2564,7 @@ function bootstrap(): void {
       const topPlaceholder = document.createElement('div');
       hudRoot.appendChild(topPlaceholder);
     } else {
-      const top = document.createElement('div');
-      top.className = 'hud-top play-top';
+      const top = mkEl('div', 'hud-top play-top');
 
       const { plain: plainStatus, subline } = getPlainPlayStatus();
       const badge = createPlayTopBadgeElement(
@@ -2632,12 +2590,9 @@ function bootstrap(): void {
         if (chipEl) chipEl.id = 'btn-sweetspot-chip';
       }
 
-      const actions = document.createElement('div');
-      actions.className = 'top-actions';
+      const actions = mkEl('div', 'top-actions');
 
-      const lightQuickBtn = document.createElement('button');
-      lightQuickBtn.id = 'btn-top-lighting';
-      lightQuickBtn.className = `icon-pill${lightingAuto || lighting !== 'day' ? ' active' : ''}`;
+      const lightQuickBtn = mkEl('button', `icon-pill${lightingAuto || lighting !== 'day' ? ' active' : ''}`, undefined, 'btn-top-lighting');
       const periodCnNow = lighting === 'day' ? '日光' : lighting === 'dusk' ? '暮色' : '萤夜';
       lightQuickBtn.title = lightingAuto
         ? `切换光影（当前：自动昼夜 · ${periodCnNow}）`
@@ -2675,9 +2630,7 @@ function bootstrap(): void {
         renderHud();
       });
 
-      const muteBtn = document.createElement('button');
-      muteBtn.id = 'btn-play-mute';
-      muteBtn.className = `icon-pill${audio.isMuted() ? '' : ' active'}`;
+      const muteBtn = mkEl('button', `icon-pill${audio.isMuted() ? '' : ' active'}`, undefined, 'btn-play-mute');
       muteBtn.title = audio.isMuted() ? '解除静音' : '一键静音';
       setIconLabel(muteBtn, audio.isMuted() ? 'mute' : 'unmute', undefined, 17);
       muteBtn.addEventListener('click', () => {
@@ -2686,9 +2639,7 @@ function bootstrap(): void {
         renderHud();
       });
 
-      const snapBtn = document.createElement('button');
-      snapBtn.id = 'btn-snapshot';
-      snapBtn.className = 'icon-pill';
+      const snapBtn = mkEl('button', 'icon-pill', undefined, 'btn-snapshot');
       snapBtn.title = '生态留影明信片';
       setIconLabel(snapBtn, 'camera', undefined, 17);
       snapBtn.addEventListener('click', () => {
@@ -2696,9 +2647,7 @@ function bootstrap(): void {
         renderHud();
       });
 
-      const ccBtn = document.createElement('button');
-      ccBtn.id = 'btn-control-center';
-      ccBtn.className = `icon-pill${session.ccModalOpen ? ' active' : ''}`;
+      const ccBtn = mkEl('button', `icon-pill${session.ccModalOpen ? ' active' : ''}`, undefined, 'btn-control-center');
       ccBtn.title = '控制中心';
       setIconLabel(ccBtn, 'control_center', undefined, 17);
       ccBtn.addEventListener('click', () => {
@@ -2718,33 +2667,25 @@ function bootstrap(): void {
       hudRoot.appendChild(top);
     }
 
-    const bottom = document.createElement('div');
-    bottom.className = 'hud-bottom';
+    const bottom = mkEl('div', 'hud-bottom');
 
-    const sub = document.createElement('div');
-    sub.className = 'sub-tray';
+    const sub = mkEl('div', 'sub-tray');
 
     if (toolMode === 'feed') {
-      const pBtn = document.createElement('button');
-      pBtn.className = `pill-btn${feedType === 'pellet' ? ' active' : ''}`;
-      pBtn.textContent = '🐟 撒鱼虾粮 (点水)';
+      const pBtn = mkEl('button', `pill-btn${feedType === 'pellet' ? ' active' : ''}`, '🐟 撒鱼虾粮 (点水)');
       pBtn.addEventListener('click', () => {
         feedType = 'pellet';
         renderHud();
       });
 
-      const fBtn = document.createElement('button');
-      fBtn.className = `pill-btn${feedType === 'fly' ? ' active' : ''}`;
-      fBtn.textContent = '🪰 放果蝇 (点陆引蛙/草)';
+      const fBtn = mkEl('button', `pill-btn${feedType === 'fly' ? ' active' : ''}`, '🪰 放果蝇 (点陆引蛙/草)');
       fBtn.addEventListener('click', () => {
         feedType = 'fly';
         renderHud();
       });
 
       const leafStock = getTotalCuttingsCount(cuttingsBasket);
-      const leafBtn = document.createElement('button');
-      leafBtn.id = 'btn-feed-leaf';
-      leafBtn.className = `pill-btn${feedType === 'leaf' ? ' active' : ''}`;
+      const leafBtn = mkEl('button', `pill-btn${feedType === 'leaf' ? ' active' : ''}`, undefined, 'btn-feed-leaf');
       if (leafStock <= 0) leafBtn.style.opacity = '0.55';
       leafBtn.textContent = `🍂 撒枯叶 (余 ${leafStock})`;
       leafBtn.addEventListener('click', () => {
@@ -2758,10 +2699,7 @@ function bootstrap(): void {
       sub.appendChild(fBtn);
       sub.appendChild(leafBtn);
     } else if (toolMode === 'prune' || toolMode === 'plant') {
-      const pruneSubBtn = document.createElement('button');
-      pruneSubBtn.id = 'btn-garden-prune';
-      pruneSubBtn.className = `pill-btn${toolMode === 'prune' ? ' active' : ''}`;
-      pruneSubBtn.textContent = '✂️ 修剪';
+      const pruneSubBtn = mkEl('button', `pill-btn${toolMode === 'prune' ? ' active' : ''}`, '✂️ 修剪', 'btn-garden-prune');
       pruneSubBtn.addEventListener('click', () => {
         toolMode = 'prune';
         lastGardenTool = 'prune';
@@ -2769,10 +2707,7 @@ function bootstrap(): void {
         renderHud();
       });
 
-      const plantSubBtn = document.createElement('button');
-      plantSubBtn.id = 'btn-garden-plant';
-      plantSubBtn.className = `pill-btn${toolMode === 'plant' ? ' active' : ''}`;
-      plantSubBtn.textContent = '🌱 种草';
+      const plantSubBtn = mkEl('button', `pill-btn${toolMode === 'plant' ? ' active' : ''}`, '🌱 种草', 'btn-garden-plant');
       plantSubBtn.addEventListener('click', () => {
         toolMode = 'plant';
         lastGardenTool = 'plant';
@@ -2785,10 +2720,7 @@ function bootstrap(): void {
 
       if (toolMode === 'prune') {
         const totalCuttings = getTotalCuttingsCount(cuttingsBasket);
-        const basketBtn = document.createElement('button');
-        basketBtn.id = 'btn-prune-basket-jump';
-        basketBtn.className = 'pill-btn';
-        basketBtn.textContent = totalCuttings > 0 ? `🧺 插条篮 (${totalCuttings}) · 种草/枯叶` : '🧺 插条篮 (0) · 剪成熟枝条';
+        const basketBtn = mkEl('button', 'pill-btn', totalCuttings > 0 ? `🧺 插条篮 (${totalCuttings}) · 种草/枯叶` : '🧺 插条篮 (0) · 剪成熟枝条', 'btn-prune-basket-jump');
         basketBtn.addEventListener('click', () => {
           if (totalCuttings > 0) {
             toolMode = 'plant';
@@ -2828,14 +2760,9 @@ function bootstrap(): void {
       }
     } else if (toolMode === 'care') {
       const stats = eco.getAverageAlgaeAndFog();
-      const scrubPill = document.createElement('button');
-      scrubPill.id = 'btn-scrub-pill';
-      scrubPill.className = 'pill-btn active';
-      scrubPill.textContent = `🧽 拖动擦缸 (藻${stats.algaePct}% · 雾${stats.fogPct}%)`;
+      const scrubPill = mkEl('button', 'pill-btn active', `🧽 拖动擦缸 (藻${stats.algaePct}% · 雾${stats.fogPct}%)`, 'btn-scrub-pill');
 
-      const mistBtn = document.createElement('button');
-      mistBtn.className = 'pill-btn';
-      mistBtn.textContent = '💦 长按喷雾';
+      const mistBtn = mkEl('button', 'pill-btn', '💦 长按喷雾');
       const startMist = (ev: Event) => {
         ev.preventDefault();
         mistBtn.classList.add('active');
@@ -2854,9 +2781,7 @@ function bootstrap(): void {
       mistBtn.addEventListener('pointerleave', stopMist);
       mistBtn.addEventListener('pointercancel', stopMist);
 
-      const fanBtn = document.createElement('button');
-      fanBtn.className = 'pill-btn';
-      fanBtn.textContent = '🍃 长按起风';
+      const fanBtn = mkEl('button', 'pill-btn', '🍃 长按起风');
       const startFan = (ev: Event) => {
         ev.preventDefault();
         fanBtn.classList.add('active');
@@ -2874,9 +2799,7 @@ function bootstrap(): void {
       fanBtn.addEventListener('pointerleave', stopFan);
       fanBtn.addEventListener('pointercancel', stopFan);
 
-      const wcPlayBtn = document.createElement('button');
-      wcPlayBtn.id = 'btn-care-water-change';
-      wcPlayBtn.className = 'pill-btn';
+      const wcPlayBtn = mkEl('button', 'pill-btn', undefined, 'btn-care-water-change');
       const wcRem = Math.max(0, Math.ceil(20 - (performance.now() - session.lastPlayWaterChangeAt) / 1000));
       wcPlayBtn.textContent = session.lastPlayWaterChangeAt > 0 && wcRem > 0 ? `💧 缓冲 (${wcRem}s)` : '💧 轻换水25%';
       wcPlayBtn.addEventListener('click', () => {
@@ -2902,10 +2825,7 @@ function bootstrap(): void {
         renderHud();
       });
 
-      const supplyBtn = document.createElement('button');
-      supplyBtn.id = 'btn-care-supply';
-      supplyBtn.className = 'pill-btn';
-      supplyBtn.textContent = '🧪 补给/迎新';
+      const supplyBtn = mkEl('button', 'pill-btn', '🧪 补给/迎新', 'btn-care-supply');
       supplyBtn.addEventListener('click', () => {
         audio.initOnGesture();
         session.worldMenuOpen = false;
@@ -2926,21 +2846,15 @@ function bootstrap(): void {
 
     const evalStarter = evaluateStarterChecklist(session.starterChecklist);
     if (evalStarter.shouldShow) {
-      const strip = document.createElement('div');
-      strip.id = 'starter-checklist-strip';
-      strip.className = 'sub-tray starter-strip';
-      const promptPill = document.createElement('button');
-      promptPill.className = 'pill-btn active';
-      promptPill.textContent = `🌱 新手小事 (${evalStarter.completedCount}/3) · ${evalStarter.nextPrompt}`;
+      const strip = mkEl('div', 'sub-tray starter-strip', undefined, 'starter-checklist-strip');
+      const promptPill = mkEl('button', 'pill-btn active', `🌱 新手小事 (${evalStarter.completedCount}/3) · ${evalStarter.nextPrompt}`);
       promptPill.addEventListener('click', () => {
         if (!session.starterChecklist.tappedCritter) toolMode = 'observe';
         else if (!session.starterChecklist.fedOnce) toolMode = 'feed';
         else toolMode = 'care';
         renderHud();
       });
-      const skipStarter = document.createElement('button');
-      skipStarter.id = 'btn-starter-dismiss';
-      skipStarter.className = 'icon-pill';
+      const skipStarter = mkEl('button', 'icon-pill', undefined, 'btn-starter-dismiss');
       skipStarter.title = '先收起引导';
       setIconLabel(skipStarter, 'close', undefined, 13);
       skipStarter.addEventListener('click', () => recordStarter('dismiss'));
@@ -2974,10 +2888,7 @@ function bootstrap(): void {
 
       if (session.microEventState.active) {
         const evNow = session.microEventState.active;
-        const evPill = document.createElement('button');
-        evPill.id = 'btn-micro-event-pill';
-        evPill.className = 'causal-pill';
-        evPill.textContent = `🌦 ${evNow.title} · ${evNow.actionLabel}`;
+        const evPill = mkEl('button', 'causal-pill', `🌦 ${evNow.title} · ${evNow.actionLabel}`, 'btn-micro-event-pill');
         evPill.addEventListener('click', () => {
           audio.initOnGesture();
           if (evNow.targetTool === 'equipment') {
@@ -2992,10 +2903,7 @@ function bootstrap(): void {
         });
         bottom.appendChild(evPill);
       } else if (session.carryingState.protected) {
-        const pPill = document.createElement('button');
-        pPill.id = 'btn-emergency-protection-pill';
-        pPill.className = 'causal-pill';
-        pPill.textContent = '🛡️ 生态应急缓冲中 · 已暂缓恶化，点此去换水/调瀑布/通风挽救';
+        const pPill = mkEl('button', 'causal-pill', '🛡️ 生态应急缓冲中 · 已暂缓恶化，点此去换水/调瀑布/通风挽救', 'btn-emergency-protection-pill');
         pPill.addEventListener('click', () => {
           showToast('🛡️ 应急缓冲期间不会崩盘，换水、调大瀑布或通风回稳后自动解除');
           navigateToTarget('care');
@@ -3004,19 +2912,13 @@ function bootstrap(): void {
       } else if (session.careMomentumState.activeHighlight) {
         const hl = session.careMomentumState.activeHighlight;
         const remSec = Math.max(1, Math.ceil(hl.durationSec - hl.elapsedSec));
-        const hlPill = document.createElement('button');
-        hlPill.id = 'btn-rare-highlight-pill';
-        hlPill.className = 'causal-pill';
-        hlPill.textContent = `${hl.badge} ${hl.title} · 剩余 ${remSec}s`;
+        const hlPill = mkEl('button', 'causal-pill', `${hl.badge} ${hl.title} · 剩余 ${remSec}s`, 'btn-rare-highlight-pill');
         hlPill.addEventListener('click', () => {
           showToast(`${hl.badge} ${hl.subtitle}`);
         });
         bottom.appendChild(hlPill);
       } else if (causal) {
-        const cPill = document.createElement('button');
-        cPill.id = 'btn-daily-causal-pill';
-        cPill.className = 'causal-pill';
-        cPill.textContent = `💡 ${causal.phenomenon} ← ${causal.cause} → ${causal.actionHint}`;
+        const cPill = mkEl('button', 'causal-pill', `💡 ${causal.phenomenon} ← ${causal.cause} → ${causal.actionHint}`, 'btn-daily-causal-pill');
         cPill.addEventListener('click', () => {
           showToast(causal.actionHint);
           navigateToTarget(causal.suggestedTool);
@@ -3046,10 +2948,7 @@ function bootstrap(): void {
         });
         if (wishes.length > 0) {
           const activeWish = wishes[0];
-          const wPill = document.createElement('button');
-          wPill.id = 'btn-daily-wish-pill';
-          wPill.className = 'wish-pill';
-          wPill.textContent = `${activeWish.title} · ${activeWish.hint}`;
+          const wPill = mkEl('button', 'wish-pill', `${activeWish.title} · ${activeWish.hint}`, 'btn-daily-wish-pill');
           wPill.addEventListener('click', () => {
             dismissedWishIds.add(activeWish.id);
             if (activeWish.id === 'dense_stems_prune') {
@@ -3066,17 +2965,14 @@ function bootstrap(): void {
     if (toolMode === 'observe' && session.activeInspectCard) {
       const card = session.activeInspectCard;
       const isExpanded = Boolean(card.expanded);
-      const ic = document.createElement('div');
-      ic.id = 'tap-inspect-card';
-      ic.className = `inspect-card${isExpanded ? ' expanded' : ' compact'}`;
+      const ic = mkEl('div', `inspect-card${isExpanded ? ' expanded' : ' compact'}`, undefined, 'tap-inspect-card');
       ic.addEventListener('click', () => {
         if (!session.activeInspectCard) return;
         session.activeInspectCard.expanded = !session.activeInspectCard.expanded;
         renderHud();
       });
 
-      const head = document.createElement('div');
-      head.className = 'inspect-head';
+      const head = mkEl('div', 'inspect-head');
       const leftRow = document.createElement('div');
       leftRow.style.display = 'flex';
       leftRow.style.alignItems = 'center';
@@ -3091,22 +2987,15 @@ function bootstrap(): void {
         leftRow.appendChild(portraitEl);
       }
 
-      const titleWrap = document.createElement('div');
-      titleWrap.className = 'inspect-title-wrap';
-      const titleEl = document.createElement('span');
-      titleEl.className = 'inspect-title';
-      titleEl.textContent = card.title;
+      const titleWrap = mkEl('div', 'inspect-title-wrap');
+      const titleEl = mkEl('span', 'inspect-title', card.title);
       titleWrap.appendChild(titleEl);
       if (card.badge) {
-        const badgeEl = document.createElement('span');
-        badgeEl.className = 'inspect-badge';
-        badgeEl.textContent = card.badge;
+        const badgeEl = mkEl('span', 'inspect-badge', card.badge);
         titleWrap.appendChild(badgeEl);
       }
       if (!isExpanded && card.satietyPct !== undefined && card.satietyPct < 30) {
-        const hungryEl = document.createElement('span');
-        hungryEl.className = 'inspect-badge';
-        hungryEl.textContent = `偏饿 ${card.satietyPct}%`;
+        const hungryEl = mkEl('span', 'inspect-badge', `偏饿 ${card.satietyPct}%`);
         titleWrap.appendChild(hungryEl);
       }
       leftRow.appendChild(titleWrap);
@@ -3117,16 +3006,11 @@ function bootstrap(): void {
       headBtns.style.gap = '5px';
       headBtns.style.flexShrink = '0';
 
-      const expandHint = document.createElement('span');
-      expandHint.className = 'inspect-expand-hint';
-      expandHint.textContent = isExpanded ? '收起 ▴' : '详情 ▾';
+      const expandHint = mkEl('span', 'inspect-expand-hint', isExpanded ? '收起 ▴' : '详情 ▾');
       headBtns.appendChild(expandHint);
 
       if (portraitEl) {
-        const trackBtn = document.createElement('button');
-        trackBtn.id = 'btn-inspect-locate';
-        trackBtn.className = 'locate-track-btn';
-        trackBtn.textContent = isExpanded ? '🎯 定位追踪' : '🎯';
+        const trackBtn = mkEl('button', 'locate-track-btn', isExpanded ? '🎯 定位追踪' : '🎯', 'btn-inspect-locate');
         trackBtn.title = '定位追踪';
         trackBtn.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -3134,9 +3018,7 @@ function bootstrap(): void {
         });
         headBtns.appendChild(trackBtn);
       }
-      const closeBtn = document.createElement('button');
-      closeBtn.id = 'btn-inspect-close';
-      closeBtn.className = 'icon-pill';
+      const closeBtn = mkEl('button', 'icon-pill', undefined, 'btn-inspect-close');
       closeBtn.style.width = '24px';
       closeBtn.style.height = '24px';
       setIconLabel(closeBtn, 'close', undefined, 12);
@@ -3151,19 +3033,14 @@ function bootstrap(): void {
       ic.appendChild(head);
 
       if (isExpanded) {
-        const subEl = document.createElement('div');
-        subEl.className = 'inspect-sub';
-        subEl.textContent = card.subtitle;
+        const subEl = mkEl('div', 'inspect-sub', card.subtitle);
 
-        const tipEl = document.createElement('div');
-        tipEl.className = 'inspect-tip';
-        tipEl.textContent = `照料小贴士：${card.careTip}`;
+        const tipEl = mkEl('div', 'inspect-tip', `照料小贴士：${card.careTip}`);
 
         ic.appendChild(subEl);
         ic.appendChild(tipEl);
         if (card.roleLine || card.satietyPct !== undefined) {
-          const roleEl = document.createElement('div');
-          roleEl.className = 'inspect-tip';
+          const roleEl = mkEl('div', 'inspect-tip');
           const rolePart = card.roleLine ? `生态职能：${card.roleLine}` : '';
           const satVal = card.satietyPct;
           const satPart = satVal !== undefined ? `饱食度 ${satVal}%${satVal < 30 ? '（偏饿，需投喂）' : ''}` : '';
@@ -3175,9 +3052,7 @@ function bootstrap(): void {
     }
 
     if (session.wallPlantingMode) {
-      const wallStrip = document.createElement('div');
-      wallStrip.id = 'wall-planting-strip';
-      wallStrip.className = 'sub-tray';
+      const wallStrip = mkEl('div', 'sub-tray', undefined, 'wall-planting-strip');
       const wallOpts: Array<{ id: WallFloraSpecies | 'trim'; label: string }> = [
         { id: 'wall_fern', label: `${WALL_FLORA_META.wall_fern.icon} 铁线蕨` },
         { id: 'hanging_vine', label: `${WALL_FLORA_META.hanging_vine.icon} 垂挂藤` },
@@ -3186,20 +3061,14 @@ function bootstrap(): void {
         { id: 'trim', label: '✂️ 清除' },
       ];
       for (const wo of wallOpts) {
-        const b = document.createElement('button');
-        b.id = `btn-wall-flora-${wo.id}`;
-        b.className = `pill-btn${selectedWallFlora === wo.id ? ' active' : ''}`;
-        b.textContent = wo.label;
+        const b = mkEl('button', `pill-btn${selectedWallFlora === wo.id ? ' active' : ''}`, wo.label, `btn-wall-flora-${wo.id}`);
         b.addEventListener('click', () => {
           selectedWallFlora = wo.id;
           renderHud();
         });
         wallStrip.appendChild(b);
       }
-      const doneBtn = document.createElement('button');
-      doneBtn.id = 'btn-wall-planting-done';
-      doneBtn.className = 'pill-btn primary-glow';
-      doneBtn.textContent = '✓ 完成';
+      const doneBtn = mkEl('button', 'pill-btn primary-glow', '✓ 完成', 'btn-wall-planting-done');
       doneBtn.addEventListener('click', () => {
         session.wallPlantingMode = false;
         renderer.setWallPlantingMode(false);
@@ -3215,9 +3084,7 @@ function bootstrap(): void {
     }
 
     if (session.ecoLensMode !== 'off' && !dashActive) {
-      const lensStrip = document.createElement('div');
-      lensStrip.id = 'ecolens-mode-strip';
-      lensStrip.className = 'sub-tray';
+      const lensStrip = mkEl('div', 'sub-tray', undefined, 'ecolens-mode-strip');
       const lensModes: Array<{ id: EcoLensMode; label: string }> = [
         { id: 'nitrogen', label: '💧 净水养分' },
         { id: 'microclimate', label: '🌫️ 湿气溶氧' },
@@ -3225,10 +3092,7 @@ function bootstrap(): void {
         { id: 'off', label: '✕ 关闭' },
       ];
       for (const lm of lensModes) {
-        const b = document.createElement('button');
-        b.id = `btn-ecolens-${lm.id}`;
-        b.className = `pill-btn${session.ecoLensMode === lm.id ? ' active' : ''}`;
-        b.textContent = lm.label;
+        const b = mkEl('button', `pill-btn${session.ecoLensMode === lm.id ? ' active' : ''}`, lm.label, `btn-ecolens-${lm.id}`);
         b.addEventListener('click', () => setEcoLensModeWithToast(lm.id));
         lensStrip.appendChild(b);
       }
@@ -4099,18 +3963,10 @@ function bootstrap(): void {
   });
 
   const mountIntroCurtain = () => {
-    const curtain = document.createElement('div');
-    curtain.id = 'intro-curtain';
-    curtain.className = 'intro-curtain';
-    const enterBtn = document.createElement('button');
-    enterBtn.id = 'btn-intro-enter';
-    enterBtn.className = 'intro-enter-btn';
-    const titleSpan = document.createElement('span');
-    titleSpan.className = 'intro-enter-title';
-    titleSpan.textContent = t('app.title');
-    const subSpan = document.createElement('span');
-    subSpan.className = 'intro-enter-sub';
-    subSpan.textContent = t('intro.enterSub');
+    const curtain = mkEl('div', 'intro-curtain', undefined, 'intro-curtain');
+    const enterBtn = mkEl('button', 'intro-enter-btn', undefined, 'btn-intro-enter');
+    const titleSpan = mkEl('span', 'intro-enter-title', t('app.title'));
+    const subSpan = mkEl('span', 'intro-enter-sub', t('intro.enterSub'));
     enterBtn.appendChild(titleSpan);
     enterBtn.appendChild(subSpan);
     enterBtn.addEventListener('click', () => {
@@ -4128,9 +3984,7 @@ function bootstrap(): void {
       }, 2100);
     });
     curtain.appendChild(enterBtn);
-    const verTag = document.createElement('div');
-    verTag.id = 'app-version-tag';
-    verTag.textContent = formatAppVersionLabel();
+    const verTag = mkEl('div', undefined, formatAppVersionLabel(), 'app-version-tag');
     verTag.style.position = 'absolute';
     verTag.style.bottom = '14px';
     verTag.style.left = '0';

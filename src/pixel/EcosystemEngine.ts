@@ -3938,24 +3938,30 @@ export class EcosystemEngine {
   }
 
   private createTreeSnailInstance(slot: number, gen: number, juvenileProgress: number): TreeSnail {
-    const spans: Array<{ minX: number; maxX: number; minY: number; maxY: number }> = [
-      { minX: 68, maxX: 248, minY: 66, maxY: Math.max(108, this.waterY - 26) },
-      { minX: 332, maxX: 556, minY: 62, maxY: Math.max(108, this.waterY - 26) },
-      { minX: 210, maxX: 420, minY: 54, maxY: Math.max(104, this.waterY - 34) },
+    const seeds: Array<{ x: number; y: number; span: number }> = [
+      { x: 146, y: 158, span: 58 },
+      { x: 472, y: 162, span: 68 },
+      { x: 296, y: 156, span: 56 },
     ];
-    const sp = spans[slot % spans.length];
-    const sx = (sp.minX + sp.maxX) * 0.5 + (slot % 2 === 0 ? -18 : 18);
-    const sy = (sp.minY + sp.maxY) * 0.5;
+    const seed = seeds[slot % seeds.length];
+    const grounded = this.surfacePointAt(seed.x, seed.y, 92);
+    const fallbackPerch = this.frogPerches[slot % Math.max(1, this.frogPerches.length)];
+    const sx = grounded ? grounded.x : fallbackPerch ? fallbackPerch.x : seed.x;
+    const sy = grounded
+      ? Math.min(this.waterY - 8, grounded.y)
+      : fallbackPerch
+        ? Math.min(this.waterY - 8, fallbackPerch.y)
+        : Math.min(this.waterY - 12, this.surfaceAt(sx, seed.y));
     return {
       x: sx,
       y: sy,
-      vx: slot % 2 === 0 ? 2.8 : -2.8,
-      vy: 0.6,
+      vx: slot % 2 === 0 ? 3.2 : -3.2,
+      vy: 0,
       facing: slot % 2 === 0 ? 1 : -1,
-      minX: sp.minX,
-      maxX: sp.maxX,
-      minY: sp.minY,
-      maxY: sp.maxY,
+      minX: Math.max(36, sx - seed.span),
+      maxX: Math.min(WORLD_W - 36, sx + seed.span),
+      minY: Math.max(48, sy - 42),
+      maxY: Math.max(72, this.waterY - 8),
       tucked: false,
       tuckTimer: 0,
       phase: slot * 1.9,
@@ -4096,7 +4102,7 @@ export class EcosystemEngine {
       }
     }
 
-    // 4. 雨林糖果树蜗：高湿/喷雾后或入夜活跃爬行；白天干燥时半缩进湿苔缝打盹（仍可点击）
+    // 4. 雨林糖果树蜗：严格贴附真实苔石与沉木表面轮廓爬行，绝不悬空；白天干燥时半缩进湿苔缝打盹（仍可点击）
     const snailActive = isNight || this.humidityPct >= 70 || this.recentMistSec > 0;
     const snailSpeedMult = this.speciesSpeedMult.tree_snail ?? 1;
     for (let i = 0; i < this.treeSnails.length; i++) {
@@ -4105,24 +4111,20 @@ export class EcosystemEngine {
       if (ts.tuckTimer > 0) ts.tuckTimer = Math.max(0, ts.tuckTimer - sec);
       ts.tucked = !snailActive || ts.tuckTimer > 0;
       if (ts.tucked) continue;
-      ts.x += ts.vx * snailSpeedMult * sec;
-      ts.y += ts.vy * snailSpeedMult * sec;
-      if (ts.x < ts.minX) {
-        ts.x = ts.minX;
-        ts.vx = Math.abs(ts.vx);
-      } else if (ts.x > ts.maxX) {
-        ts.x = ts.maxX;
-        ts.vx = -Math.abs(ts.vx);
-      }
-      if (ts.y < ts.minY) {
-        ts.y = ts.minY;
-        ts.vy = Math.abs(ts.vy);
-      } else if (ts.y > ts.maxY) {
-        ts.y = ts.maxY;
-        ts.vy = -Math.abs(ts.vy);
-      }
-      if (Math.random() < sec * 0.16) {
-        ts.vy = (Math.random() - 0.5) * 1.6;
+      const nextX = ts.x + ts.vx * snailSpeedMult * sec;
+      const withinBounds = nextX >= ts.minX && nextX <= ts.maxX;
+      const foothold = withinBounds ? this.surfacePointAt(nextX, ts.y, 5) : null;
+      if (
+        withinBounds &&
+        foothold &&
+        Math.abs(foothold.x - nextX) <= 3.5 &&
+        Math.abs(foothold.y - ts.y) <= 9 &&
+        foothold.y < this.waterY - 6
+      ) {
+        ts.x = nextX;
+        ts.y = foothold.y;
+      } else {
+        ts.vx = -ts.vx;
       }
       ts.facing = ts.vx >= 0 ? 1 : -1;
     }

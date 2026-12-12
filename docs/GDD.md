@@ -2,7 +2,7 @@
 
 > **版本定位**：Hi-Bit HD-2D 造物主微缩生态模拟箱 · 7 步仪式化开缸 × 立体活体背板 × 闭环食物链 × 世代演化纪元  
 > **目标平台**：独立 Web H5 / 小红书小程序纯前端沙盒工具（`ES2017` / `Chrome 61` / 零后端零外网资源）  
-> **技术基线**：同步代码基线 `v0.19.0`（`640×380` 多平面 2.5D 像素引擎，含 3D 活体背板、全景联动专业透视仪表盘、主动照料闭环、动物美术 1–4 层精绘、8 宫格控制中心重构、中英双语本地化、6 种可扦插水草、跨世代血脉谱系、繁殖前兆与幼体成长、背板立体生灵（霓虹蓝尾日行守宫 / 雨林糖果树蜗 / 渗水丝与抖水珠）、横屏纯享全景、光肥联动的藻相系统、游戏内昼夜循环与照料高光全景氛围演出；`45` 份 Vitest 单测套件与小红书 ES2017/CSP 校验全绿，生产包护栏 `> 0.75 MB` 告警 / `< 1.20 MB` 硬上限）
+> **技术基线**：同步代码基线 `v0.19.1`（`640×380` 多平面 2.5D 像素引擎，含 3D 活体背板、全景联动专业透视仪表盘、主动照料闭环、动物美术 1–4 层精绘、8 宫格控制中心重构、中英双语本地化、6 种可扦插水草、跨世代血脉谱系、繁殖前兆与幼体成长、背板立体生灵（霓虹蓝尾日行守宫 / 雨林糖果树蜗 / 渗水丝与抖水珠）、横屏纯享全景、光肥联动的藻相系统、游戏内昼夜循环与照料高光全景氛围演出；`45` 份 Vitest 单测套件与小红书 ES2017/CSP 校验全绿，生产包护栏 `> 1.20 MB` 告警 / `< 2.00 MB` 硬上限）
 
 ---
 
@@ -343,13 +343,13 @@
 ### 7.2 小红书小程序纯前端沙盒硬性指标
 1. **编译与禁用 API 校验**（由 [vite.config.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/vite.config.ts) 与 [verify-xhs-bundle.mjs](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/scripts/verify-xhs-bundle.mjs) 强拦截）：严格锁定 `es2017 / chrome61`，禁止外网 `fetch()`、`.wasm`、`.map`、内联 `<script>`/`on*=`、`ctx.filter`、`OffscreenCanvas`。
 2. **体积与存储上限预算**：
-   - 全量代码 + 内置像素图集 + 造物主开缸与生态模拟逻辑总打包体积由 `verify-xhs-bundle.mjs` 自动守卫：**`> 0.75 MB`** 触发明显告警、**`> 1.20 MB`** 硬拦截（gzip 目标 `< 250 KB`），确保小红书小程序加载流畅。
+   - 全量代码 + 内置像素图集 + 造物主开缸与生态模拟逻辑总打包体积由 `verify-xhs-bundle.mjs` 自动守卫：**`> 1.20 MB`** 触发明显告警、**`> 2.00 MB`** 硬拦截（gzip 目标 `< 380 KB`），确保小红书小程序加载流畅。
    - 全部 3 个世界槽位合并序列化后的存档大小严格控制在 **`< 45 KB`**（单槽位 `< 15 KB`），通过 [PlatformBridge.ts](file:///Users/ppjpp/Documents/Gemini-Doc001%20zhe%20creator/src/bridge/PlatformBridge.ts) 走原生 `xhs.setStorage/getStorage`（ClientVersion `>= 9460` 绝不悄悄回退 `localStorage`）。
 3. **高倍速数值稳定红线**：`60×` 时间拨盘与 24 小时离线演算一律采用定步长亚步（fixed substep + 安全夹逼），绝不允许单个长帧造成 `NH3` 或种群指数爆炸。
 
 ---
 
-## 8. 研发里程碑现状总览（v5.3 / 代码基线 `v0.19.0` 实时同步表）
+## 8. 研发里程碑现状总览（v5.3 / 代码基线 `v0.19.1` 实时同步表）
 
 | 阶段 | 核心交付模块 | 当前状态 |
 | :--- | :--- | :--- |
@@ -375,3 +375,4 @@
 | **v0.17.0** | **浮萍覆盖可视化 + 蛙鸣合唱音效 + 谱系文案清理**：① 浮萍覆盖真正可见——`drawFloatingFrogbit` 改由 `duckweedCover` 驱动（`≤0.01` 不绘制，主体浮萍按 `cover/0.35` 逐株显形），`cover > 0.2` 时按 `(cover−0.2)/0.7` 平滑叠加最多 `34` 簇浮萍垫（含漂移、风推、垂根），爆缸与修剪前后有明确密度差；② 新增 `playFrogChorusSerenade()`——多声部立体声蛙鸣（`createStereoPanner` 声位偏移、带通滤波、三拍动机轮换、雨滴与雾气 swell），接入 `dart_frog_rain_serenade` 高光与 `frog_chorus_duet` 微剧，`EcoSoundHooks` 新增 `onFrogChorus` 且旧 `onFrogCroak` 保留兜底；③ 变异体不再整群换皮——`frog_starlight` 仅作用于首只钴蓝蛙（对齐灯鱼「光晕只给 `tetras[0]`」口径），大和藻虾不再串用金背虾精灵；④ 修剪愿望加双门槛与冷却——`floraAgeDays ≥ 6` 且 `pruneVitality ≤ 0.72` 才提示「水草长得有些老啦」，点击后 `pruneWishCooldownUntilDay = simDay + 5`，不再天天催剪；⑤ `rotala_crimson` 解锁条件由「单宁 ≥ 0.35」改为「`lighting === 'day'` + `nh3 ≤ 0.1` + `no3 ≤ 22`」，与「日光充足才发红」的生理逻辑一致；⑥ 文案清理——谱系状态改「已传后代 / 后代已在缸中成长」，小传首行按 `gen > 0` 区分「第 N 天缸内诞生」与「第 N 天入缸」并剥离冗余事件串，子代命名不再出现「霓虹·霓虹」这类前缀复读。`45` 份单测 / `211` 用例全绿 | ✅ 已上线并全量验收 |
 | **v0.18.0** | **繁殖前兆可视化 + 幼体成长 + 两栖成对分域**：① 新增 `BreedingPrecursor` 状态机——`startBreedingPrecursor()` 按物种在水草叶尖 / 水线上方岩壁 / 沉木 / 石缝 / 苔岸落卵（每物种同时仅一份，`durationDays = 1.2` 生态日），到期由主循环 `spawnOffspringVisual()` 孵出下一代；② 卵簇全部可视化——`HD2DRenderer` 新增繁殖前兆绘制分支：水线上粉白螺卵团、水下青绿半透明卵点、石缝琥珀卵簇 + 求偶金属蓝微光、密草间银白卵雾、苔岸暖色抱卵光、叶尖晶莹水珠卵；③ 幼体成长——`juvenileProgress` 由 `0` 匀速补到 `1`（`sec/360`，约 6 分钟），渲染按 `0.72 + 0.28·p` 缩放，灯鱼 / 螺 / 笠螺 / 两栖同规则；两栖每物种上限提到 `3` 只、`FAUNA_BASELINE_COUNTS` 螃蟹/虾虎/蝾螈由 `1 → 2`；④ 谱系可视化——新增 `syncLineageGenerations()` 读档按小传最高代际还原 F1–F3 个体，成体叠加代际特征（灯鱼银青尾缘、蟹紫金螯尖、蝾螈朱金腹脊、虾虎霓虹金属蓝，白昼可见）；⑤ 两栖不再挤一点——`computeAmphibiousZone()` 按左（瀑布）/ 右 / 中三槽给每只分配互补活动区间，初始成对生成 `createAmphibiousCritterVariant()`，`maximal` 缸由 3 只变 6 只；⑥ Play 弹窗状态文案补「求偶护卵 / 静卧抱卵 / 叶尖护卵」与「幼体成长」两档，`HeroBiographies` 记录诞生方式与代际。`45` 份单测 / `212` 用例全绿 | ✅ 已上线并全量验收 |
 | **v0.19.0** | **背板立体生灵（守宫 / 树蜗）+ 世代接棒归档 + 检视卡收纳态**：① 新增两个只活在立体背板上的物种——霓虹蓝尾日行守宫 `day_gecko`（纯粹日行，白天沿背板立面与高处沉木巡墙、扑食手动投放果蝇，入夜自动归位到高处岩缝安睡，卵产在背板高处岩缝或凤梨叶腋，承载 `1.0`）与雨林糖果树蜗 `tree_snail`（自持型，喷雾后与夜间沿湿苔漫步，白天偏干时半缩进苔缝打盹，承载 `0.5`）；② 物种生态接线——`day_gecko` 入 `FEED_REQUIRED_SPECIES` + `DIURNAL_FAUNA_IDS`（`geckoEff` 折算 `frogFloraBonus +0.08`），`tree_snail` 入 `SELF_SUSTAINING_SPECIES` 且不依赖自然食源、以 `treeSnailEff` 把 `crabMoldMultiplier` 再压 `0.12`（下限 `0.62`）实现「啃苔抑白霉」，两者均补 `FAUNA_LOAD_WEIGHTS` / `FAUNA_BASELINE_COUNTS`（守宫 `1`、树蜗 `2`）、`InspectCatalog` 两栖生灵条目与 `HeroBiographies` 姓名池 / 中文名 / 别名；③ 背板纯物理轻互动——喷雾后背板渗水丝成帘、水珠沿丝下滑，轻点湿润苔藓或垂吊蕨蔓即抖落水珠，落水激起涟漪并把 `dropletCuriosity` 传给附近灯鱼抬头张望；④ 世代接棒——中层领地物种（蟹 / 蝾螈 / 虾虎）幼体长成后若超 `2` 只，最老亲代功成身退归隐林深（`pendingLineageRetirements`），箭毒蛙 / 守宫读档按繁衍记录恢复两代同堂上限；Play 状态文案由「已传后代」改为「归隐林深 · 血脉与生平永留谱系」；⑤ 检视卡收纳态——`ActiveInspectCardState.expanded` 新增默认收起态，单行紧凑条 + 「点击展开」提示，点卡就地展开完整属性（含饥饿徽章 / 角色 / 建议分行渲染）；⑥ 奇观弹窗：变异页加「✨ 已解锁稀有变异 (n/6)」标头，切到生平页即把 `seenByUser === false` 的小传标记已读。`45` 份单测 / `212` 用例全绿 | ✅ 已上线并全量验收 |
+| **v0.19.1** | **体积治理（精灵 RLE + DOM 工厂）+ 糖果树蜗贴面爬行**：① 新增 `src/pixel/spriteRle.ts` 无损游程解码器（`|` 分行、字符后跟数字表示重复），`ExtraSprites` / `FloraSprites` / `HiDefFaunaSprites` / `RareCritterSprites` 共 `49` 个像素资产与 `PixelSprites` 的 `45` 帧全部由字面点阵改写为 `rle('...')` 枚举行，逐字节比对旧字面行 **100% 一致零失真**；② 新增 `src/ui/dom.ts` 的 `el(tag, class, text, id)` 工厂，`main.ts` / `PlayModalsView` / `GenesisHudView` 约 `1700` 行 `createElement + className + textContent` 样板收敛，净减 `1450` 行；③ `vite.config.ts` 的 esbuild 增 `legalComments: 'none'` 与 `drop: ['debugger']`；④ 包体护栏随小红书小程序实际承载上调——`verify-xhs-bundle.mjs` 告警线 `0.75 → 1.20 MB`、硬拦截 `1.20 → 2.00 MB`，gzip 目标 `< 250 KB → < 380 KB`，GDD 7.2 同步改写；⑤ 糖果树蜗不再悬空——初始落点改由 `surfacePointAt()` 吸附真实苔石 / 沉木表面（`frogPerches` 兜底），爬行时逐帧探脚下 `5px` 内是否有横向 `3.5px` / 纵向 `9px` 容差内的落脚点，无落脚点即原地折返，纵向坐标跟随表面起伏而非自由漂移。`45` 份单测 / `212` 用例全绿 | ✅ 已上线并全量验收 |

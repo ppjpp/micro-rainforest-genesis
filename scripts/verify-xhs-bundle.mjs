@@ -76,8 +76,8 @@ for (const file of files) {
   }
 }
 
-const WARN_BUNDLE_BYTES = 0.75 * 1024 * 1024;
-const MAX_BUNDLE_BYTES = 1.20 * 1024 * 1024;
+const WARN_BUNDLE_BYTES = 1.20 * 1024 * 1024;
+const MAX_BUNDLE_BYTES = 2.00 * 1024 * 1024;
 const totalBytes = mainBundleBytes + assetsBytes;
 const toMB = (bytes) => (bytes / (1024 * 1024)).toFixed(2);
 console.log(

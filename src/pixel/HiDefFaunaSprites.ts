@@ -1,3 +1,4 @@
+import { rle } from './spriteRle';
 import { renderPixelGridToCanvas, type PixelGridAsset } from './ExtraSprites';
 
 // ============================================================================
@@ -8,19 +9,7 @@ import { renderPixelGridToCanvas, type PixelGridAsset } from './ExtraSprites';
 export const HID_SNAIL_GLIDE_A: PixelGridAsset = {
   width: 15,
   height: 11,
-  rows: [
-    '......ooooo....',
-    '.....oHBBbbo...',
-    '....oHBboBBbo..',
-    '....oBBbOBBbo..',
-    '.a..oBBboBBbo..',
-    '..a..obBBBBbo..',
-    'a..o..oooooo...',
-    '.a.oFffFFffFo..',
-    '..oFFFFFFFFFFo.',
-    '..oeeeeeeeeeeo.',
-    '...oooooooooo..',
-  ],
+  rows: rle('.6o5.4|.5oHBBbbo.3|.4oHBboBBbo..|.4oBBbOBBbo..|.a..oBBboBBbo..|..a..obB4bo..|a..o..o6.3|.a.oFffFFffFo..|..oF10o.|..oe10o.|.3o10..'),
   legend: {
     o: '#1c1412',
     O: '#6e3b0e',
@@ -37,19 +26,7 @@ export const HID_SNAIL_GLIDE_A: PixelGridAsset = {
 export const HID_SNAIL_GLIDE_B: PixelGridAsset = {
   width: 15,
   height: 11,
-  rows: [
-    '......ooooo....',
-    '.....oHBBbbo...',
-    '....oHBboBBbo..',
-    'a...oBBbOBBbo..',
-    '.a..oBBboBBbo..',
-    '..a..obBBBBbo..',
-    '..ao..oooooo...',
-    '.a.oFffFFffFo..',
-    '..oFFFFFFFFFFo.',
-    '..oeeeeeeeeeeo.',
-    '...oooooooooo..',
-  ],
+  rows: rle('.6o5.4|.5oHBBbbo.3|.4oHBboBBbo..|a.3oBBbOBBbo..|.a..oBBboBBbo..|..a..obB4bo..|..ao..o6.3|.a.oFffFFffFo..|..oF10o.|..oe10o.|.3o10..'),
   legend: HID_SNAIL_GLIDE_A.legend,
 };
 
@@ -73,17 +50,7 @@ export const HID_SNAIL_IVORY_A: PixelGridAsset = {
 export const HID_SHRIMP_WALK_A: PixelGridAsset = {
   width: 16,
   height: 9,
-  rows: [
-    'a...............',
-    '.aa...oooooo....',
-    '..a..oHTTTTbo...',
-    '...ooBvvrrvTbo..',
-    '..oEBRRRTRRRbbo.',
-    '.aa.oRTRRrrrBtt.',
-    '.....oR..R..Roo.',
-    '....o.l..l..l...',
-    '................',
-  ],
+  rows: rle('a.15|.aa.3o6.4|..a..oHT4bo.3|.3ooBvvrrvTbo..|..oEBR3TR3bbo.|.aa.oRTRRr3Btt.|.5oR..R..Roo.|.4o.l..l..l.3|.16'),
   legend: {
     o: '#4d101c',
     a: '#ffdbe0',
@@ -103,17 +70,7 @@ export const HID_SHRIMP_WALK_A: PixelGridAsset = {
 export const HID_SHRIMP_WALK_B: PixelGridAsset = {
   width: 16,
   height: 9,
-  rows: [
-    '.a..............',
-    '..a...oooooo....',
-    '..aa.oHTTTTbo...',
-    '...ooBvvrrvTbo..',
-    '..oEBRRRTRRRbbo.',
-    '.a..oRTRRrrrBtt.',
-    '.....oR..R..Roo.',
-    '.....l..l..l....',
-    '................',
-  ],
+  rows: rle('.a.14|..a.3o6.4|..aa.oHT4bo.3|.3ooBvvrrvTbo..|..oEBR3TR3bbo.|.a..oRTRRr3Btt.|.5oR..R..Roo.|.5l..l..l.4|.16'),
   legend: HID_SHRIMP_WALK_A.legend,
 };
 
@@ -160,19 +117,7 @@ export const HID_SHRIMP_SNOW_A: PixelGridAsset = {
 export const HID_TETRA_SWIM_A: PixelGridAsset = {
   width: 18,
   height: 11,
-  rows: [
-    '.......ff.........',
-    '......fFFf........',
-    '....oofFFfo....ff.',
-    '..ooHddCCcdoo.fFFf',
-    '.oEWCHCCCCcCoofFF.',
-    'oSSScCcRRRRRRoFF..',
-    '.ooSSfSRRRRrkofFF.',
-    '...ooFFrrrkkoofFFf',
-    '.....ff..ff....ff.',
-    '.........ff.......',
-    '..................',
-  ],
+  rows: rle('.7ff.9|.6fFFf.8|.4oofFFfo.4ff.|..ooHddCCcdoo.fFFf|.oEWCHC4cCoofFF.|oS3cCcR6oFF..|.ooSSfSR4rkofFF.|.3ooFFr3kkoofFFf|.5ff..ff.4ff.|.9ff.7|.18'),
   legend: {
     o: '#0f2740',
     H: '#e8ffff',
@@ -193,19 +138,7 @@ export const HID_TETRA_SWIM_A: PixelGridAsset = {
 export const HID_TETRA_SWIM_B: PixelGridAsset = {
   width: 18,
   height: 11,
-  rows: [
-    '........ff........',
-    '.......fFFf.......',
-    '....oofFFfo.......',
-    '..ooHddCCcdoo..ff.',
-    '.oEWCHCCCCcCoofFFf',
-    'oSSScCcRRRRRRoFFf.',
-    '.ooSfSSRRRRrkofFFf',
-    '...ooFfrrrkkoo.ff.',
-    '......f..ff.......',
-    '..........f.......',
-    '..................',
-  ],
+  rows: rle('.8ff.8|.7fFFf.7|.4oofFFfo.7|..ooHddCCcdoo..ff.|.oEWCHC4cCoofFFf|oS3cCcR6oFFf.|.ooSfSSR4rkofFFf|.3ooFfr3kkoo.ff.|.6f..ff.7|.10f.7|.18'),
   legend: HID_TETRA_SWIM_A.legend,
 };
 
@@ -240,15 +173,7 @@ export const HID_TETRA_NEON_GLOW_B: PixelGridAsset = {
 export const HID_OTO_SWIM: PixelGridAsset = {
   width: 16,
   height: 7,
-  rows: [
-    '......offo......',
-    '...ooGDDDgo...of',
-    '..oEWDDGDDDoo.ff',
-    '.oSbbbbbbbbkbff.',
-    '.omSSSSSSSSkbof.',
-    '..oossSSSSoo..of',
-    '....oooffo......',
-  ],
+  rows: rle('.6offo.6|.3ooGD3go.3of|..oEWDDGD3oo.ff|.oSb8kbff.|.omS8kbof.|..oossS4oo..of|.4o3ffo.6'),
   legend: {
     o: '#15232b',
     G: '#d8cfa6',
@@ -268,17 +193,7 @@ export const HID_OTO_SWIM: PixelGridAsset = {
 export const HID_AMANO_WALK: PixelGridAsset = {
   width: 16,
   height: 9,
-  rows: [
-    'a...............',
-    '.aa...oooooo....',
-    '..a..oHCCCCco...',
-    '...ooCddCCddCco.',
-    '..oECCCCCCCCcco.',
-    '.aa.oCCCCcccCtt.',
-    '.....oC..C..Coo.',
-    '....o.l..l..l...',
-    '................',
-  ],
+  rows: rle('a.15|.aa.3o6.4|..a..oHC4co.3|.3ooCddCCddCco.|..oEC8cco.|.aa.oC4c3Ctt.|.5oC..C..Coo.|.4o.l..l..l.3|.16'),
   legend: {
     o: '#121d24',
     a: '#d2faf5',
@@ -295,18 +210,7 @@ export const HID_AMANO_WALK: PixelGridAsset = {
 export const HID_CRAB_IDLE: PixelGridAsset = {
   width: 16,
   height: 10,
-  rows: [
-    '..oo........oo..',
-    '.oCCo..oo..oCCo.',
-    '.oCco.oYYo.ocCo.',
-    '..oo.oPPPPo.oo..',
-    '..oooPPHPPPooo..',
-    '.oKoPPPPPPPPoKo.',
-    'oK..oPPPPPPo..Ko',
-    'oK...oPPPPo...Ko',
-    '.o....oooo....o.',
-    '................',
-  ],
+  rows: rle('..oo.8oo..|.oCCo..oo..oCCo.|.oCco.oYYo.ocCo.|..oo.oP4o.oo..|..o3PPHP3o3..|.oKoP8oKo.|oK..oP6o..Ko|oK.3oP4o.3Ko|.o.4o4.4o.|.16'),
   legend: {
     o: '#1c1412',
     C: '#d94898',
@@ -321,35 +225,14 @@ export const HID_CRAB_IDLE: PixelGridAsset = {
 export const HID_CRAB_WAVE: PixelGridAsset = {
   width: 16,
   height: 10,
-  rows: [
-    '.oCCo......oCCo.',
-    '.oCHo..oo..oHCo.',
-    '..oco.oYYo.oco..',
-    '..oo.oPPPPo.oo..',
-    '..oooPPHPPPooo..',
-    '.oKoPPPPPPPPoKo.',
-    'oK..oPPPPPPo..Ko',
-    'oK...oPPPPo...Ko',
-    '.o....oooo....o.',
-    '................',
-  ],
+  rows: rle('.oCCo.6oCCo.|.oCHo..oo..oHCo.|..oco.oYYo.oco..|..oo.oP4o.oo..|..o3PPHP3o3..|.oKoP8oKo.|oK..oP6o..Ko|oK.3oP4o.3Ko|.o.4o4.4o.|.16'),
   legend: HID_CRAB_IDLE.legend,
 };
 
 export const HID_NEWT_LAND: PixelGridAsset = {
   width: 20,
   height: 9,
-  rows: [
-    '....ooooo...........',
-    '..ooHHDHDoo.........',
-    '.oEWDHDDRdDoooo.....',
-    '.oDDORrrORDdDDRooo..',
-    '..ooROrORRdDDdDDDDoo',
-    '...oLooLooLoooLooooo',
-    '...oo..oo.oo..oo....',
-    '....................',
-    '....................',
-  ],
+  rows: rle('.4o5.11|..ooHHDHDoo.9|.oEWDHDDRdDo4.5|.oDDORrrORDdDDRo3..|..ooROrORRdDDdD4oo|.3oLooLooLo3Lo5|.3oo..oo.oo..oo.4|.20|.20'),
   legend: {
     o: '#142622',
     H: '#48665a',
@@ -367,33 +250,14 @@ export const HID_NEWT_LAND: PixelGridAsset = {
 export const HID_NEWT_SWIM: PixelGridAsset = {
   width: 20,
   height: 9,
-  rows: [
-    '....ooooo...........',
-    '..ooHHDHDoo.....oo..',
-    '.oEWDHDDRdDooo.oHDo.',
-    '.oDDORrrORDdDRDDDo..',
-    '..ooROrORRdDDdDoo...',
-    '....ooLooLooooo.....',
-    '......oo.oo.........',
-    '....................',
-    '....................',
-  ],
+  rows: rle('.4o5.11|..ooHHDHDoo.5oo..|.oEWDHDDRdDo3.oHDo.|.oDDORrrORDdDRD3o..|..ooROrORRdDDdDoo.3|.4ooLooLo5.5|.6oo.oo.9|.20|.20'),
   legend: HID_NEWT_LAND.legend,
 };
 
 export const HID_GOBY_REST: PixelGridAsset = {
   width: 16,
   height: 8,
-  rows: [
-    '.....oooooo.....',
-    '....oFGGGGFo....',
-    '..ooDDDDDDDDoo..',
-    '.oEWDDCCCCDDDoo.',
-    '.oSSSSCCCCSSSDto',
-    '..ooPPooooPPooo.',
-    '....oo....oo....',
-    '................',
-  ],
+  rows: rle('.5o6.5|.4oFG4Fo.4|..ooD8oo..|.oEWDDC4D3oo.|.oS4C4S3Dto|..ooPPo4PPo3.|.4oo.4oo.4|.16'),
   legend: {
     o: '#121d24',
     F: '#42f5cc',
@@ -411,31 +275,14 @@ export const HID_GOBY_REST: PixelGridAsset = {
 export const HID_GOBY_HOP: PixelGridAsset = {
   width: 16,
   height: 8,
-  rows: [
-    '....oooooooo....',
-    '...oFFGGGGFFo...',
-    '..ooDDDDDDDDoo..',
-    '.oEWDDCCCCDDDoo.',
-    '.oSSSSCCCCSSSDto',
-    '...ooPPooPPooo..',
-    '.....oo..oo.....',
-    '................',
-  ],
+  rows: rle('.4o8.4|.3oFFG4FFo.3|..ooD8oo..|.oEWDDC4D3oo.|.oS4C4S3Dto|.3ooPPooPPo3..|.5oo..oo.5|.16'),
   legend: HID_GOBY_REST.legend,
 };
 
 export const HID_ISOPOD_WALK_A: PixelGridAsset = {
   width: 12,
   height: 7,
-  rows: [
-    '...oooooo...',
-    '..oYYYYGGoo.',
-    '.oYEYHGGgGGo',
-    '.oYYYYGgGGGo',
-    '..ooooooooo.',
-    '..l.l..l.l..',
-    '............',
-  ],
+  rows: rle('.3o6.3|..oY4GGoo.|.oYEYHGGgGGo|.oY4GgG3o|..o9.|..l.l..l.l..|.12'),
   legend: {
     o: '#1c1412',
     Y: '#ffd230',
@@ -450,35 +297,14 @@ export const HID_ISOPOD_WALK_A: PixelGridAsset = {
 export const HID_ISOPOD_WALK_B: PixelGridAsset = {
   width: 12,
   height: 7,
-  rows: [
-    '...oooooo...',
-    '..oYYYYGGoo.',
-    '.oYEYHGGgGGo',
-    '.oYYYYGgGGGo',
-    '..ooooooooo.',
-    '...l.l..l...',
-    '............',
-  ],
+  rows: rle('.3o6.3|..oY4GGoo.|.oYEYHGGgGGo|.oY4GgG3o|..o9.|.3l.l..l.3|.12'),
   legend: HID_ISOPOD_WALK_A.legend,
 };
 
 export const HID_FROG_COBALT: PixelGridAsset = {
   width: 18,
   height: 12,
-  rows: [
-    '....ooo...........',
-    '...oWBMo..........',
-    '...oBEBMoooo......',
-    '..ooBBHHMMBboo....',
-    '..oBMMsMMsMBBbo...',
-    '..oBMsMMMMsMMBbo..',
-    '..oBBMMsBMMsMMbo..',
-    '....oBM...oBsMbo..',
-    '....oBM...oBBMMoo.',
-    '....oBM...oBsMMbo.',
-    '....ooo..oBMMbooo.',
-    '...........oooo...',
-  ],
+  rows: rle('.4o3.11|.3oWBMo.10|.3oBEBMo4.6|..ooBBHHMMBboo.4|..oBMMsMMsMBBbo.3|..oBMsM4sMMBbo..|..oBBMMsBMMsMMbo..|.4oBM.3oBsMbo..|.4oBM.3oBBMMoo.|.4oBM.3oBsMMbo.|.4o3..oBMMbo3.|.11o4.3'),
   legend: {
     o: '#0c2052',
     W: '#f5fbff',
@@ -526,19 +352,7 @@ export const HID_FROG_GOLDEN: PixelGridAsset = {
 export const HID_FROG_GLASS: PixelGridAsset = {
   width: 16,
   height: 11,
-  rows: [
-    '...ooo....ooo...',
-    '..oYEYooooYEYo..',
-    '..oWWGGGGGGWWo..',
-    '.otHGGttttGGHto.',
-    '.oGGtccHHcctGGo.',
-    '.oGGtcchhcctGGo.',
-    '.oGgGtccccGtGgo.',
-    'oGg.oGGggGGo.gGo',
-    'op..oGttttGo..po',
-    '.pp.ooGGGGoo.pp.',
-    '.....o....o.....',
-  ],
+  rows: rle('.3o3.4o3.3|..oYEYo4YEYo..|..oWWG6WWo..|.otHGGt4GGHto.|.oGGtccHHcctGGo.|.oGGtcchhcctGGo.|.oGgGtc4GtGgo.|oGg.oGGggGGo.gGo|op..oGt4Go..po|.pp.ooG4oo.pp.|.5o.4o.5'),
   legend: {
     o: '#1a4a2e',
     Y: '#f6e887',
@@ -576,20 +390,7 @@ export const HID_FROG_GLASS_STARLIGHT: PixelGridAsset = {
 export const HID_MORPHO: PixelGridAsset = {
   width: 16,
   height: 12,
-  rows: [
-    '.oooo......oooo.',
-    'oWBBBo....oBBBW.',
-    'oBHHBBo..oBBHHBo',
-    'oBHBBBooodBBBHBo',
-    'oWDBBBdoodBBBDWo',
-    '.ooDBBddddBBDoo.',
-    '.oBHBddddddBHBo.',
-    'oWDBBBddddBBBDWo',
-    '.ooDDDooooDDDoo.',
-    '..oooo....oooo..',
-    '................',
-    '................',
-  ],
+  rows: rle('.o4.6o4.|oWB3o.4oB3W.|oBHHBBo..oBBHHBo|oBHB3o3dB3HBo|oWDB3doodB3DWo|.ooDBBd4BBDoo.|.oBHBd6BHBo.|oWDB3d4B3DWo|.ooD3o4D3oo.|..o4.4o4..|.16|.16'),
   legend: {
     o: '#0c204d',
     W: '#ffffff',
@@ -603,17 +404,7 @@ export const HID_MORPHO: PixelGridAsset = {
 export const HID_LIMPET_GLIDE_A: PixelGridAsset = {
   width: 14,
   height: 9,
-  rows: [
-    '..............',
-    '....oooooo....',
-    '..ooHSSSSSoo..',
-    '.oHSSAAAAASSo.',
-    '.oSAaGWWGaASo.',
-    'oGGGGGggGGGGGo',
-    'ooggGGGGGGggoo',
-    '..oooooooooo..',
-    '..............',
-  ],
+  rows: rle('.14|.4o6.4|..ooHS5oo..|.oHSSA5SSo.|.oSAaGWWGaASo.|oG5ggG5o|ooggG6ggoo|..o10..|.14'),
   legend: {
     o: '#16382c',
     H: '#e6fff2',
@@ -629,17 +420,7 @@ export const HID_LIMPET_GLIDE_A: PixelGridAsset = {
 export const HID_LIMPET_GLIDE_B: PixelGridAsset = {
   width: 14,
   height: 9,
-  rows: [
-    '..............',
-    '....oooooo....',
-    '..ooHSSSSSoo..',
-    '.oHSSAAAAASSo.',
-    '.oSAaGWGGaASo.',
-    'oGGGGGggGGGGGo',
-    '.oogGGGGGGgoo.',
-    '..oooooooooo..',
-    '..............',
-  ],
+  rows: rle('.14|.4o6.4|..ooHS5oo..|.oHSSA5SSo.|.oSAaGWGGaASo.|oG5ggG5o|.oogG6goo.|..o10..|.14'),
   legend: HID_LIMPET_GLIDE_A.legend,
 };
 

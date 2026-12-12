@@ -1,3 +1,4 @@
+import { rle } from './spriteRle';
 export interface PixelGridAsset {
   width: number;
   height: number;
@@ -15,18 +16,7 @@ export type VariantPaletteId =
 export const GLASS_FROG: PixelGridAsset = {
   width: 14,
   height: 10,
-  rows: [
-    '....gg..gg....',
-    '...gEEggEEg...',
-    '..gGGGGGGGGg..',
-    '.gGGgGGGGgGGg.',
-    '.gGGpGGGGpGGg.',
-    '..gGGhhGGGGg..',
-    '..gGGhhGGGGg..',
-    '.gGgGGGGGGgGg.',
-    'gG..gGGGGg..Gg',
-    '....g....g....',
-  ],
+  rows: rle('.4gg..gg.4|.3gEEggEEg.3|..gG8g..|.gGGgG4gGGg.|.gGGpG4pGGg.|..gGGhhG4g..|..gGGhhG4g..|.gGgG6gGg.|gG..gG4g..Gg|.4g.4g.4'),
   legend: {
     g: '#4a8f63',
     G: '#89e89d',
@@ -39,14 +29,7 @@ export const GLASS_FROG: PixelGridAsset = {
 export const TADPOLE_PAIR: PixelGridAsset = {
   width: 10,
   height: 6,
-  rows: [
-    '..oo......',
-    '.oBBo~~~..',
-    '..oo......',
-    '......oo..',
-    '..~~~oBBo.',
-    '......oo..',
-  ],
+  rows: rle('..oo.6|.oBBo~3..|..oo.6|.6oo..|..~3oBBo.|.6oo..'),
   legend: {
     o: '#2e3824',
     B: '#586b43',
@@ -57,14 +40,7 @@ export const TADPOLE_PAIR: PixelGridAsset = {
 export const OTOCINCLUS: PixelGridAsset = {
   width: 12,
   height: 6,
-  rows: [
-    '....dddd....',
-    '..ddDDDDdd..',
-    '.dEbbbbbbdd.',
-    'tdbSSSSSSSd.',
-    '..tssssss...',
-    '............',
-  ],
+  rows: rle('.4d4.4|..ddD4dd..|.dEb6dd.|tdbS7d.|..ts6.3|.12'),
   legend: {
     d: '#4d4a44',
     D: '#7a7468',
@@ -79,15 +55,7 @@ export const OTOCINCLUS: PixelGridAsset = {
 export const AMANO_SHRIMP: PixelGridAsset = {
   width: 12,
   height: 7,
-  rows: [
-    '..a.........',
-    '...cCCCCc...',
-    '..cCddddCCc.',
-    '.eCCCssCCCCt',
-    '..cCC..CCc..',
-    '...l....l...',
-    '............',
-  ],
+  rows: rle('..a.9|.3cC4c.3|..cCd4CCc.|.eC3ssC4t|..cCC..CCc..|.3l.4l.3|.12'),
   legend: {
     a: '#9fd4cb',
     c: '#74a89f',
@@ -103,12 +71,7 @@ export const AMANO_SHRIMP: PixelGridAsset = {
 export const PLANARIA_WORM: PixelGridAsset = {
   width: 7,
   height: 4,
-  rows: [
-    '..ww...',
-    '.weew..',
-    '..wwww.',
-    '....ww.',
-  ],
+  rows: rle('..ww.3|.weew..|..w4.|.4ww.'),
   legend: {
     w: '#f5f2eb',
     e: '#2d2b26',
@@ -118,14 +81,7 @@ export const PLANARIA_WORM: PixelGridAsset = {
 export const LEAF_LITTER: PixelGridAsset = {
   width: 14,
   height: 6,
-  rows: [
-    '...bbb........',
-    '..bOOOb..ddd..',
-    '.bOOOOObdLLLd.',
-    '..bbbbdLLLLLd.',
-    '...dddLLLLd...',
-    '......dddd....',
-  ],
+  rows: rle('.3b3.8|..bO3b..d3..|.bO5bdL3d.|..b4dL5d.|.3d3L4d.3|.6d4.4'),
   legend: {
     b: '#5c4627',
     O: '#8a6b3b',
@@ -137,16 +93,7 @@ export const LEAF_LITTER: PixelGridAsset = {
 export const VAMPIRE_CRAB: PixelGridAsset = {
   width: 12,
   height: 8,
-  rows: [
-    '..l......l..',
-    '.lL.y..y.Ll.',
-    '..lPPPPPPp..',
-    '.pPPPPPPPPp.',
-    'k.pPPPPPPp.k',
-    'k..pPPPPp..k',
-    '.k..p..p..k.',
-    '............',
-  ],
+  rows: rle('..l.6l..|.lL.y..y.Ll.|..lP6p..|.pP8p.|k.pP6p.k|k..pP4p..k|.k..p..p..k.|.12'),
   legend: {
     p: '#2a1a3a',
     P: '#4d2e6b',
@@ -160,16 +107,7 @@ export const VAMPIRE_CRAB: PixelGridAsset = {
 export const VAMPIRE_CRAB_WAVE: PixelGridAsset = {
   width: 12,
   height: 8,
-  rows: [
-    '.LL......LL.',
-    '.lL.Y..Y.Ll.',
-    '..lPPPPPPp..',
-    '.pPPPPPPPPp.',
-    'k.pPPPPPPp.k',
-    'k..pPPPPp..k',
-    '.k..p..p..k.',
-    '............',
-  ],
+  rows: rle('.LL.6LL.|.lL.Y..Y.Ll.|..lP6p..|.pP8p.|k.pP6p.k|k..pP4p..k|.k..p..p..k.|.12'),
   legend: {
     p: '#2a1a3a',
     P: '#4d2e6b',
@@ -183,16 +121,7 @@ export const VAMPIRE_CRAB_WAVE: PixelGridAsset = {
 export const VAMPIRE_CRAB_STEP: PixelGridAsset = {
   width: 12,
   height: 8,
-  rows: [
-    '..l......l..',
-    '.lL.y..y.Ll.',
-    '..lPPPPPPp..',
-    '.pPPPPPPPPp.',
-    'k.pPPPPPPp..',
-    '.k.pPPPPp.k.',
-    'k...p..p...k',
-    '............',
-  ],
+  rows: rle('..l.6l..|.lL.y..y.Ll.|..lP6p..|.pP8p.|k.pP6p..|.k.pP4p.k.|k.3p..p.3k|.12'),
   legend: {
     p: '#2a1a3a',
     P: '#4d2e6b',
@@ -206,15 +135,7 @@ export const VAMPIRE_CRAB_STEP: PixelGridAsset = {
 export const FIRE_NEWT_LAND: PixelGridAsset = {
   width: 16,
   height: 7,
-  rows: [
-    '....ggg.........',
-    '..ggGGGGgg......',
-    '.gEGGGGGGGgggg..',
-    '..goorroooGGGGgg',
-    '..l..l...l...l..',
-    '................',
-    '................',
-  ],
+  rows: rle('.4g3.9|..ggG4gg.6|.gEG7g4..|..goorro3G4gg|..l..l.3l.3l..|.16|.16'),
   legend: {
     g: '#1b3828',
     G: '#2d5c42',
@@ -228,15 +149,7 @@ export const FIRE_NEWT_LAND: PixelGridAsset = {
 export const FIRE_NEWT_SWIM: PixelGridAsset = {
   width: 16,
   height: 7,
-  rows: [
-    '....ggg.........',
-    '..ggGGGGgg......',
-    '.gEGGGGGGGgg....',
-    '..goorrooGGGgg..',
-    '...l..l.....GGgg',
-    '................',
-    '................',
-  ],
+  rows: rle('.4g3.9|..ggG4gg.6|.gEG7gg.4|..goorrooG3gg..|.3l..l.5GGgg|.16|.16'),
   legend: {
     g: '#1b3828',
     G: '#2d5c42',
@@ -250,15 +163,7 @@ export const FIRE_NEWT_SWIM: PixelGridAsset = {
 export const FIRE_NEWT_SWIM_B: PixelGridAsset = {
   width: 16,
   height: 7,
-  rows: [
-    '....ggg.........',
-    '..ggGGGGgg..GGgg',
-    '.gEGGGGGGGggGG..',
-    '..goorrooGGGg...',
-    '...l..l.........',
-    '................',
-    '................',
-  ],
+  rows: rle('.4g3.9|..ggG4gg..GGgg|.gEG7ggGG..|..goorrooG3g.3|.3l..l.9|.16|.16'),
   legend: {
     g: '#1b3828',
     G: '#2d5c42',
@@ -272,15 +177,7 @@ export const FIRE_NEWT_SWIM_B: PixelGridAsset = {
 export const FIRE_NEWT_BASK: PixelGridAsset = {
   width: 16,
   height: 7,
-  rows: [
-    '..ggg...........',
-    '.gEGGgg.........',
-    '.gGGGGGGGggg....',
-    '..goorrrroGGGGg.',
-    '..l..l..l..GGgg.',
-    '................',
-    '................',
-  ],
+  rows: rle('..g3.11|.gEGGgg.9|.gG7g3.4|..goor4oG4g.|..l..l..l..GGgg.|.16|.16'),
   legend: {
     g: '#1b3828',
     G: '#2d5c42',
@@ -294,14 +191,7 @@ export const FIRE_NEWT_BASK: PixelGridAsset = {
 export const STIPHODON_GOBY: PixelGridAsset = {
   width: 12,
   height: 6,
-  rows: [
-    '....ffff....',
-    '..ddDDDDdd..',
-    '.dEccccccdd.',
-    'tdDSSSSSSSd.',
-    '..bb....bb..',
-    '............',
-  ],
+  rows: rle('.4f4.4|..ddD4dd..|.dEc6dd.|tdDS7d.|..bb.4bb..|.12'),
   legend: {
     f: '#42e8b4',
     d: '#3e4c4a',
@@ -317,14 +207,7 @@ export const STIPHODON_GOBY: PixelGridAsset = {
 export const STIPHODON_GOBY_HOP: PixelGridAsset = {
   width: 12,
   height: 6,
-  rows: [
-    '...ffffff...',
-    '..ddDDDDdd..',
-    '.dEccccccdd.',
-    'tdDSSSSSSSd.',
-    '...bb..bb...',
-    '............',
-  ],
+  rows: rle('.3f6.3|..ddD4dd..|.dEc6dd.|tdDS7d.|.3bb..bb.3|.12'),
   legend: {
     f: '#5effcf',
     d: '#3e4c4a',

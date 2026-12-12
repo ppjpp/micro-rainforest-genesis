@@ -68,6 +68,8 @@ export default defineConfig({
   plugins: [xhsSingleScriptHtmlPlugin()],
   esbuild: {
     target: 'es2017',
+    legalComments: 'none',
+    drop: ['debugger'],
   },
   build: {
     target: ['es2017', 'chrome61'],

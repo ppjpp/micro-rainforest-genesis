@@ -1,3 +1,4 @@
+import { el } from './dom';
 import type { AudioEngine } from '../audio/AudioEngine';
 import type { PlaySessionState } from '../app/SessionState';
 import { getGenesisStepPlainGuide } from '../data/OnboardingGuide';
@@ -101,16 +102,11 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
   const chem = ctx.genesis.getChemistry();
   const guide = getGenesisStepPlainGuide(step);
 
-  const top = document.createElement('div');
-  top.className = 'hud-top';
+  const top = el('div', 'hud-top');
 
-  const badge = document.createElement('div');
-  badge.className = 'tank-badge';
-  const titleEl = document.createElement('div');
-  titleEl.className = 'tank-badge-title';
-  titleEl.textContent = `开缸准备 · 第 ${step} / 7 步`;
-  const subEl = document.createElement('div');
-  subEl.className = 'tank-badge-sub';
+  const badge = el('div', 'tank-badge');
+  const titleEl = el('div', 'tank-badge-title', `开缸准备 · 第 ${step} / 7 步`);
+  const subEl = el('div', 'tank-badge-sub');
   if (step === 7) {
     const s7 = ctx.genesis.getCyclingSnapshot();
     const s7DayLabel = s7.isCycled && s7.day >= 14 ? '已完成 · 第 14 日' : `第 ${s7.dayInt}/14 日`;
@@ -122,11 +118,9 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
   badge.appendChild(titleEl);
   badge.appendChild(subEl);
 
-  const actions = document.createElement('div');
-  actions.className = 'top-actions';
+  const actions = el('div', 'top-actions');
   if (step === 7) {
-    const trialBar = document.createElement('div');
-    trialBar.className = 'trial-light-bar';
+    const trialBar = el('div', 'trial-light-bar');
     const activeLight: LightingPreset =
       ctx.session.step7TrialLight ?? (ctx.genesis.getCyclingSnapshot().lightDimmed ? 'dusk' : 'day');
     const lightOpts: Array<{ id: LightingPreset; label: string; toast: string }> = [
@@ -135,10 +129,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
       { id: 'night', label: '🌙 萤夜', toast: '试灯：🌙 关灯萤夜 · 菌菇宝石兰微光' },
     ];
     for (const opt of lightOpts) {
-      const lb = document.createElement('button');
-      lb.id = `btn-step7-light-${opt.id}`;
-      lb.className = `pill-btn trial-light-btn${activeLight === opt.id ? ' active' : ''}`;
-      lb.textContent = opt.label;
+      const lb = el('button', `pill-btn trial-light-btn${activeLight === opt.id ? ' active' : ''}`, opt.label, `btn-step7-light-${opt.id}`);
       lb.addEventListener('click', () => {
         ctx.audio.initOnGesture();
         ctx.session.step7TrialLight = opt.id;
@@ -152,10 +143,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
     actions.appendChild(trialBar);
   }
   if (ctx.hasNonEmptySlots) {
-    const loadBtn = document.createElement('button');
-    loadBtn.id = 'btn-genesis-load-save';
-    loadBtn.className = 'pill-btn';
-    loadBtn.textContent = '📂 读档';
+    const loadBtn = el('button', 'pill-btn', '📂 读档', 'btn-genesis-load-save');
     loadBtn.addEventListener('click', () => {
       ctx.audio.initOnGesture();
       ctx.session.worldMenuOpen = true;
@@ -163,9 +151,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
     });
     actions.appendChild(loadBtn);
   }
-  const viewBtn = document.createElement('button');
-  viewBtn.className = 'pill-btn';
-  viewBtn.textContent = '🎞 重看示范缸';
+  const viewBtn = el('button', 'pill-btn', '🎞 重看示范缸');
   viewBtn.addEventListener('click', () => ctx.swapToShowcaseWorld());
   actions.appendChild(viewBtn);
 
@@ -173,41 +159,30 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
   top.appendChild(actions);
   ctx.hudRoot.appendChild(top);
 
-  const sheet = document.createElement('div');
-  sheet.className = `genesis-sheet hud-interactive${step === 7 ? ' genesis-sheet--cycling' : ''}`;
+  const sheet = el('div', `genesis-sheet hud-interactive${step === 7 ? ' genesis-sheet--cycling' : ''}`);
 
-  const head = document.createElement('div');
-  head.className = 'genesis-header';
-  const stTitle = document.createElement('div');
-  stTitle.className = 'genesis-step-title';
-  stTitle.textContent = guide.title;
-  const dots = document.createElement('div');
-  dots.className = 'step-dots';
+  const head = el('div', 'genesis-header');
+  const stTitle = el('div', 'genesis-step-title', guide.title);
+  const dots = el('div', 'step-dots');
   for (let i = 1; i <= 7; i++) {
-    const d = document.createElement('div');
-    d.className = `step-dot${i < step ? ' done' : i === step ? ' current' : ''}`;
+    const d = el('div', `step-dot${i < step ? ' done' : i === step ? ' current' : ''}`);
     dots.appendChild(d);
   }
   head.appendChild(stTitle);
   head.appendChild(dots);
   sheet.appendChild(head);
 
-  const body = document.createElement('div');
-  body.className = 'genesis-body';
+  const body = el('div', 'genesis-body');
   sheet.appendChild(body);
 
-  const desc = document.createElement('div');
-  desc.className = 'genesis-desc';
+  const desc = el('div', 'genesis-desc');
 
   const appendGroupLabel = (parent: HTMLElement, text: string) => {
-    const lbl = document.createElement('div');
-    lbl.className = 'genesis-group-label';
-    lbl.textContent = text;
+    const lbl = el('div', 'genesis-group-label', text);
     parent.appendChild(lbl);
   };
 
-  const opts = document.createElement('div');
-  opts.className = 'genesis-options';
+  const opts = el('div', 'genesis-options');
 
   const makeOptInto = (
     targetRow: HTMLElement,
@@ -239,8 +214,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
     body.appendChild(desc);
 
     appendGroupLabel(body, '① 挑一个玻璃缸（默认开放双灯架）');
-    const vesselRow = document.createElement('div');
-    vesselRow.className = 'genesis-options';
+    const vesselRow = el('div', 'genesis-options');
     const vessels: Array<{ id: EnclosureType; label: string }> = [
       { id: 'open', label: '🌿 敞口双吊灯 (推荐)' },
       { id: 'semi_closed', label: '🫧 半密闭温室盖' },
@@ -255,8 +229,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
     body.appendChild(vesselRow);
 
     appendGroupLabel(body, '② 选桌面展台风格');
-    const deskRow = document.createElement('div');
-    deskRow.className = 'genesis-options';
+    const deskRow = el('div', 'genesis-options');
     const activeDesk: TankDeskStyle = ctx.genesis.recipe.deskStyle ?? 'oak_desk';
     const desks: Array<{ id: TankDeskStyle; label: string }> = [
       { id: 'oak_desk', label: '🪵 浅原木展台 (推荐)' },
@@ -279,10 +252,8 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
     body.appendChild(deskRow);
 
     if (ctx.genesis.recipe.enclosure === 'semi_closed') {
-      const slRow = document.createElement('div');
-      slRow.className = 'genesis-slider-row';
-      const lbl = document.createElement('span');
-      lbl.textContent = `顶盖透气缝：${ctx.genesis.recipe.lidOpenPct}%（越敞越透气）`;
+      const slRow = el('div', 'genesis-slider-row');
+      const lbl = el('span', undefined, `顶盖透气缝：${ctx.genesis.recipe.lidOpenPct}%（越敞越透气）`);
       const rng = document.createElement('input');
       rng.type = 'range';
       rng.min = '0';
@@ -320,8 +291,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
       });
     }
     appendGroupLabel(body, '② 选过滤夹层（晶澈净水 vs 原生黑水二选一）');
-    const carbonRow = document.createElement('div');
-    carbonRow.className = 'genesis-options';
+    const carbonRow = el('div', 'genesis-options');
     makeOptInto(
       carbonRow,
       ctx.genesis.recipe.activatedCarbon ? '✓ 🖤 夹层活性炭（水体晶澈·吸走单宁）' : '🖤 夹层活性炭（水体晶澈·吸走单宁）',
@@ -389,8 +359,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
       : '✓ 骨架已就位！可换不同木石、调整瀑布左右位置，或轻拖画布微移。';
     body.appendChild(desc);
     appendGroupLabel(body, '① 挑一块主心骨木石（点选落座入景）');
-    const hardRow = document.createElement('div');
-    hardRow.className = 'genesis-options';
+    const hardRow = el('div', 'genesis-options');
     const hards: Array<{ id: HardscapeType; label: string }> = [
       { id: 'azalea_wood', label: '🪵 盘根沉木 (柔美温润水色)' },
       { id: 'seiryu_cliff', label: '⛰ 青龙石峡谷 (硬朗峭壁)' },
@@ -407,8 +376,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
     body.appendChild(hardRow);
 
     appendGroupLabel(body, '② 选小瀑布从哪边流下来');
-    const layoutRow = document.createElement('div');
-    layoutRow.className = 'genesis-options';
+    const layoutRow = el('div', 'genesis-options');
     const layouts: Array<{ v: 0 | 1 | 2; label: string }> = [
       { v: 0, label: '左侧飞瀑' },
       { v: 1, label: '中央双瀑' },
@@ -424,8 +392,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
     body.appendChild(layoutRow);
 
     appendGroupLabel(body, '③ 选缸里最吸睛的主景焦点');
-    const focalRow = document.createElement('div');
-    focalRow.className = 'genesis-options';
+    const focalRow = el('div', 'genesis-options');
     const focals: Array<{ id: FocalFeature; label: string }> = [
       { id: 'tiered_falls', label: '🌊 叠瀑水潭' },
       { id: 'wood_arch', label: '🌉 古木拱桥' },
@@ -441,8 +408,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
     body.appendChild(focalRow);
 
     appendGroupLabel(body, '④ 选立体背板材质（低饱和景深协调，可随心换搭）');
-    const wallRow = document.createElement('div');
-    wallRow.className = 'genesis-options';
+    const wallRow = el('div', 'genesis-options');
     const recommendedWall = resolveBackWallStyle(ctx.genesis.recipe.hardscape);
     const activeWall = resolveBackWallStyle(ctx.genesis.recipe.hardscape, ctx.genesis.recipe.backWallStyle);
     const wallOpts: Array<{ id: BackWallStyle; label: string }> = [
@@ -476,9 +442,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
       { id: 'spring_mineral', label: '💧 矿泉溪水 (清透显螺甲)' },
     ];
     for (const ws of waterSources) {
-      const wb = document.createElement('button');
-      wb.className = `pill-btn${ctx.genesis.recipe.waterSource === ws.id ? ' active' : ''}`;
-      wb.textContent = ws.label;
+      const wb = el('button', `pill-btn${ctx.genesis.recipe.waterSource === ws.id ? ' active' : ''}`, ws.label);
       wb.addEventListener('click', () => {
         ctx.audio.initOnGesture();
         ctx.genesis.setWaterSource(ws.id);
@@ -493,9 +457,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
     }
     body.appendChild(opts);
 
-    const valve = document.createElement('button');
-    valve.id = 'btn-fill-valve';
-    valve.className = `hold-valve-btn${ctx.genesis.isFillingWater ? ' active' : ''}`;
+    const valve = el('button', `hold-valve-btn${ctx.genesis.isFillingWater ? ' active' : ''}`, undefined, 'btn-fill-valve');
     valve.textContent =
       ctx.genesis.waterFillLevel >= 0.99
         ? '✓ 水位已满（下方调节瀑布快慢）'
@@ -520,8 +482,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
     valve.addEventListener('pointercancel', endHold);
     body.appendChild(valve);
 
-    const flowOpts = document.createElement('div');
-    flowOpts.className = 'genesis-options';
+    const flowOpts = el('div', 'genesis-options');
     flowOpts.style.marginTop = '8px';
     const flows: Array<{ id: FlowLevel; label: string }> = [
       { id: 'still', label: '静潭微流' },
@@ -529,9 +490,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
       { id: 'rapids', label: '高氧急流' },
     ];
     for (const fl of flows) {
-      const fb = document.createElement('button');
-      fb.className = `pill-btn${ctx.genesis.recipe.flowLevel === fl.id ? ' active' : ''}`;
-      fb.textContent = fl.label;
+      const fb = el('button', `pill-btn${ctx.genesis.recipe.flowLevel === fl.id ? ' active' : ''}`, fl.label);
       fb.addEventListener('click', () => {
         ctx.audio.initOnGesture();
         ctx.genesis.setFlowLevel(fl.id);
@@ -564,8 +523,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
     body.appendChild(desc);
 
     appendGroupLabel(body, '① 滴几份净水小帮手（不加会有浑水或发霉差异）');
-    const micRow = document.createElement('div');
-    micRow.className = 'genesis-options';
+    const micRow = el('div', 'genesis-options');
     const mics: Array<{ id: MicrobePioneer; label: string }> = [
       { id: 'nitrifier', label: '🧪 透明益生菌 (更快养清)' },
       { id: 'springtail', label: '🪲 小白跳虫 (压制白霉)' },
@@ -593,9 +551,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
       `② 精选花草 (${floraCount}/${ctx.genesis.maxCuratedFlora}) · 上层冠层 ${upperCount} · 水下/岸边 ${lowerCount}`
     );
     if (floraCount > 0 && upperCount === 0) {
-      const nudge = document.createElement('div');
-      nudge.className = 'genesis-desc';
-      nudge.textContent = '💡 缸顶暂时空旷，建议至少点选 1 株「顶层冠层」花草让上下层次更饱满';
+      const nudge = el('div', 'genesis-desc', '💡 缸顶暂时空旷，建议至少点选 1 株「顶层冠层」花草让上下层次更饱满');
       body.appendChild(nudge);
     }
     const flGroups: Array<{ groupLabel: string; items: Array<{ id: StarterFloraId; label: string }> }> = [
@@ -620,16 +576,14 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
     ];
     for (const grp of flGroups) {
       appendGroupLabel(body, grp.groupLabel);
-      const floraRow = document.createElement('div');
-      floraRow.className = 'genesis-options';
+      const floraRow = el('div', 'genesis-options');
       for (const f of grp.items) {
         const active = ctx.genesis.recipe.starterFlora.indexOf(f.id) !== -1;
         const holding = ctx.session.activeStep6Seedling === f.id;
         const spCount = ctx.eco.getStep6FloraCount(f.id);
         const spCap = STEP6_FLORA_CAPS[f.id];
         const shortName = f.label.split(' ')[1];
-        const fb = document.createElement('button');
-        fb.className = `pill-btn${holding || active ? ' active' : ''}`;
+        const fb = el('button', `pill-btn${holding || active ? ' active' : ''}`);
         fb.textContent = holding
           ? `🌱 点缸种:${shortName} (${spCount}/${spCap})`
           : active
@@ -666,12 +620,8 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
       }
       body.appendChild(floraRow);
     }
-    const presetRow = document.createElement('div');
-    presetRow.className = 'genesis-options';
-    const autoBtn = document.createElement('button');
-    autoBtn.id = 'btn-step6-classic';
-    autoBtn.className = 'pill-btn primary-glow';
-    autoBtn.textContent = '✨ 一键上下层次经典搭配';
+    const presetRow = el('div', 'genesis-options');
+    const autoBtn = el('button', 'pill-btn primary-glow', '✨ 一键上下层次经典搭配', 'btn-step6-classic');
     autoBtn.addEventListener('click', () => {
       ctx.audio.initOnGesture();
       ctx.genesis.applyClassicFloraPreset();
@@ -694,21 +644,14 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
     ctx.session.step7LastRenderedAct = actInfo.act;
     ctx.setLastTimelapseDoneRendered(snap.isCycled && snap.day >= 11);
 
-    const topRow = document.createElement('div');
-    topRow.className = 'cycling-top-row';
-    const banner = document.createElement('div');
-    banner.className = 'timelapse-banner';
-    banner.textContent = `${actInfo.badge} · ${dayBadgeText} · ${actInfo.diary}`;
+    const topRow = el('div', 'cycling-top-row');
+    const banner = el('div', 'timelapse-banner', `${actInfo.badge} · ${dayBadgeText} · ${actInfo.diary}`);
     ctx.cyclingDom.timelapseBannerEl = banner;
 
-    const dial = document.createElement('div');
-    dial.className = 'time-dial';
+    const dial = el('div', 'time-dial');
     const scales: CyclingTimeScale[] = [1, 10, 60];
     for (const sc of scales) {
-      const db = document.createElement('button');
-      db.id = `btn-cycle-${sc}x`;
-      db.className = `opt-pill${snap.timeScale === sc ? ' active' : ''}`;
-      db.textContent = `${sc}×`;
+      const db = el('button', `opt-pill${snap.timeScale === sc ? ' active' : ''}`, `${sc}×`, `btn-cycle-${sc}x`);
       db.addEventListener('click', () => {
         ctx.audio.initOnGesture();
         ctx.genesis.setCyclingTimeScale(sc);
@@ -717,10 +660,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
       });
       dial.appendChild(db);
     }
-    const labToggleBtn = document.createElement('button');
-    labToggleBtn.id = 'btn-step7-toggle-lab';
-    labToggleBtn.className = `opt-pill${ctx.session.step7LabOpen ? ' active' : ''}`;
-    labToggleBtn.textContent = ctx.session.step7LabOpen ? '🔬 收起数据' : '🔬 专业数据';
+    const labToggleBtn = el('button', `opt-pill${ctx.session.step7LabOpen ? ' active' : ''}`, ctx.session.step7LabOpen ? '🔬 收起数据' : '🔬 专业数据', 'btn-step7-toggle-lab');
     labToggleBtn.addEventListener('click', () => {
       ctx.audio.initOnGesture();
       ctx.session.step7LabOpen = !ctx.session.step7LabOpen;
@@ -732,8 +672,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
     topRow.appendChild(dial);
     body.appendChild(topRow);
 
-    const ritualHint = document.createElement('div');
-    ritualHint.className = 'genesis-desc';
+    const ritualHint = el('div', 'genesis-desc');
     if (ctx.session.step7ActiveFaunaBrush) {
       // WB minimal unblock: backwall-only species are not in the step-7 brush, so the map is partial
       const brushLabels: Partial<Record<StarterFaunaId, string>> = {
@@ -766,12 +705,8 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
     body.appendChild(ritualHint);
 
     if (actInfo.act === 1) {
-      const act1Row = document.createElement('div');
-      act1Row.className = 'genesis-options';
-      const wakeBtn = document.createElement('button');
-      wakeBtn.id = 'btn-step7-act1-wake';
-      wakeBtn.className = `pill-btn${ctx.session.step7Act1Done ? ' active' : ' primary-glow'}`;
-      wakeBtn.textContent = ctx.session.step7Act1Done ? '✓ 菌群已苏醒 · 静候清澈' : '✨ 轻点水面 · 滴入唤醒菌种';
+      const act1Row = el('div', 'genesis-options');
+      const wakeBtn = el('button', `pill-btn${ctx.session.step7Act1Done ? ' active' : ' primary-glow'}`, ctx.session.step7Act1Done ? '✓ 菌群已苏醒 · 静候清澈' : '✨ 轻点水面 · 滴入唤醒菌种', 'btn-step7-act1-wake');
       wakeBtn.addEventListener('click', () => {
         ctx.audio.initOnGesture();
         ctx.session.step7Act1Done = true;
@@ -784,12 +719,8 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
       act1Row.appendChild(wakeBtn);
       body.appendChild(act1Row);
     } else if (actInfo.act === 2) {
-      const act2Row = document.createElement('div');
-      act2Row.className = 'genesis-options';
-      const dewBtn = document.createElement('button');
-      dewBtn.id = 'btn-step7-act2-dew';
-      dewBtn.className = `pill-btn${ctx.session.step7Act2Done ? ' active' : ' primary-glow'}`;
-      dewBtn.textContent = ctx.session.step7Act2Done ? '✓ 晨露已润苔 · 氧泡萌芽中' : '💦 轻洒晨露 · 唤醒水草氧泡';
+      const act2Row = el('div', 'genesis-options');
+      const dewBtn = el('button', `pill-btn${ctx.session.step7Act2Done ? ' active' : ' primary-glow'}`, ctx.session.step7Act2Done ? '✓ 晨露已润苔 · 氧泡萌芽中' : '💦 轻洒晨露 · 唤醒水草氧泡', 'btn-step7-act2-dew');
       dewBtn.addEventListener('click', () => {
         ctx.audio.initOnGesture();
         ctx.session.step7Act2Done = true;
@@ -822,9 +753,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
       for (const fn of fnOpts) {
         const placed = ctx.genesis.cycledFaunaUnlocked.indexOf(fn.id) !== -1;
         const holding = ctx.session.step7ActiveFaunaBrush === fn.id;
-        const fb = document.createElement('button');
-        fb.id = `btn-step7-fauna-${fn.id}`;
-        fb.className = `pill-btn${holding ? ' primary-glow active' : placed ? ' active' : ''}`;
+        const fb = el('button', `pill-btn${holding ? ' primary-glow active' : placed ? ' active' : ''}`, undefined, `btn-step7-fauna-${fn.id}`);
         fb.textContent = holding
           ? `👆 点缸放生:${fn.label.split(' ')[1]}`
           : placed
@@ -864,30 +793,25 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
       body.appendChild(opts);
     }
 
-    const alertEl = document.createElement('div');
-    alertEl.className = 'cycling-alert';
+    const alertEl = el('div', 'cycling-alert');
     alertEl.style.display = 'none';
     ctx.cyclingDom.cyclingAlertEl = alertEl;
     body.appendChild(alertEl);
 
     // Collapsible Lab Drawer (default collapsed; holds sparkline, NH3/NO2/NO3, 5 interventions & causal notes)
-    const labDrawer = document.createElement('div');
-    labDrawer.id = 'step7-lab-drawer';
+    const labDrawer = el('div', undefined, undefined, 'step7-lab-drawer');
     labDrawer.style.display = ctx.session.step7LabOpen ? 'flex' : 'none';
     labDrawer.style.flexDirection = 'column';
     labDrawer.style.gap = '6px';
 
-    const labCard = document.createElement('div');
-    labCard.className = 'cycling-lab-card';
-    const spark = document.createElement('canvas');
-    spark.id = 'cycling-sparkline';
+    const labCard = el('div', 'cycling-lab-card');
+    const spark = el('canvas', undefined, undefined, 'cycling-sparkline');
     spark.width = 148;
     spark.height = 44;
     spark.className = 'cycling-sparkline';
     ctx.cyclingDom.cyclingChartCanvas = spark;
 
-    const metrics = document.createElement('div');
-    metrics.className = 'cycling-metrics';
+    const metrics = el('div', 'cycling-metrics');
     const mNh3 = document.createElement('span');
     const mNo2 = document.createElement('span');
     const mNo3 = document.createElement('span');
@@ -905,13 +829,9 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
     labCard.appendChild(metrics);
     labDrawer.appendChild(labCard);
 
-    const actionsBar = document.createElement('div');
-    actionsBar.className = 'cycling-actions';
+    const actionsBar = el('div', 'cycling-actions');
 
-    const nitBtn = document.createElement('button');
-    nitBtn.id = 'btn-cycle-nitrifier';
-    nitBtn.className = 'opt-pill';
-    nitBtn.textContent = '🧪 滴硝化菌';
+    const nitBtn = el('button', 'opt-pill', '🧪 滴硝化菌', 'btn-cycle-nitrifier');
     nitBtn.addEventListener('click', () => {
       ctx.audio.initOnGesture();
       const r = ctx.genesis.applyCyclingNitrifier();
@@ -924,10 +844,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
     });
     ctx.cyclingDom.cyclingBtnNitrifierEl = nitBtn;
 
-    const wcBtn = document.createElement('button');
-    wcBtn.id = 'btn-cycle-waterchange';
-    wcBtn.className = 'opt-pill';
-    wcBtn.textContent = '💧 换水25%';
+    const wcBtn = el('button', 'opt-pill', '💧 换水25%', 'btn-cycle-waterchange');
     wcBtn.addEventListener('click', () => {
       ctx.audio.initOnGesture();
       const r = ctx.genesis.applyCyclingWaterChange();
@@ -940,10 +857,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
     });
     ctx.cyclingDom.cyclingBtnWaterChangeEl = wcBtn;
 
-    const crewBtn = document.createElement('button');
-    crewBtn.id = 'btn-cycle-cleanup';
-    crewBtn.className = `opt-pill${snap.cleanupCrewDeployed ? ' active' : ''}`;
-    crewBtn.textContent = snap.cleanupCrewDeployed ? '✓ 🦐 虾螺巡检中' : '🦐 先遣虾螺';
+    const crewBtn = el('button', `opt-pill${snap.cleanupCrewDeployed ? ' active' : ''}`, snap.cleanupCrewDeployed ? '✓ 🦐 虾螺巡检中' : '🦐 先遣虾螺', 'btn-cycle-cleanup');
     crewBtn.addEventListener('click', () => {
       ctx.audio.initOnGesture();
       const r = ctx.genesis.applyCyclingCleanupCrew();
@@ -958,10 +872,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
     });
     ctx.cyclingDom.cyclingBtnCleanupEl = crewBtn;
 
-    const aerBtn = document.createElement('button');
-    aerBtn.id = 'btn-cycle-aeration';
-    aerBtn.className = `opt-pill${snap.aerationBoosted ? ' active' : ''}`;
-    aerBtn.textContent = '🌊 强瀑增氧';
+    const aerBtn = el('button', `opt-pill${snap.aerationBoosted ? ' active' : ''}`, '🌊 强瀑增氧', 'btn-cycle-aeration');
     aerBtn.addEventListener('click', () => {
       ctx.audio.initOnGesture();
       const on = ctx.genesis.toggleCyclingAeration();
@@ -970,10 +881,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
       ctx.renderHud();
     });
 
-    const dimBtn = document.createElement('button');
-    dimBtn.id = 'btn-cycle-dim';
-    dimBtn.className = `opt-pill${snap.lightDimmed ? ' active' : ''}`;
-    dimBtn.textContent = '🌙 柔光抑藻';
+    const dimBtn = el('button', `opt-pill${snap.lightDimmed ? ' active' : ''}`, '🌙 柔光抑藻', 'btn-cycle-dim');
     dimBtn.addEventListener('click', () => {
       ctx.audio.initOnGesture();
       const on = ctx.genesis.toggleCyclingDimLight();
@@ -990,13 +898,11 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
     actionsBar.appendChild(dimBtn);
     labDrawer.appendChild(actionsBar);
 
-    const tipEl = document.createElement('div');
-    tipEl.className = 'genesis-desc cycling-tip';
+    const tipEl = el('div', 'genesis-desc cycling-tip');
     ctx.cyclingDom.cyclingTipEl = tipEl;
     labDrawer.appendChild(tipEl);
 
-    const causalEl = document.createElement('div');
-    causalEl.className = 'causal-review';
+    const causalEl = el('div', 'causal-review');
     causalEl.style.display = 'none';
     ctx.cyclingDom.cyclingCausalEl = causalEl;
     labDrawer.appendChild(causalEl);
@@ -1004,8 +910,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
     body.appendChild(labDrawer);
 
     if (actInfo.act === 4 || (snap.isCycled && snap.day >= 11)) {
-      const nameInp = document.createElement('input');
-      nameInp.className = 'name-input';
+      const nameInp = el('input', 'name-input');
       nameInp.type = 'text';
       nameInp.maxLength = 18;
       nameInp.value = ctx.genesis.recipe.name;
@@ -1019,14 +924,10 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
     ctx.updateCyclingTelemetryDom(snap);
   }
 
-  const nav = document.createElement('div');
-  nav.className = 'genesis-nav';
+  const nav = el('div', 'genesis-nav');
 
   if (step > 1) {
-    const prevBtn = document.createElement('button');
-    prevBtn.id = 'btn-genesis-prev';
-    prevBtn.className = 'pill-btn';
-    prevBtn.textContent = '← 上一步';
+    const prevBtn = el('button', 'pill-btn', '← 上一步', 'btn-genesis-prev');
     prevBtn.addEventListener('click', () => {
       ctx.genesis.goPrevStep();
       ctx.renderHud();
@@ -1038,10 +939,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
   }
 
   if (step < 7) {
-    const nextBtn = document.createElement('button');
-    nextBtn.id = 'btn-genesis-next';
-    nextBtn.className = 'pill-btn primary-glow';
-    nextBtn.textContent = step === 6 ? '进入养水演化 →' : '下一步 →';
+    const nextBtn = el('button', 'pill-btn primary-glow', step === 6 ? '进入养水演化 →' : '下一步 →', 'btn-genesis-next');
     nextBtn.addEventListener('click', () => {
       ctx.audio.initOnGesture();
       ctx.genesis.goNextStep();
@@ -1051,10 +949,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
   } else {
     const snapNow = ctx.genesis.getCyclingSnapshot();
     const readyToLaunch = snapNow.isCycled && snapNow.day >= 11;
-    const finishBtn = document.createElement('button');
-    finishBtn.id = 'btn-genesis-launch';
-    finishBtn.className = `pill-btn${readyToLaunch ? ' primary-glow' : ''}`;
-    finishBtn.textContent = readyToLaunch ? '✨ 水清气稳 · 开启造物主纪元' : '⚠️ 提前强行开缸';
+    const finishBtn = el('button', `pill-btn${readyToLaunch ? ' primary-glow' : ''}`, readyToLaunch ? '✨ 水清气稳 · 开启造物主纪元' : '⚠️ 提前强行开缸', 'btn-genesis-launch');
     finishBtn.addEventListener('click', () => {
       ctx.audio.initOnGesture();
       ctx.launchPlayWorld();

@@ -1361,178 +1361,197 @@ export class HD2DRenderer {
     if (!isFlowing && !previewMode) return;
     const t = this.eco.elapsed;
     const isDryPreview = previewMode && !isFlowing;
-    const topY = Math.max(82, Math.min(186, Math.round(this.world.waterfallTopY)));
+    const baseTopY = Math.max(82, Math.min(186, Math.round(this.world.waterfallTopY)));
     const bottomY = Math.max(
-      topY + 68,
+      baseTopY + 68,
       Math.min(314, isDryPreview ? 308 : Math.round(waterSurfaceY + 1))
     );
-    const totalH = bottomY - topY;
-    if (totalH <= 16) return;
+    if (bottomY - baseTopY <= 16) return;
 
-    const wfCx = this.world.waterfallX + 4;
-    const split1 = topY + Math.round(totalH * 0.34);
-    const split2 = topY + Math.round(totalH * 0.68);
     const fiVal = this.eco.flowIntensity;
     const isStill = fiVal <= 0.45;
     const isRapids = fiVal >= 1.25;
-    const widthScale = isStill ? 0.56 : isRapids ? 1.38 : 1.0;
+    const baseWidthScale = isStill ? 0.56 : isRapids ? 1.38 : 1.0;
     const speedScale = isStill ? 0.62 : isRapids ? 1.48 : 1.0;
     const isMineral = this.world.recipe.waterSource === 'spring_mineral';
     const wfDepth = this.world.waterfallDepth ?? 'split_mid';
     // When waterfallDepth is 'behind_mid', ALL cascade + plunge mist stay strictly behind midHardscapeCanvas!
     if (layer === 'front' && wfDepth === 'behind_mid') return;
 
-    ctx.save();
-    if (isDryPreview) {
-      ctx.globalAlpha = 0.62;
-    }
+    // 构图 1「中央双瀑」：中轴左右高低错落的双股真瀑布；其余构图保持单股主瀑
+    const isTwinCentral = this.world.recipe.hardscapeVariant === 1;
+    const streams = isTwinCentral
+      ? [
+          { cx: this.world.waterfallX - 24, yTop: baseTopY, wMult: 0.85, mistX: this.world.waterfallX - 28, phaseOff: 0 },
+          { cx: this.world.waterfallX + 28, yTop: Math.min(bottomY - 38, baseTopY + 14), wMult: 0.72, mistX: this.world.waterfallX + 24, phaseOff: 2.1 },
+        ]
+      : [
+          { cx: this.world.waterfallX + 4, yTop: baseTopY, wMult: 1.0, mistX: this.world.waterfallX, phaseOff: 0 },
+        ];
 
-    // 1) Wet cleft rock darkening underlay + 3 translucent silk veil tiers
-    const tiers = [
-      { y0: topY, y1: split1, xShift: 0, wTop: Math.round(14 * widthScale), wBot: Math.round(20 * widthScale) },
-      { y0: split1 - 3, y1: split2, xShift: 3, wTop: Math.round(19 * widthScale), wBot: Math.round(26 * widthScale) },
-      { y0: split2 - 3, y1: bottomY, xShift: 6, wTop: Math.round(24 * widthScale), wBot: Math.round(34 * widthScale) },
-    ];
-    const drawMainCascade = layer === 'rear' || wfDepth === 'in_front_of_mid';
-    const frontCascadeAlpha = layer === 'front' ? (wfDepth === 'in_front_of_mid' ? 0.62 : 0) : 1.0;
-    if (drawMainCascade) {
-    if (layer === 'front') {
-      ctx.globalAlpha = (isDryPreview ? 0.62 : 1) * frontCascadeAlpha;
-    }
-    for (let ti = 0; ti < tiers.length; ti++) {
-      const tr = tiers[ti];
-      const hSpan = tr.y1 - tr.y0;
-      if (hSpan <= 2) continue;
+    for (let stIdx = 0; stIdx < streams.length; stIdx++) {
+      const st = streams[stIdx];
+      const topY = st.yTop;
+      const totalH = bottomY - topY;
+      if (totalH <= 16) continue;
+      const wfCx = st.cx;
+      const widthScale = baseWidthScale * st.wMult;
+      const stT = t + st.phaseOff;
+      const split1 = topY + Math.round(totalH * 0.34);
+      const split2 = topY + Math.round(totalH * 0.68);
 
-      for (let dy = 0; dy < hSpan; dy += 2) {
-        const y = tr.y0 + dy;
-        const prog = dy / Math.max(1, hSpan);
-        const halfW = (tr.wTop + (tr.wBot - tr.wTop) * prog) * 0.5;
-        const sway = Math.sin(dy * 0.16 - t * 4.4 * speedScale + ti * 1.3) * (isStill ? 0.4 : 0.85);
-        const cx = wfCx + tr.xShift + prog * 2.5 + sway;
-
-        const wetW = halfW + 4;
-        const wetGrad = ctx.createLinearGradient(cx - wetW, y, cx + wetW, y);
-        wetGrad.addColorStop(0, 'rgba(14, 52, 62, 0)');
-        wetGrad.addColorStop(0.5, isMineral ? 'rgba(16, 62, 86, 0.28)' : 'rgba(14, 52, 62, 0.28)');
-        wetGrad.addColorStop(1, 'rgba(14, 52, 62, 0)');
-        ctx.fillStyle = wetGrad;
-        ctx.fillRect(Math.round(cx - wetW), y, Math.ceil(wetW * 2), 2);
-
-        const veilPeak = isStill ? 0.18 : isRapids ? 0.36 : 0.3;
-        const veilSide = isStill ? 0.11 : isRapids ? 0.25 : 0.2;
-        const g = ctx.createLinearGradient(cx - halfW, y, cx + halfW, y);
-        g.addColorStop(0, 'rgba(72, 164, 168, 0)');
-        g.addColorStop(0.24, isMineral ? `rgba(138, 224, 248, ${veilSide})` : `rgba(124, 218, 214, ${veilSide})`);
-        g.addColorStop(0.5, isMineral ? `rgba(218, 250, 255, ${veilPeak})` : `rgba(202, 250, 245, ${veilPeak})`);
-        g.addColorStop(0.76, isMineral ? `rgba(138, 224, 248, ${veilSide})` : `rgba(124, 218, 214, ${veilSide})`);
-        g.addColorStop(1, 'rgba(72, 164, 168, 0)');
-        ctx.fillStyle = g;
-        ctx.fillRect(Math.round(cx - halfW), y, Math.ceil(halfW * 2), 2);
+      ctx.save();
+      if (isDryPreview) {
+        ctx.globalAlpha = 0.62;
       }
 
-      // Organic curved lip crest beads at each stone step (no flat 2px bar)
-      const lipW = Math.round(tr.wTop * 0.86);
-      for (let lx = -lipW; lx <= lipW; lx += 2) {
-        const arch = Math.round((lx * lx) / Math.max(24, lipW * 4.2));
-        const shimmer = ((Math.abs(lx) + Math.floor(t * 7 * speedScale + ti)) % (isRapids ? 3 : 4) === 0);
-        ctx.fillStyle = shimmer ? 'rgba(242, 255, 252, 0.82)' : isMineral ? 'rgba(198, 246, 255, 0.5)' : 'rgba(182, 242, 236, 0.46)';
-        ctx.fillRect(Math.round(wfCx + tr.xShift + lx * 0.55), tr.y0 + arch, 2, 1);
-      }
-    }
+      // 1) Wet cleft rock darkening underlay + 3 translucent silk veil tiers
+      const tiers = [
+        { y0: topY, y1: split1, xShift: 0, wTop: Math.round(14 * widthScale), wBot: Math.round(20 * widthScale) },
+        { y0: split1 - 3, y1: split2, xShift: 3, wTop: Math.round(19 * widthScale), wBot: Math.round(26 * widthScale) },
+        { y0: split2 - 3, y1: bottomY, xShift: 6, wTop: Math.round(24 * widthScale), wBot: Math.round(34 * widthScale) },
+      ];
+      const drawMainCascade = layer === 'rear' || wfDepth === 'in_front_of_mid';
+      const frontCascadeAlpha = layer === 'front' ? (wfDepth === 'in_front_of_mid' ? 0.62 : 0) : 1.0;
+      if (drawMainCascade) {
+        if (layer === 'front') {
+          ctx.globalAlpha = (isDryPreview ? 0.62 : 1) * frontCascadeAlpha;
+        }
+        for (let ti = 0; ti < tiers.length; ti++) {
+          const tr = tiers[ti];
+          const hSpan = tr.y1 - tr.y0;
+          if (hSpan <= 2) continue;
 
-    // 2) Staggered fine-silk falling filaments (scaled count & speed for still / mid / rapids)
-    const filaments = [
-      { off: -9, xBias: 0, tierMask: 7, speed: 74, col: '#d4fcf8' },
-      { off: -6, xBias: 1, tierMask: 7, speed: 88, col: isMineral ? '#a6ebff' : '#95ede6' },
-      { off: -3, xBias: 2, tierMask: 7, speed: 66, col: '#e8fffd' },
-      { off: 0, xBias: 3, tierMask: 7, speed: 96, col: '#c7faf5' },
-      { off: 3, xBias: 4, tierMask: 7, speed: 78, col: '#f2ffff' },
-      { off: 6, xBias: 5, tierMask: 7, speed: 84, col: isMineral ? '#9be5fc' : '#84e5de' },
-      { off: 9, xBias: 6, tierMask: 6, speed: 72, col: '#d8fcf8' },
-      { off: -12, xBias: -1, tierMask: 4, speed: 64, col: '#9ceee7' },
-      { off: 12, xBias: 7, tierMask: 6, speed: 69, col: '#bdf5ef' },
-    ];
-    const activeThreads = isStill ? 5 : filaments.length;
-    for (let fi = 0; fi < activeThreads; fi++) {
-      const f = filaments[fi];
-      for (let ti = 0; ti < tiers.length; ti++) {
-        if ((f.tierMask & (1 << ti)) === 0) continue;
-        const tr = tiers[ti];
-        const hSpan = tr.y1 - tr.y0;
-        if (hSpan <= 8) continue;
-        const count = Math.max(2, Math.floor((hSpan / (isRapids ? 10 : 13))));
-        for (let k = 0; k < count; k++) {
-          const prog = ((t * ((f.speed * speedScale) / hSpan) + k / count + fi * 0.17 + ti * 0.23) % 1);
-          const sy = tr.y0 + prog * hSpan;
-          const spread = widthScale * (1 + prog * (0.28 + ti * 0.14));
-          const wave = Math.sin(sy * 0.19 - t * 6.0 * speedScale + fi) * (isStill ? 0.45 : 0.9);
-          const sx = Math.round(wfCx + tr.xShift + f.off * spread + f.xBias * prog + wave);
-          const segLen = Math.min(isRapids ? 10 : 8, Math.max(3, Math.round(tr.y1 - sy)));
-          const alpha = ((isStill ? 0.28 : 0.38) + 0.42 * (1 - Math.abs(prog - 0.5) * 1.2)).toFixed(2);
-          ctx.fillStyle = f.col;
-          ctx.globalAlpha = isDryPreview ? Number(alpha) * 0.68 : Number(alpha);
-          ctx.fillRect(sx, Math.round(sy), 1, segLen);
+          for (let dy = 0; dy < hSpan; dy += 2) {
+            const y = tr.y0 + dy;
+            const prog = dy / Math.max(1, hSpan);
+            const halfW = (tr.wTop + (tr.wBot - tr.wTop) * prog) * 0.5;
+            const sway = Math.sin(dy * 0.16 - stT * 4.4 * speedScale + ti * 1.3) * (isStill ? 0.4 : 0.85);
+            const cx = wfCx + tr.xShift + prog * 2.5 + sway;
+
+            const wetW = halfW + 4;
+            const wetGrad = ctx.createLinearGradient(cx - wetW, y, cx + wetW, y);
+            wetGrad.addColorStop(0, 'rgba(14, 52, 62, 0)');
+            wetGrad.addColorStop(0.5, isMineral ? 'rgba(16, 62, 86, 0.28)' : 'rgba(14, 52, 62, 0.28)');
+            wetGrad.addColorStop(1, 'rgba(14, 52, 62, 0)');
+            ctx.fillStyle = wetGrad;
+            ctx.fillRect(Math.round(cx - wetW), y, Math.ceil(wetW * 2), 2);
+
+            const veilPeak = isStill ? 0.18 : isRapids ? 0.36 : 0.3;
+            const veilSide = isStill ? 0.11 : isRapids ? 0.25 : 0.2;
+            const g = ctx.createLinearGradient(cx - halfW, y, cx + halfW, y);
+            g.addColorStop(0, 'rgba(72, 164, 168, 0)');
+            g.addColorStop(0.24, isMineral ? `rgba(138, 224, 248, ${veilSide})` : `rgba(124, 218, 214, ${veilSide})`);
+            g.addColorStop(0.5, isMineral ? `rgba(218, 250, 255, ${veilPeak})` : `rgba(202, 250, 245, ${veilPeak})`);
+            g.addColorStop(0.76, isMineral ? `rgba(138, 224, 248, ${veilSide})` : `rgba(124, 218, 214, ${veilSide})`);
+            g.addColorStop(1, 'rgba(72, 164, 168, 0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(Math.round(cx - halfW), y, Math.ceil(halfW * 2), 2);
+          }
+
+          // Organic curved lip crest beads at each stone step (no flat 2px bar)
+          const lipW = Math.round(tr.wTop * 0.86);
+          for (let lx = -lipW; lx <= lipW; lx += 2) {
+            const arch = Math.round((lx * lx) / Math.max(24, lipW * 4.2));
+            const shimmer = ((Math.abs(lx) + Math.floor(stT * 7 * speedScale + ti)) % (isRapids ? 3 : 4) === 0);
+            ctx.fillStyle = shimmer ? 'rgba(242, 255, 252, 0.82)' : isMineral ? 'rgba(198, 246, 255, 0.5)' : 'rgba(182, 242, 236, 0.46)';
+            ctx.fillRect(Math.round(wfCx + tr.xShift + lx * 0.55), tr.y0 + arch, 2, 1);
+          }
+        }
+
+        // 2) Staggered fine-silk falling filaments (scaled count & speed for still / mid / rapids)
+        const filaments = [
+          { off: -9, xBias: 0, tierMask: 7, speed: 74, col: '#d4fcf8' },
+          { off: -6, xBias: 1, tierMask: 7, speed: 88, col: isMineral ? '#a6ebff' : '#95ede6' },
+          { off: -3, xBias: 2, tierMask: 7, speed: 66, col: '#e8fffd' },
+          { off: 0, xBias: 3, tierMask: 7, speed: 96, col: '#c7faf5' },
+          { off: 3, xBias: 4, tierMask: 7, speed: 78, col: '#f2ffff' },
+          { off: 6, xBias: 5, tierMask: 7, speed: 84, col: isMineral ? '#9be5fc' : '#84e5de' },
+          { off: 9, xBias: 6, tierMask: 6, speed: 72, col: '#d8fcf8' },
+          { off: -12, xBias: -1, tierMask: 4, speed: 64, col: '#9ceee7' },
+          { off: 12, xBias: 7, tierMask: 6, speed: 69, col: '#bdf5ef' },
+        ];
+        const activeThreads = isStill ? 5 : filaments.length;
+        for (let fi = 0; fi < activeThreads; fi++) {
+          const f = filaments[fi];
+          for (let ti = 0; ti < tiers.length; ti++) {
+            if ((f.tierMask & (1 << ti)) === 0) continue;
+            const tr = tiers[ti];
+            const hSpan = tr.y1 - tr.y0;
+            if (hSpan <= 8) continue;
+            const count = Math.max(2, Math.floor((hSpan / (isRapids ? 10 : 13))));
+            for (let k = 0; k < count; k++) {
+              const prog = ((stT * ((f.speed * speedScale) / hSpan) + k / count + fi * 0.17 + ti * 0.23) % 1);
+              const sy = tr.y0 + prog * hSpan;
+              const spread = widthScale * (1 + prog * (0.28 + ti * 0.14));
+              const wave = Math.sin(sy * 0.19 - stT * 6.0 * speedScale + fi) * (isStill ? 0.45 : 0.9);
+              const sx = Math.round(wfCx + tr.xShift + f.off * spread + f.xBias * prog + wave);
+              const segLen = Math.min(isRapids ? 10 : 8, Math.max(3, Math.round(tr.y1 - sy)));
+              const alpha = ((isStill ? 0.28 : 0.38) + 0.42 * (1 - Math.abs(prog - 0.5) * 1.2)).toFixed(2);
+              ctx.fillStyle = f.col;
+              ctx.globalAlpha = isDryPreview ? Number(alpha) * 0.68 : Number(alpha);
+              ctx.fillRect(sx, Math.round(sy), 1, segLen);
+            }
+          }
         }
       }
-    }
-    }
-    ctx.globalAlpha = isDryPreview ? 0.62 : 1;
+      ctx.globalAlpha = isDryPreview ? 0.62 : 1;
 
-    // 3) Soft radial mist puffs: placed strictly according to recipe's waterfallDepth plane
-    const mistScale = isStill ? 0.42 : isRapids ? 1.38 : 1.0;
-    const mistAlphaMult = isStill ? 0.38 : isRapids ? 1.32 : 1.0;
-    const drawBasinHere = (wfDepth === 'behind_mid' && layer === 'rear') || (wfDepth !== 'behind_mid' && layer === 'front');
-    const mistNodes: Array<{ x: number; y: number; rx: number; ry: number; alpha: number }> = [];
-    if (layer === 'rear') {
-      mistNodes.push(
-        { x: wfCx + 2, y: split1 + 1, rx: 16 * mistScale, ry: 7 * mistScale, alpha: 0.22 * mistAlphaMult },
-        { x: wfCx + 6, y: split2 + 1, rx: 22 * mistScale, ry: 9 * mistScale, alpha: 0.26 * mistAlphaMult }
-      );
-    }
-    if (drawBasinHere) {
-      mistNodes.push({ x: wfCx + 8, y: bottomY - 4, rx: 30 * mistScale, ry: 11 * mistScale, alpha: 0.3 * mistAlphaMult });
-    }
-    for (let mi = 0; mi < mistNodes.length; mi++) {
-      const mn = mistNodes[mi];
-      const pulse = 1 + Math.sin(t * 2.6 * speedScale + mi * 1.9) * 0.08;
-      ctx.save();
-      ctx.translate(mn.x + Math.sin(t * 1.4 + mi) * 2, mn.y);
-      ctx.scale(1, (mn.ry / mn.rx));
-      const rx = mn.rx * pulse;
-      const rg = ctx.createRadialGradient(0, 0, 1, 0, 0, rx);
-      rg.addColorStop(0, `rgba(222, 250, 246, ${Math.min(0.55, mn.alpha * (isDryPreview ? 0.65 : 1)).toFixed(3)})`);
-      rg.addColorStop(0.55, `rgba(168, 232, 226, ${Math.min(0.4, mn.alpha * 0.48).toFixed(3)})`);
-      rg.addColorStop(1, 'rgba(168, 232, 226, 0)');
-      ctx.fillStyle = rg;
-      ctx.beginPath();
-      ctx.arc(0, 0, rx, 0, Math.PI * 2);
-      ctx.fill();
+      // 3) Soft radial mist puffs: placed strictly according to recipe's waterfallDepth plane
+      const mistScale = (isStill ? 0.42 : isRapids ? 1.38 : 1.0) * st.wMult;
+      const mistAlphaMult = isStill ? 0.38 : isRapids ? 1.32 : 1.0;
+      const drawBasinHere = (wfDepth === 'behind_mid' && layer === 'rear') || (wfDepth !== 'behind_mid' && layer === 'front');
+      const mistNodes: Array<{ x: number; y: number; rx: number; ry: number; alpha: number }> = [];
+      if (layer === 'rear') {
+        mistNodes.push(
+          { x: wfCx + 2, y: split1 + 1, rx: 16 * mistScale, ry: 7 * mistScale, alpha: 0.22 * mistAlphaMult },
+          { x: wfCx + 6, y: split2 + 1, rx: 22 * mistScale, ry: 9 * mistScale, alpha: 0.26 * mistAlphaMult }
+        );
+      }
+      if (drawBasinHere) {
+        mistNodes.push({ x: wfCx + 8, y: bottomY - 4, rx: 30 * mistScale, ry: 11 * mistScale, alpha: 0.3 * mistAlphaMult });
+      }
+      for (let mi = 0; mi < mistNodes.length; mi++) {
+        const mn = mistNodes[mi];
+        const pulse = 1 + Math.sin(stT * 2.6 * speedScale + mi * 1.9) * 0.08;
+        ctx.save();
+        ctx.translate(mn.x + Math.sin(stT * 1.4 + mi) * 2, mn.y);
+        ctx.scale(1, (mn.ry / mn.rx));
+        const rx = mn.rx * pulse;
+        const rg = ctx.createRadialGradient(0, 0, 1, 0, 0, rx);
+        rg.addColorStop(0, `rgba(222, 250, 246, ${Math.min(0.55, mn.alpha * (isDryPreview ? 0.65 : 1)).toFixed(3)})`);
+        rg.addColorStop(0.55, `rgba(168, 232, 226, ${Math.min(0.4, mn.alpha * 0.48).toFixed(3)})`);
+        rg.addColorStop(1, 'rgba(168, 232, 226, 0)');
+        ctx.fillStyle = rg;
+        ctx.beginPath();
+        ctx.arc(0, 0, rx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      if (drawBasinHere) {
+        // 4) Fine basin ripples + spray droplets around plunge line in the exact depth plane
+        const spanX = Math.round(24 * widthScale);
+        for (let x = wfCx - spanX + 4; x <= wfCx + spanX + 10; x += 3) {
+          const bob = Math.round(Math.sin(stT * 7.5 * speedScale + x * 0.42) * (isStill ? 0.4 : 1.0));
+          ctx.fillStyle = (x + Math.floor(stT * 9 * speedScale)) % (isRapids ? 3 : 4) === 0 ? PALETTE.water.foam : PALETTE.water.meniscus;
+          ctx.fillRect(x, bottomY - 2 + bob, 2, 1);
+        }
+        const dropCount = isDryPreview ? (isRapids ? 7 : 3) : isStill ? 2 : isRapids ? 22 : 12;
+        for (let i = 0; i < dropCount; i++) {
+          const age = (stT * 1.85 * speedScale + i * 0.21) % 1;
+          const sx = wfCx - 12 * widthScale + ((i * 9) % Math.max(12, Math.round(38 * widthScale))) + (age - 0.5) * 14 * widthScale;
+          const sy = bottomY - 3 - Math.sin(age * Math.PI) * (isRapids ? 15 : 11);
+          ctx.fillStyle = 'rgba(232, 254, 250, 0.85)';
+          ctx.fillRect(Math.round(sx), Math.round(sy), isRapids && i % 3 === 0 ? 2 : 1, 1);
+        }
+        if (isFlowing) {
+          drawWaterfallSprayMist(ctx, st.mistX, bottomY - 1, this.eco.flowIntensity * st.wMult, stT);
+        }
+      }
+
       ctx.restore();
     }
-
-    if (drawBasinHere) {
-      // 4) Fine basin ripples + spray droplets around plunge line in the exact depth plane
-      const spanX = Math.round(24 * widthScale);
-      for (let x = wfCx - spanX + 4; x <= wfCx + spanX + 10; x += 3) {
-        const bob = Math.round(Math.sin(t * 7.5 * speedScale + x * 0.42) * (isStill ? 0.4 : 1.0));
-        ctx.fillStyle = (x + Math.floor(t * 9 * speedScale)) % (isRapids ? 3 : 4) === 0 ? PALETTE.water.foam : PALETTE.water.meniscus;
-        ctx.fillRect(x, bottomY - 2 + bob, 2, 1);
-      }
-      const dropCount = isDryPreview ? (isRapids ? 7 : 3) : isStill ? 2 : isRapids ? 22 : 12;
-      for (let i = 0; i < dropCount; i++) {
-        const age = (t * 1.85 * speedScale + i * 0.21) % 1;
-        const sx = wfCx - 12 * widthScale + ((i * 9) % Math.max(12, Math.round(38 * widthScale))) + (age - 0.5) * 14 * widthScale;
-        const sy = bottomY - 3 - Math.sin(age * Math.PI) * (isRapids ? 15 : 11);
-        ctx.fillStyle = 'rgba(232, 254, 250, 0.85)';
-        ctx.fillRect(Math.round(sx), Math.round(sy), isRapids && i % 3 === 0 ? 2 : 1, 1);
-      }
-      if (isFlowing) {
-        drawWaterfallSprayMist(ctx, this.world.waterfallX, bottomY - 1, this.eco.flowIntensity, t);
-      }
-    }
-
-    ctx.restore();
   }
 
   private getMistColorRgb(): [number, number, number] {
@@ -3927,41 +3946,41 @@ export class HD2DRenderer {
       ctx.save();
       ctx.translate(sx, sy);
       ctx.scale(ts.facing * scale, scale);
-      // Soft contact shadow on backwall
-      ctx.fillStyle = 'rgba(8, 18, 12, 0.34)';
+      // Tight grounded contact ambient-occlusion right under the foot (no floating gap)
+      ctx.fillStyle = 'rgba(6, 15, 10, 0.44)';
       ctx.beginPath();
-      ctx.ellipse(0, 2.2, ts.tucked ? 3.8 : 5.2, 1.6, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0.2, ts.tucked ? 3.5 : 4.8, 0.9, 0, 0, Math.PI * 2);
       ctx.fill();
       if (!ts.tucked) {
-        // Cream-peach soft foot & two delicate eye stalks
+        // Cream-peach soft foot hugging surface at y = 0 + delicate eye stalks
         ctx.fillStyle = '#f2dec8';
-        ctx.fillRect(-4, 0.5, 8.5, 2);
+        ctx.fillRect(-3.8, -1.6, 8.2, 1.8);
         ctx.fillStyle = '#e4c8ae';
-        ctx.fillRect(3.5, -1.6, 1, 2.4);
-        ctx.fillRect(4.8, -1.2, 1, 2);
+        ctx.fillRect(3.4, -3.5, 1, 2.2);
+        ctx.fillRect(4.6, -3.1, 1, 1.9);
         ctx.fillStyle = '#2b1e1a';
-        ctx.fillRect(3.6, -2, 0.9, 0.9);
-        ctx.fillRect(4.9, -1.6, 0.9, 0.9);
+        ctx.fillRect(3.5, -3.9, 0.9, 0.9);
+        ctx.fillRect(4.7, -3.5, 0.9, 0.9);
       }
-      // Candy-striped pastel rose & cream spiral shell
+      // Candy-striped pastel rose & cream spiral shell resting directly on the foot/ledge
       ctx.fillStyle = gen >= 1 ? '#f9d7e6' : '#f4c7d8';
       ctx.beginPath();
-      ctx.arc(-0.8, -1.2, 3.6, 0, Math.PI * 2);
+      ctx.arc(-0.8, -3.1, 3.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = '#fff5ea';
       ctx.lineWidth = 1.1;
       ctx.beginPath();
-      ctx.arc(-0.8, -1.2, 2.2, 0.2, Math.PI * 1.55);
+      ctx.arc(-0.8, -3.1, 2.1, 0.2, Math.PI * 1.55);
       ctx.stroke();
       ctx.fillStyle = gen >= 2 ? '#ffe6a8' : '#d882a6';
-      ctx.fillRect(-1.5, -1.8, 1.5, 1.4);
+      ctx.fillRect(-1.5, -3.7, 1.5, 1.4);
       if (gen >= 1) {
         ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-        ctx.fillRect(-2.4, -3.2, 1.2, 1.2);
+        ctx.fillRect(-2.4, -5.0, 1.2, 1.2);
       }
       ctx.restore();
       if (this.eco.hasSpeciesHalo('tree_snail')) {
-        this.drawBreathingHalo(ctx, sx, sy - 1, t, '255, 198, 224');
+        this.drawBreathingHalo(ctx, sx, sy - 3, t, '255, 198, 224');
       }
     }
 

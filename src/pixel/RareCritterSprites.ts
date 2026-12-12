@@ -1,17 +1,10 @@
+import { rle } from './spriteRle';
 import { renderPixelGridToCanvas, type PixelGridAsset } from './ExtraSprites';
 
 export const SHRIMP_GOLDBACK_A: PixelGridAsset = {
   width: 12,
   height: 7,
-  rows: [
-    '..a.........',
-    '...gGGGGg...',
-    '..rRYYYYRRr.',
-    '.eRRRrrRRRRt',
-    '..rRR..RRr..',
-    '...l....l...',
-    '............',
-  ],
+  rows: rle('..a.9|.3gG4g.3|..rRY4RRr.|.eR3rrR4t|..rRR..RRr..|.3l.4l.3|.12'),
   legend: {
     a: '#ffbf6b',
     g: '#d99a1e',
@@ -28,15 +21,7 @@ export const SHRIMP_GOLDBACK_A: PixelGridAsset = {
 export const SHRIMP_GOLDBACK_B: PixelGridAsset = {
   width: 12,
   height: 7,
-  rows: [
-    '.a..........',
-    '...gGGGGg...',
-    '..rRYYYYRRr.',
-    '.eRRRrrRRRRt',
-    '..rRR..RRr..',
-    '..l......l..',
-    '............',
-  ],
+  rows: rle('.a.10|.3gG4g.3|..rRY4RRr.|.eR3rrR4t|..rRR..RRr..|..l.6l..|.12'),
   legend: {
     a: '#ffbf6b',
     g: '#d99a1e',
@@ -53,15 +38,7 @@ export const SHRIMP_GOLDBACK_B: PixelGridAsset = {
 export const SHRIMP_SNOW_CRYSTAL: PixelGridAsset = {
   width: 12,
   height: 7,
-  rows: [
-    '..a.........',
-    '...cWWWWc...',
-    '..cWSSSSWWc.',
-    '.eWWWccWWWWt',
-    '..cWW..WWc..',
-    '...l....l...',
-    '............',
-  ],
+  rows: rle('..a.9|.3cW4c.3|..cWS4WWc.|.eW3ccW4t|..cWW..WWc..|.3l.4l.3|.12'),
   legend: {
     a: '#d6ecfa',
     c: '#a8cbe0',
@@ -76,18 +53,7 @@ export const SHRIMP_SNOW_CRYSTAL: PixelGridAsset = {
 export const FROG_STARLIGHT_IDLE: PixelGridAsset = {
   width: 14,
   height: 10,
-  rows: [
-    '....bb..bb....',
-    '...bEEbbEEb...',
-    '..bB*BBBB*Bb..',
-    '.bBBbBBBBbBBb.',
-    '.bB*BCCCCB*Bb.',
-    '..bBB*BB*BBb..',
-    '..bBBBBBBBBb..',
-    '.bBbBBBBBBbBb.',
-    'bB..bBBBBb..Bb',
-    '....b....b....',
-  ],
+  rows: rle('.4bb..bb.4|.3bEEbbEEb.3|..bB*B4*Bb..|.bBBbB4bBBb.|.bB*BC4B*Bb.|..bBB*BB*BBb..|..bB8b..|.bBbB6bBb.|bB..bB4b..Bb|.4b.4b.4'),
   legend: {
     b: '#182b52',
     B: '#2a4d8f',
@@ -100,16 +66,7 @@ export const FROG_STARLIGHT_IDLE: PixelGridAsset = {
 export const SNAIL_IVORY_GLIDE: PixelGridAsset = {
   width: 12,
   height: 8,
-  rows: [
-    '....iiii....',
-    '...iIIIIi...',
-    '..iIIssIIi..',
-    '..iIsWWsIi..',
-    '.a.iiIIii...',
-    '..ffFFFFff..',
-    '.fFFFFFFFFf.',
-    '............',
-  ],
+  rows: rle('.4i4.4|.3iI4i.3|..iIIssIIi..|..iIsWWsIi..|.a.iiIIii.3|..ffF4ff..|.fF8f.|.12'),
   legend: {
     i: '#bfb5a1',
     I: '#f5efe1',
@@ -124,16 +81,7 @@ export const SNAIL_IVORY_GLIDE: PixelGridAsset = {
 export const MARIMO_PEARLING: PixelGridAsset = {
   width: 10,
   height: 8,
-  rows: [
-    '..o....o..',
-    '..ggGGgg..',
-    '.gGLLLLGg.',
-    'gGGLLGGGGg',
-    'gGGGGGGgGg',
-    '.gGGggGGg.',
-    '..gggggg..',
-    '......o...',
-  ],
+  rows: rle('..o.4o..|..ggGGgg..|.gGL4Gg.|gGGLLG4g|gG6gGg|.gGGggGGg.|..g6..|.6o.3'),
   legend: {
     g: '#1c5733',
     G: '#2e824c',
@@ -145,15 +93,7 @@ export const MARIMO_PEARLING: PixelGridAsset = {
 export const BABY_FROGLET: PixelGridAsset = {
   width: 10,
   height: 7,
-  rows: [
-    '..g..g....',
-    '.gEggEg...',
-    '.gGGGGg...',
-    'gGGLLGGg..',
-    '.gGGGGg...',
-    'g..gg..g..',
-    '..........',
-  ],
+  rows: rle('..g..g.4|.gEggEg.3|.gG4g.3|gGGLLGGg..|.gG4g.3|g..gg..g..|.10'),
   legend: {
     g: '#2e7d47',
     G: '#5cd47d',
