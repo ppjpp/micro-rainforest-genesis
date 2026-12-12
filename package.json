@@ -1,13 +1,14 @@
 {
   "name": "micro-rainforest",
-  "version": "0.19.1",
+  "version": "0.19.25",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node scripts/verify-xhs-bundle.mjs",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check": "tsc --noEmit && vitest run && vite build && node scripts/verify-xhs-bundle.mjs"
   },
   "dependencies": {
     "pixi.js": "^7.4.2"

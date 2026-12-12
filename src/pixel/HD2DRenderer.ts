@@ -151,6 +151,7 @@ export interface PostcardMeta {
 export interface GenesisVisualOverlay {
   waterFillLevel: number;
   activeFlowing: boolean;
+  isFillingWater?: boolean;
   waterfallPreview?: boolean;
   particles: GenesisParticle[];
   veilAlpha: number;
@@ -158,6 +159,10 @@ export interface GenesisVisualOverlay {
   lidOpenPct: number;
   timelapseLabel?: string;
   hardscapeDropOffsetY?: number;
+  farDropY?: number;
+  midBackDropY?: number;
+  frontDropY?: number;
+  hardscapeShakeY?: number;
   substrateRevealAlpha?: number;
 }
 
@@ -426,6 +431,10 @@ export class HD2DRenderer {
 
   public getOverviewZoomPublic(): number {
     return this.getOverviewZoom();
+  }
+
+  public getPixelCanvas(): HTMLCanvasElement {
+    return this.pixelCanvas;
   }
 
   public setCameraDirect(camX: number, camY: number, zoom: number): void {
@@ -1552,6 +1561,52 @@ export class HD2DRenderer {
 
       ctx.restore();
     }
+
+    // 🌊 叠瀑水潭：在主瀑撞击两级苔石台阶处，呈现自然散开的白色浪花沫、细水雾与飞溅水珠
+    if (layer === 'front' && this.world.recipe.focalFeature === 'tiered_falls') {
+      const variant = this.world.recipe.hardscapeVariant;
+      const wfX = Math.round(this.world.waterfallX);
+      const dir = variant === 2 ? -1 : 1;
+      const shelf1Y = Math.min(204, Math.max(146, this.world.waterfallTopY + 46));
+      const shelf2Y = Math.min(238, shelf1Y + 36);
+      const ledges = [
+        { x: wfX + dir * 4, y: shelf1Y, w: 18 },
+        { x: wfX + dir * 12, y: shelf2Y, w: 24 },
+      ];
+      ctx.save();
+      ctx.globalAlpha = isDryPreview ? 0.55 : 0.9;
+      for (let li = 0; li < ledges.length; li++) {
+        const lg = ledges[li];
+        if (lg.y >= bottomY - 4) continue;
+        // 撞击石阶唇口的细密白沫
+        const foamColor = isMineral ? 'rgba(218, 248, 255, 0.65)' : 'rgba(214, 244, 236, 0.6)';
+        for (let b = 0; b < 6; b++) {
+          const bx = lg.x - lg.w * 0.45 + (b / 5) * lg.w * 0.9 + Math.sin(t * 4.2 + b * 1.7 + li) * 1.2;
+          const by = lg.y + Math.sin(t * 5.0 + b * 2.1) * 0.8;
+          ctx.fillStyle = foamColor;
+          ctx.fillRect(Math.round(bx), Math.round(by), 2, 1);
+        }
+        // 台阶处柔和的半透明水雾团
+        const mistR = (isRapids ? 14 : 10) + li * 3;
+        const mGrad = ctx.createRadialGradient(lg.x, lg.y + 1, 1, lg.x, lg.y + 1, mistR);
+        mGrad.addColorStop(0, isMineral ? 'rgba(216, 248, 255, 0.28)' : 'rgba(210, 242, 234, 0.24)');
+        mGrad.addColorStop(1, 'rgba(200, 238, 235, 0)');
+        ctx.fillStyle = mGrad;
+        ctx.beginPath();
+        ctx.ellipse(lg.x, lg.y + 1, mistR, mistR * 0.45, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // 从石阶弹起的细微水珠
+        const beadCount = isDryPreview ? 2 : isRapids ? 5 : 3;
+        for (let d = 0; d < beadCount; d++) {
+          const age = (t * 2.1 * speedScale + d * 0.31 + li * 0.45) % 1;
+          const dx = lg.x + (d - (beadCount - 1) * 0.5) * 6 + (age - 0.5) * 6 * dir;
+          const dy = lg.y - Math.sin(age * Math.PI) * 5;
+          ctx.fillStyle = 'rgba(232, 252, 248, 0.72)';
+          ctx.fillRect(Math.round(dx), Math.round(dy), 1, 1);
+        }
+      }
+      ctx.restore();
+    }
   }
 
   private getMistColorRgb(): [number, number, number] {
@@ -1599,7 +1654,7 @@ export class HD2DRenderer {
     const [r, g, b] = this.getMistColorRgb();
     const lv = this.eco.lightBlend;
     const nightDim = 1 - Math.min(0.35, Math.max(0, lv - 0.5) * 0.25);
-    const emptyMult = this.world.buildStage === 'empty' ? 0.52 : 1.0;
+    const emptyMult = this.world.buildStage === 'empty' ? 0.85 : 1.0;
     const maxAlpha = (layer === 'far' ? 0.34 : 0.16) * nightDim * emptyMult;
 
     const topY = Math.max(36, waterY - (layer === 'far' ? 92 : 56));
@@ -1717,6 +1772,42 @@ export class HD2DRenderer {
     return Math.round(baseEmptyY + (this.world.waterY - baseEmptyY) * fillLevel);
   }
 
+  private drawGenesisWaterPourStream(ctx: CanvasRenderingContext2D, activeWaterY: number, t: number): void {
+    const centers =
+      this.world.recipe.hardscapeVariant === 1
+        ? [this.world.waterfallX - 24, this.world.waterfallX + 28]
+        : [this.world.waterfallX];
+    ctx.save();
+    for (let c = 0; c < centers.length; c++) {
+      const cx = Math.max(24, Math.min(WORLD_W - 24, Math.round(centers[c])));
+      // Crisp pixel-art churning plunge foam cluster right where the real waterfall meets the rising waterline
+      for (let i = -9; i <= 9; i += 2) {
+        const dist = Math.abs(i);
+        const bob = Math.round(Math.sin(t * 16 + i * 0.9 + c) * 1.2);
+        const a = Math.max(0.25, 0.92 - dist * 0.07);
+        ctx.fillStyle = `rgba(232, 253, 255, ${a.toFixed(2)})`;
+        ctx.fillRect(cx + i, activeWaterY - 1 + bob, 2, 1);
+        if (dist <= 6) {
+          ctx.fillStyle = `rgba(176, 242, 250, ${(a * 0.78).toFixed(2)})`;
+          ctx.fillRect(cx + i, activeWaterY + 1, 2, 1);
+        }
+      }
+
+      // Expanding crisp pixel surface ripples
+      for (let r = 0; r < 2; r++) {
+        const rp = (t * 1.45 + r * 0.5 + c * 0.25) % 1;
+        const rx = Math.round(7 + rp * 34);
+        const ra = (1 - rp) * 0.78;
+        ctx.fillStyle = `rgba(220, 252, 255, ${ra.toFixed(2)})`;
+        ctx.fillRect(cx - rx, activeWaterY, 3, 1);
+        ctx.fillRect(cx + rx - 2, activeWaterY, 3, 1);
+        ctx.fillRect(cx - Math.round(rx * 0.6), activeWaterY - 1, 2, 1);
+        ctx.fillRect(cx + Math.round(rx * 0.6), activeWaterY + 1, 2, 1);
+      }
+    }
+    ctx.restore();
+  }
+
   private renderPixelWorld(): void {
     const ctx = this.pixelCtx;
     const t = this.eco.elapsed;
@@ -1728,6 +1819,10 @@ export class HD2DRenderer {
       ? this.genesisOverlay.activeFlowing || fillLevel >= 0.99
       : this.eco.flowIntensity > 0.45;
     const activeWaterY = this.getActiveWaterY();
+    const shakeY = this.genesisOverlay?.hardscapeShakeY ?? 0;
+    const farDropY = (this.genesisOverlay?.farDropY ?? 0) + shakeY;
+    const midBackDropY = (this.genesisOverlay?.midBackDropY ?? 0) + shakeY;
+    const frontDropY = (this.genesisOverlay?.frontDropY ?? 0) + shakeY;
 
     // Multi-plane 2.5D parallax offsets (strictly padded so edges never show)
     const panRatio = (this.camX - WORLD_W * 0.5) / (WORLD_W * 0.5);
@@ -1764,7 +1859,7 @@ export class HD2DRenderer {
     ctx.restore();
 
     // 2. Plane 0 Far Misty Canyon Cliffs + Flush 3D Living Back-Wall (0.80x parallax)
-    ctx.drawImage(this.world.farHardscapeCanvas, farOffsetX, 0);
+    ctx.drawImage(this.world.farHardscapeCanvas, farOffsetX, farDropY);
     if (this.world.buildStage !== 'empty') {
       ctx.drawImage(this.world.backWallCanvas, backWallOffsetX, 0);
       if (isFlowing || Boolean(this.genesisOverlay?.waterfallPreview)) {
@@ -1796,14 +1891,14 @@ export class HD2DRenderer {
     this.drawSandwichedPixelShafts(ctx, activeWaterY, 'rear', Math.round(-effPan * 10));
 
     // 4. Plane 1 Mid-Back Damp Stones & Rear Gnarled Roots (0.90x parallax)
-    ctx.drawImage(this.world.midBackCanvas, midBackOffsetX, 0);
+    ctx.drawImage(this.world.midBackCanvas, midBackOffsetX, midBackDropY);
 
     // 5. Inter-Layer Mid Humidity Veil + Rear Waterfall Cascade flowing BEHIND Hero Driftwood
     this.drawInterLayerMist(ctx, activeWaterY, 'mid', t);
     this.drawWaterfall(ctx, activeWaterY, isFlowing, Boolean(this.genesisOverlay?.waterfallPreview), 'rear');
 
     // 6. Plane 2 Hero Hardscape + Moss (occluding rear waterfall so water weaves behind driftwood arches!)
-    const dropY = this.genesisOverlay?.hardscapeDropOffsetY ?? 0;
+    const dropY = (this.genesisOverlay?.hardscapeDropOffsetY ?? 0) + shakeY;
     const subAlpha = this.genesisOverlay?.substrateRevealAlpha ?? 1;
     if (subAlpha < 0.99) {
       ctx.save();
@@ -1814,6 +1909,17 @@ export class HD2DRenderer {
     } else {
       ctx.drawImage(this.world.midHardscapeCanvas, 0, dropY);
       ctx.drawImage(this.world.mossCanvasMid, 0, dropY);
+    }
+    if (this.genesisOverlay && (this.genesisOverlay.isFillingWater || (fillLevel > 0.02 && fillLevel < 0.99))) {
+      ctx.save();
+      const wetTop = Math.max(0, activeWaterY - 6);
+      const wetGrad = ctx.createLinearGradient(0, wetTop, 0, activeWaterY + 12);
+      wetGrad.addColorStop(0, 'rgba(12, 30, 34, 0)');
+      wetGrad.addColorStop(0.5, 'rgba(10, 26, 30, 0.24)');
+      wetGrad.addColorStop(1, 'rgba(10, 28, 34, 0.16)');
+      ctx.fillStyle = wetGrad;
+      ctx.fillRect(0, wetTop, WORLD_W, Math.max(0, TANK_BOTTOM_Y - wetTop));
+      ctx.restore();
     }
     if (subAlpha >= 0.65) {
       drawSubstratePebbleMicroDetail(ctx, this.world.sandProfile, WORLD_W, 42);
@@ -2012,18 +2118,23 @@ export class HD2DRenderer {
       midEpiphytes.push({
         y: brom.y + 4,
         draw: () => {
-          paintFloraShadow(brom.x, brom.y + 3, 10);
-          this.drawSprite(ctx, this.atlas.bromeliad.back, brom.x, brom.y + 3);
+          paintFloraShadow(brom.x, brom.y + 2, 9);
+          const lux = renderFloraAsset(BROMELIAD_CUP_LUX);
+          if (lux) {
+            ctx.drawImage(lux, Math.round(brom.x - 12), Math.round(brom.y - 13));
+          } else {
+            this.drawSprite(ctx, this.atlas.bromeliad.back, brom.x, brom.y + 3);
+          }
           if (this.eco.bromeliadWater > 0.15) {
             ctx.save();
             ctx.globalAlpha = Math.min(0.85, this.eco.bromeliadWater);
-            this.drawSprite(ctx, this.atlas.bromeliad.water, brom.x, brom.y - 2);
+            this.drawSprite(ctx, this.atlas.bromeliad.water, brom.x, brom.y - 5);
             ctx.restore();
           }
           if (this.eco.hasTadpole || (this.phase4Overlay && this.phase4Overlay.tadpoleCount > 0)) {
             const tpSprite = this.getExtraSprite('tadpole', TADPOLE_PAIR);
             const tx = Math.round(brom.x - 5 + Math.sin(t * 2.8) * 3.5);
-            const ty = Math.round(brom.y - 7 + Math.cos(t * 3.5) * 0.8);
+            const ty = Math.round(brom.y - 8 + Math.cos(t * 3.5) * 0.8);
             if (tpSprite) {
               ctx.drawImage(tpSprite, tx, ty);
             } else {
@@ -2034,7 +2145,9 @@ export class HD2DRenderer {
           for (const f of this.eco.frogs) {
             if (f.state === 'bathing' && f.y < activeWaterY - 12) this.drawFrog(ctx, f);
           }
-          this.drawSprite(ctx, this.atlas.bromeliad.front, brom.x, brom.y + 4);
+          if (!lux) {
+            this.drawSprite(ctx, this.atlas.bromeliad.front, brom.x, brom.y + 4);
+          }
         },
       });
     }
@@ -2073,8 +2186,8 @@ export class HD2DRenderer {
       syncCritterDepthLayer(c, desired, occludedByRock);
     }
     this.drawAmphibiousCrittersLayer(ctx, t, 'back_air', activeWaterY);
-    ctx.drawImage(this.world.frontRockCanvas, frontOffsetX, 0);
-    ctx.drawImage(this.world.mossCanvasFront, frontOffsetX, 0);
+    ctx.drawImage(this.world.frontRockCanvas, frontOffsetX, frontDropY);
+    ctx.drawImage(this.world.mossCanvasFront, frontOffsetX, frontDropY);
 
     // 6. REAL 68PX MIRRORED WATER REFLECTION + DYNAMIC WATER OPTICAL VEILS + CAUSTICS + MENISCUS
     if (fillLevel > 0.01) {
@@ -2099,9 +2212,9 @@ export class HD2DRenderer {
       }
 
       const isMineral = this.world.recipe.waterSource === 'spring_mineral';
-      const baseR = isMineral ? 22 : 10;
-      const baseG = isMineral ? 92 : 46;
-      const baseB = isMineral ? 124 : 44;
+      const baseR = isMineral ? 24 : 36;
+      const baseG = isMineral ? 128 : 72;
+      const baseB = isMineral ? 182 : 42;
       const gw = Math.max(0, Math.min(1, this.eco.greenWater));
       const topR = Math.round(baseR + 12 + this.eco.waterTannin * 86 + this.eco.waterBloom * 135 - gw * 12);
       const topG = Math.round(baseG + 20 + this.eco.waterTannin * 34 + this.eco.waterBloom * 140 + gw * 76);
@@ -2109,8 +2222,8 @@ export class HD2DRenderer {
       const deepR = Math.round(baseR * 0.48 + this.eco.waterTannin * 64 + this.eco.waterBloom * 96 - gw * 8);
       const deepG = Math.round(baseG * 0.52 + this.eco.waterTannin * 22 + this.eco.waterBloom * 102 + gw * 58);
       const deepB = Math.round(baseB * 0.62 - this.eco.waterTannin * 18 + this.eco.waterBloom * 98 - gw * 20);
-      const topA = Math.min(0.48, (isMineral ? 0.19 : 0.21) + this.eco.waterTannin * 0.18 + this.eco.waterBloom * 0.28 + gw * 0.22);
-      const deepA = Math.min(0.76, (isMineral ? 0.36 : 0.4) + this.eco.waterTannin * 0.24 + this.eco.waterBloom * 0.36 + gw * 0.22);
+      const topA = Math.min(0.48, (isMineral ? 0.22 : 0.25) + this.eco.waterTannin * 0.18 + this.eco.waterBloom * 0.28 + gw * 0.22);
+      const deepA = Math.min(0.76, (isMineral ? 0.39 : 0.45) + this.eco.waterTannin * 0.24 + this.eco.waterBloom * 0.36 + gw * 0.22);
 
       // Dual-layer translucent depth gradient bounded cleanly by sandProfile
       const waterDepthH = Math.max(24, TANK_BOTTOM_Y - 20 - activeWaterY);
@@ -2129,11 +2242,11 @@ export class HD2DRenderer {
       ctx.fill();
 
       // Soft feathered sub-surface horizon glow (no hard rectangular bar)
-      const subHorizon = ctx.createLinearGradient(0, activeWaterY, 0, activeWaterY + 6);
-      subHorizon.addColorStop(0, isMineral ? 'rgba(176, 244, 255, 0.13)' : 'rgba(138, 226, 198, 0.09)');
+      const subHorizon = ctx.createLinearGradient(0, activeWaterY, 0, activeWaterY + 8);
+      subHorizon.addColorStop(0, isMineral ? 'rgba(186, 248, 255, 0.26)' : 'rgba(176, 228, 162, 0.17)');
       subHorizon.addColorStop(1, 'rgba(138, 226, 198, 0)');
       ctx.fillStyle = subHorizon;
-      ctx.fillRect(0, activeWaterY, WORLD_W, 6);
+      ctx.fillRect(0, activeWaterY, WORLD_W, 8);
 
       // Hi-Bit Aquatic Fauna drawn AFTER main depth veil + light 16% water tint glaze for crisp clarity
       const unlockedMut = this.phase4Overlay ? this.phase4Overlay.unlockedMutations : [];
@@ -2623,6 +2736,9 @@ export class HD2DRenderer {
       drawUnderwaterCaustics(ctx, 0, activeWaterY, WORLD_W, TANK_BOTTOM_Y - activeWaterY, t, dayStrength);
       drawWetWaterlineBand(ctx, WORLD_W, activeWaterY, t);
       this.drawFloatingFrogbit(ctx, activeWaterY);
+      if (this.genesisOverlay?.isFillingWater) {
+        this.drawGenesisWaterPourStream(ctx, activeWaterY, t);
+      }
 
       if (this.world.buildStage === 'flora' || this.world.buildStage === 'complete') {
         for (const lp of this.eco.lotusPads) {
@@ -2652,7 +2768,7 @@ export class HD2DRenderer {
       ctx.beginPath();
       ctx.rect(0, Math.max(0, activeWaterY - 1), WORLD_W, Math.max(0, TANK_BOTTOM_Y - activeWaterY + 2));
       ctx.clip();
-      ctx.drawImage(this.world.frontRockCanvas, frontOffsetX, 0);
+      ctx.drawImage(this.world.frontRockCanvas, frontOffsetX, frontDropY);
       ctx.globalCompositeOperation = 'source-atop';
       ctx.fillStyle = `rgba(${topR}, ${topG}, ${topB}, 0.14)`;
       ctx.fillRect(0, activeWaterY, WORLD_W, Math.max(0, TANK_BOTTOM_Y - activeWaterY));
@@ -2814,11 +2930,57 @@ export class HD2DRenderer {
 
     if (this.genesisOverlay) {
       for (const gp of this.genesisOverlay.particles) {
-        const alpha = Math.max(0.1, 1 - gp.age / gp.life);
+        const alpha = Math.max(0.08, 1 - gp.age / gp.life);
+        const gx = Math.round(gp.x);
+        const gy = Math.round(gp.y);
         ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.fillStyle = gp.color;
-        ctx.fillRect(Math.round(gp.x), Math.round(gp.y), gp.size, gp.size);
+        if (gp.kind === 'pebble' || gp.kind === 'soil') {
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = gp.color;
+          ctx.fillRect(gx, gy, gp.size, gp.size);
+          if (gp.highlight && gp.size >= 2) {
+            ctx.fillStyle = gp.highlight;
+            ctx.fillRect(gx, gy, 1, 1);
+          }
+        } else if (gp.kind === 'dust' || gp.kind === 'foam') {
+          const spread = Math.min(4, Math.floor(1 + gp.age * 3));
+          ctx.globalAlpha = alpha * (gp.kind === 'foam' ? 0.62 : 0.34);
+          ctx.fillStyle = gp.color;
+          ctx.fillRect(gx, gy, 2, 1);
+          ctx.fillRect(gx - spread, gy + 1, 1, 1);
+          ctx.fillRect(gx + spread, gy - 1, 1, 1);
+        } else if (gp.kind === 'splash') {
+          ctx.globalAlpha = alpha * 0.9;
+          ctx.fillStyle = gp.color;
+          ctx.fillRect(gx, gy, 1, gp.size + 1);
+        } else if (gp.kind === 'bubble') {
+          ctx.globalAlpha = alpha * 0.82;
+          ctx.fillStyle = gp.color;
+          if (gp.size >= 2) {
+            ctx.fillRect(gx, gy - 1, 2, 1);
+            ctx.fillRect(gx, gy + 1, 2, 1);
+            ctx.fillRect(gx - 1, gy, 1, 1);
+            ctx.fillRect(gx + 2, gy, 1, 1);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(gx, gy, 1, 1);
+          } else {
+            ctx.fillRect(gx, gy, 2, 2);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(gx, gy, 1, 1);
+          }
+        } else if (gp.kind === 'sparkle' || gp.kind === 'microbe') {
+          ctx.globalAlpha = alpha * 0.55;
+          ctx.fillStyle = gp.color;
+          ctx.fillRect(gx - 1, gy, 3, 1);
+          ctx.fillRect(gx, gy - 1, 1, 3);
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(gx, gy, 1, 1);
+        } else {
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = gp.color;
+          ctx.fillRect(gx, gy, gp.size, gp.size);
+        }
         ctx.restore();
       }
     }

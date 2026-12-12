@@ -5,6 +5,7 @@ import {
   cloneRecipe,
   computeRecipeChemistrySummary,
   createDefaultEmptyRecipe,
+  getRecipeWaterY,
   resolveBackdropMoodForHardscape,
   type BackdropMood,
   type DrainageType,
@@ -32,11 +33,15 @@ export interface GenesisParticle {
   vx: number;
   vy: number;
   color: string;
+  highlight?: string;
   size: number;
   life: number;
   age: number;
   targetY: number;
-  kind: 'pebble' | 'soil' | 'dust' | 'microbe';
+  kind: 'pebble' | 'soil' | 'dust' | 'microbe' | 'splash' | 'foam' | 'bubble' | 'sparkle';
+  bounces?: number;
+  radius?: number;
+  growRate?: number;
 }
 
 export interface ShowcaseSnapshot {
@@ -252,12 +257,42 @@ export class GenesisController {
     }
   }
 
-  public getRevealMetrics(): { substrateAlpha: number; hardscapeDropOffsetY: number } {
+  public getRevealMetrics(): {
+    substrateAlpha: number;
+    hardscapeDropOffsetY: number;
+    farDropY: number;
+    midBackDropY: number;
+    frontDropY: number;
+    hardscapeShakeY: number;
+  } {
     const substrateAlpha =
       this.substrateRevealTimer > 0 ? clamp(1 - this.substrateRevealTimer / 0.55, 0.15, 1) : 1;
-    const dropFrac = this.hardscapeDropTimer > 0 ? clamp(this.hardscapeDropTimer / 0.55, 0, 1) : 0;
-    const hardscapeDropOffsetY = -Math.round(dropFrac * dropFrac * 24);
-    return { substrateAlpha, hardscapeDropOffsetY };
+    if (this.hardscapeDropTimer <= 0) {
+      return {
+        substrateAlpha,
+        hardscapeDropOffsetY: 0,
+        farDropY: 0,
+        midBackDropY: 0,
+        frontDropY: 0,
+        hardscapeShakeY: 0,
+      };
+    }
+    const elapsed = clamp(0.95 - this.hardscapeDropTimer, 0, 0.95);
+    const easeCubicDrop = (start: number, end: number, dist: number): number => {
+      const p = clamp((elapsed - start) / (end - start), 0, 1);
+      const inv = 1 - p;
+      return -Math.round(inv * inv * inv * dist);
+    };
+    const farDropY = easeCubicDrop(0.0, 0.38, 18);
+    const midBackDropY = easeCubicDrop(0.14, 0.54, 24);
+    const hardscapeDropOffsetY = easeCubicDrop(0.28, 0.72, 30);
+    const frontDropY = easeCubicDrop(0.42, 0.84, 26);
+    let hardscapeShakeY = 0;
+    if (elapsed >= 0.65 && elapsed <= 0.95) {
+      const sp = (elapsed - 0.65) / 0.3;
+      hardscapeShakeY = Math.round(Math.sin(sp * Math.PI * 3.5) * (1 - sp) * 2.4);
+    }
+    return { substrateAlpha, hardscapeDropOffsetY, farDropY, midBackDropY, frontDropY, hardscapeShakeY };
   }
 
   public getChemistry(): RecipeChemistrySummary {
@@ -428,7 +463,8 @@ export class GenesisController {
   public setFocalFeature(focal: FocalFeature): void {
     this.recipe.focalFeature = focal;
     this.step4HardscapeSelected = true;
-    this.hardscapeDropTimer = 0.45;
+    this.hardscapeDropTimer = 0.95;
+    this.spawnHardscapeDust(320 + this.recipe.hardscapeOffsetX);
     this.needsRebake = true;
   }
 
@@ -462,18 +498,43 @@ export class GenesisController {
         : substrate === 'humus_akadama'
           ? ['#76553d', '#5c412d', '#422e1f']
           : [PALETTE.sand.mid, PALETTE.soil.pellet, PALETTE.soil.mid];
-    for (let i = 0; i < 30; i++) {
+    const highlights =
+      substrate === 'river_sand'
+        ? ['#e6d8b5', '#d2c19c', '#b6a37d']
+        : substrate === 'humus_akadama'
+          ? ['#9c7557', '#825f45', '#684a34']
+          : ['#6a5847', '#554638', '#7d6954'];
+    for (let i = 0; i < 44; i++) {
       this.particles.push({
-        x: 24 + ((i * 21) % (WORLD_W - 48)) + (Math.random() - 0.5) * 14,
-        y: 165 + Math.random() * 48,
-        vx: (Math.random() - 0.5) * 20,
-        vy: 115 + Math.random() * 65,
+        x: 24 + ((i * 15) % (WORLD_W - 48)) + (Math.random() - 0.5) * 16,
+        y: 150 + Math.random() * 54,
+        vx: (Math.random() - 0.5) * 26,
+        vy: 110 + Math.random() * 75,
         color: colors[i % colors.length],
-        size: i % 3 === 0 ? 2 : 1,
-        life: 0.72,
+        highlight: highlights[i % highlights.length],
+        size: i % 3 === 0 ? 3 : 2,
+        life: 0.85,
         age: 0,
-        targetY: TANK_BOTTOM_Y - 26,
+        targetY: TANK_BOTTOM_Y - 24 - Math.random() * 8,
         kind: 'soil',
+        bounces: 1,
+      });
+    }
+    const dustColor = substrate === 'river_sand' ? '#d8c9a5' : '#8a7a68';
+    for (let i = 0; i < 10; i++) {
+      this.particles.push({
+        x: 40 + i * 60 + (Math.random() - 0.5) * 26,
+        y: TANK_BOTTOM_Y - 28 - Math.random() * 14,
+        vx: (Math.random() - 0.5) * 16,
+        vy: -14 - Math.random() * 14,
+        color: dustColor,
+        size: 2,
+        life: 1.05,
+        age: 0,
+        targetY: TANK_BOTTOM_Y - 24,
+        kind: 'dust',
+        radius: 4 + Math.random() * 4,
+        growRate: 8,
       });
     }
   }
@@ -482,7 +543,8 @@ export class GenesisController {
     this.recipe.hardscape = hardscape;
     this.recipe.backdropMood = resolveBackdropMoodForHardscape(hardscape);
     this.step4HardscapeSelected = true;
-    this.hardscapeDropTimer = 0.55;
+    this.hardscapeDropTimer = 0.95;
+    this.spawnHardscapeDust(320 + this.recipe.hardscapeOffsetX);
     this.needsRebake = true;
   }
 
@@ -494,7 +556,8 @@ export class GenesisController {
   public setHardscapeVariant(variant: 0 | 1 | 2): void {
     this.recipe.hardscapeVariant = variant;
     this.step4HardscapeSelected = true;
-    this.hardscapeDropTimer = 0.45;
+    this.hardscapeDropTimer = 0.95;
+    this.spawnHardscapeDust(320 + this.recipe.hardscapeOffsetX);
     this.needsRebake = true;
   }
 
@@ -529,6 +592,17 @@ export class GenesisController {
     }
     this.spawnMicrobeBurst(m);
     return added;
+  }
+
+  public setMicrobeStyle(style: 'natural' | 'biolum'): void {
+    if (style === 'natural') {
+      this.recipe.microbePioneers = ['nitrifier', 'springtail'];
+      this.spawnMicrobeBurst('nitrifier');
+      this.spawnMicrobeBurst('springtail');
+    } else {
+      this.recipe.microbePioneers = ['biolum_spore'];
+      this.spawnMicrobeBurst('biolum_spore');
+    }
   }
 
   public spawnMicrobeBurst(m: MicrobePioneer): void {
@@ -574,7 +648,7 @@ export class GenesisController {
   }
 
   public applyClassicFloraPreset(): void {
-    this.recipe.starterFlora = ['rotala', 'anubias', 'bromeliad', 'orchid'];
+    this.recipe.starterFlora = ['rotala', 'carpet', 'bromeliad', 'orchid'];
   }
 
   public toggleStarterFauna(f: StarterFaunaId): void {
@@ -590,19 +664,44 @@ export class GenesisController {
         : this.recipe.drainage === 'coral_gravel'
           ? ['#9e9786', '#bdb6a3', '#dcd5c3']
           : ['#2a221d', '#3d322b', '#52453b'];
+    const highlights =
+      this.recipe.drainage === 'ceramsite'
+        ? ['#c78366', '#d89a7e', '#e7b398']
+        : this.recipe.drainage === 'coral_gravel'
+          ? ['#e4decb', '#f0ebdc', '#faf6eb']
+          : ['#6a5a50', '#7e6d61', '#968274'];
 
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 12; i++) {
       this.particles.push({
-        x: clamp(wx + (Math.random() - 0.5) * 44, 8, WORLD_W - 8),
-        y: 190 + Math.random() * 24,
-        vx: (Math.random() - 0.5) * 26,
-        vy: 120 + Math.random() * 60,
+        x: clamp(wx + (Math.random() - 0.5) * 48, 8, WORLD_W - 8),
+        y: 174 + Math.random() * 30,
+        vx: (Math.random() - 0.5) * 34,
+        vy: 120 + Math.random() * 70,
         color: colors[i % colors.length],
+        highlight: highlights[i % highlights.length],
+        size: i % 3 === 0 ? 3 : 2,
+        life: 0.95,
+        age: 0,
+        targetY: TANK_BOTTOM_Y - 12 - Math.random() * 6,
+        kind: 'pebble',
+        bounces: 1,
+      });
+    }
+    const dustCol = this.recipe.drainage === 'coral_gravel' ? '#d8d2c2' : '#9c8c7c';
+    for (let i = 0; i < 4; i++) {
+      this.particles.push({
+        x: clamp(wx + (Math.random() - 0.5) * 38, 12, WORLD_W - 12),
+        y: TANK_BOTTOM_Y - 18 - Math.random() * 10,
+        vx: (Math.random() - 0.5) * 18,
+        vy: -12 - Math.random() * 12,
+        color: dustCol,
         size: 2,
         life: 0.9,
         age: 0,
-        targetY: TANK_BOTTOM_Y - 12,
-        kind: 'pebble',
+        targetY: TANK_BOTTOM_Y - 14,
+        kind: 'dust',
+        radius: 4 + Math.random() * 3,
+        growRate: 8,
       });
     }
 
@@ -643,19 +742,43 @@ export class GenesisController {
         : this.recipe.substrate === 'humus_akadama'
           ? ['#6b4d37', '#523928', '#3f2c1f']
           : [PALETTE.sand.mid, PALETTE.soil.pellet, PALETTE.soil.mid];
+    const highlights =
+      this.recipe.substrate === 'river_sand'
+        ? ['#dfd0ab', '#c7b68e', '#a99974']
+        : this.recipe.substrate === 'humus_akadama'
+          ? ['#916b4f', '#78573e', '#624531']
+          : ['#6a5847', '#58483a', '#7c6955'];
 
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 10; i++) {
       this.particles.push({
-        x: clamp(wx + (Math.random() - 0.5) * 32, 8, WORLD_W - 8),
-        y: clamp(wy - 18 + Math.random() * 14, 140, TANK_BOTTOM_Y - 30),
-        vx: (Math.random() - 0.5) * 18,
-        vy: 90 + Math.random() * 50,
+        x: clamp(wx + (Math.random() - 0.5) * 36, 8, WORLD_W - 8),
+        y: clamp(wy - 20 + Math.random() * 16, 140, TANK_BOTTOM_Y - 30),
+        vx: (Math.random() - 0.5) * 24,
+        vy: 90 + Math.random() * 56,
         color: colors[i % colors.length],
-        size: 1,
+        highlight: highlights[i % highlights.length],
+        size: i % 2 === 0 ? 2 : 1,
+        life: 0.9,
+        age: 0,
+        targetY: TANK_BOTTOM_Y - 24 - Math.random() * 8,
+        kind: 'soil',
+        bounces: 1,
+      });
+    }
+    for (let i = 0; i < 3; i++) {
+      this.particles.push({
+        x: clamp(wx + (Math.random() - 0.5) * 28, 12, WORLD_W - 12),
+        y: clamp(wy - 6, 150, TANK_BOTTOM_Y - 26),
+        vx: (Math.random() - 0.5) * 14,
+        vy: -12 - Math.random() * 10,
+        color: this.recipe.substrate === 'river_sand' ? '#d4c6a3' : '#857766',
+        size: 2,
         life: 0.85,
         age: 0,
-        targetY: TANK_BOTTOM_Y - 26,
-        kind: 'soil',
+        targetY: TANK_BOTTOM_Y - 24,
+        kind: 'dust',
+        radius: 4 + Math.random() * 3,
+        growRate: 7,
       });
     }
 
@@ -682,19 +805,131 @@ export class GenesisController {
   }
 
   public spawnHardscapeDust(waterfallX: number): void {
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 24; i++) {
+      const spread = (Math.random() - 0.5) * 280;
       this.particles.push({
-        x: clamp(waterfallX + (Math.random() - 0.5) * 120 + 160, 20, WORLD_W - 20),
-        y: 280 + Math.random() * 34,
-        vx: (Math.random() - 0.5) * 34,
-        vy: -14 - Math.random() * 16,
-        color: '#8aa39a',
-        size: 1,
-        life: 0.9,
+        x: clamp(waterfallX + spread, 24, WORLD_W - 24),
+        y: 266 + Math.random() * 44,
+        vx: (Math.random() - 0.5) * 28,
+        vy: -16 - Math.random() * 18,
+        color: i % 2 === 0 ? '#a8c2b8' : '#8aa39a',
+        size: 2,
+        life: 1.15,
         age: 0,
         targetY: 320,
         kind: 'dust',
+        radius: 6 + Math.random() * 5,
+        growRate: 11,
       });
+    }
+  }
+
+  public spawnFloraBurst(wx: number, wy: number, isAquatic = false): void {
+    const sparkleColors = isAquatic
+      ? ['#9ff4e8', '#d7fff8', '#6be0d0']
+      : ['#b8f59b', '#e6ffc9', '#7ee6a8'];
+    for (let i = 0; i < 12; i++) {
+      const ang = (i / 12) * Math.PI * 2 + Math.random() * 0.4;
+      const spd = 14 + Math.random() * 22;
+      this.particles.push({
+        x: clamp(wx + (Math.random() - 0.5) * 10, 8, WORLD_W - 8),
+        y: clamp(wy + (Math.random() - 0.5) * 8, 24, TANK_BOTTOM_Y - 12),
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 10,
+        color: sparkleColors[i % sparkleColors.length],
+        size: i % 3 === 0 ? 2 : 1,
+        life: 0.9 + Math.random() * 0.35,
+        age: 0,
+        targetY: TANK_BOTTOM_Y - 10,
+        kind: 'sparkle',
+      });
+    }
+    if (isAquatic) {
+      const waterY = getRecipeWaterY(this.recipe.enclosure);
+      for (let i = 0; i < 7; i++) {
+        this.particles.push({
+          x: clamp(wx + (Math.random() - 0.5) * 18, 8, WORLD_W - 8),
+          y: clamp(wy + Math.random() * 8, waterY + 4, TANK_BOTTOM_Y - 12),
+          vx: (Math.random() - 0.5) * 8,
+          vy: -18 - Math.random() * 18,
+          color: '#ccf8ff',
+          size: i % 3 === 0 ? 2 : 1,
+          life: 1.2 + Math.random() * 0.4,
+          age: 0,
+          targetY: waterY + 2,
+          kind: 'bubble',
+        });
+      }
+    } else {
+      for (let i = 0; i < 4; i++) {
+        this.particles.push({
+          x: clamp(wx + (Math.random() - 0.5) * 14, 10, WORLD_W - 10),
+          y: clamp(wy + 4, 24, TANK_BOTTOM_Y - 12),
+          vx: (Math.random() - 0.5) * 16,
+          vy: -8 - Math.random() * 10,
+          color: '#a7c99e',
+          size: 2,
+          life: 0.75,
+          age: 0,
+          targetY: TANK_BOTTOM_Y - 10,
+          kind: 'dust',
+          radius: 3 + Math.random() * 2,
+          growRate: 6,
+        });
+      }
+    }
+  }
+
+  public spawnFaunaArrivalBurst(wx: number, wy: number, isAquatic = false): void {
+    const cols = isAquatic ? ['#a8f5ff', '#e4ffff', '#79e3f0'] : ['#fff2a8', '#c8ffbe', '#a6f2e2'];
+    for (let i = 0; i < 14; i++) {
+      const ang = (i / 14) * Math.PI * 2 + Math.random() * 0.35;
+      const spd = 16 + Math.random() * 26;
+      this.particles.push({
+        x: clamp(wx + (Math.random() - 0.5) * 12, 8, WORLD_W - 8),
+        y: clamp(wy + (Math.random() - 0.5) * 10, 24, TANK_BOTTOM_Y - 12),
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 8,
+        color: cols[i % cols.length],
+        size: i % 2 === 0 ? 2 : 1,
+        life: 1.0 + Math.random() * 0.35,
+        age: 0,
+        targetY: TANK_BOTTOM_Y - 10,
+        kind: 'sparkle',
+      });
+    }
+    if (isAquatic) {
+      const waterY = getRecipeWaterY(this.recipe.enclosure);
+      for (let i = 0; i < 6; i++) {
+        this.particles.push({
+          x: clamp(wx + (Math.random() - 0.5) * 16, 8, WORLD_W - 8),
+          y: clamp(wy + Math.random() * 8, waterY + 4, TANK_BOTTOM_Y - 12),
+          vx: (Math.random() - 0.5) * 10,
+          vy: -20 - Math.random() * 18,
+          color: '#d8fbff',
+          size: i % 2 === 0 ? 2 : 1,
+          life: 1.15 + Math.random() * 0.35,
+          age: 0,
+          targetY: waterY + 2,
+          kind: 'bubble',
+        });
+      }
+      for (let i = 0; i < 4; i++) {
+        this.particles.push({
+          x: clamp(wx + (Math.random() - 0.5) * 18, 10, WORLD_W - 10),
+          y: waterY + (Math.random() - 0.5) * 3,
+          vx: (Math.random() - 0.5) * 14,
+          vy: -4 - Math.random() * 6,
+          color: '#e6fbff',
+          size: 2,
+          life: 0.7,
+          age: 0,
+          targetY: waterY,
+          kind: 'foam',
+          radius: 3 + Math.random() * 2,
+          growRate: 7,
+        });
+      }
     }
   }
 
@@ -765,6 +1000,63 @@ export class GenesisController {
     if (this.phase === 'genesis') {
       if (this.stepIndex === 5 && this.isFillingWater && this.waterFillLevel < 1) {
         this.waterFillLevel = Math.min(1, this.waterFillLevel + dtSec * 0.38);
+        if (this.particles.length < 180) {
+          const pourX =
+            (this.recipe.hardscapeVariant === 1 ? 316 : this.recipe.hardscapeVariant === 2 ? 528 : 96) +
+            this.recipe.hardscapeOffsetX;
+          const centers = this.recipe.hardscapeVariant === 1 ? [pourX - 24, pourX + 28] : [pourX];
+          const targetWaterY = getRecipeWaterY(this.recipe.enclosure);
+          const activeWaterY = Math.round(
+            TANK_BOTTOM_Y - 36 + (targetWaterY - (TANK_BOTTOM_Y - 36)) * this.waterFillLevel
+          );
+          for (let c = 0; c < centers.length; c++) {
+            const cx = clamp(centers[c], 24, WORLD_W - 24);
+            if (Math.random() < 0.72) {
+              this.particles.push({
+                x: cx + (Math.random() - 0.5) * 16,
+                y: activeWaterY - 1,
+                vx: (Math.random() - 0.5) * 56,
+                vy: -42 - Math.random() * 44,
+                color: '#dffbff',
+                size: Math.random() < 0.4 ? 2 : 1,
+                life: 0.48 + Math.random() * 0.22,
+                age: 0,
+                targetY: activeWaterY + 2,
+                kind: 'splash',
+              });
+            }
+            if (Math.random() < 0.55) {
+              this.particles.push({
+                x: cx + (Math.random() - 0.5) * 26,
+                y: activeWaterY + (Math.random() - 0.5) * 3,
+                vx: (Math.random() - 0.5) * 24,
+                vy: -4 - Math.random() * 6,
+                color: '#ecfdff',
+                size: 2,
+                life: 0.65 + Math.random() * 0.25,
+                age: 0,
+                targetY: activeWaterY + 1,
+                kind: 'foam',
+                radius: 3 + Math.random() * 3,
+                growRate: 8,
+              });
+            }
+            if (Math.random() < 0.52) {
+              this.particles.push({
+                x: cx + (Math.random() - 0.5) * 30,
+                y: Math.min(TANK_BOTTOM_Y - 14, activeWaterY + 8 + Math.random() * 26),
+                vx: (Math.random() - 0.5) * 10,
+                vy: -16 - Math.random() * 18,
+                color: '#ccf8ff',
+                size: Math.random() < 0.35 ? 2 : 1,
+                life: 1.0 + Math.random() * 0.4,
+                age: 0,
+                targetY: activeWaterY + 1,
+                kind: 'bubble',
+              });
+            }
+          }
+        }
         if (this.waterFillLevel >= 1) {
           this.isFillingWater = false;
         }
@@ -786,12 +1078,43 @@ export class GenesisController {
         continue;
       }
       if (pt.kind === 'pebble' || pt.kind === 'soil') {
-        pt.vy += 260 * dtSec;
+        pt.vy += 280 * dtSec;
+        pt.x += pt.vx * dtSec;
+        const nextY = pt.y + pt.vy * dtSec;
+        if (nextY >= pt.targetY) {
+          pt.y = pt.targetY;
+          if ((pt.bounces ?? 0) > 0 && Math.abs(pt.vy) > 35) {
+            pt.vy = -Math.abs(pt.vy) * 0.28;
+            pt.vx *= 0.6;
+            pt.bounces = (pt.bounces ?? 1) - 1;
+          } else {
+            pt.vy = 0;
+            pt.vx *= 0.5;
+          }
+        } else {
+          pt.y = nextY;
+        }
+      } else if (pt.kind === 'splash') {
+        pt.vy += 240 * dtSec;
+        pt.x += pt.vx * dtSec;
+        pt.y = Math.min(pt.targetY, pt.y + pt.vy * dtSec);
+      } else if (pt.kind === 'bubble') {
+        pt.vy -= 22 * dtSec;
+        pt.x += (pt.vx + Math.sin(pt.age * 7 + pt.targetY) * 8) * dtSec;
+        pt.y = Math.max(pt.targetY, pt.y + pt.vy * dtSec);
+      } else if (pt.kind === 'dust' || pt.kind === 'foam' || pt.kind === 'sparkle') {
+        pt.vx *= 0.95;
+        pt.vy *= 0.95;
+        pt.x += pt.vx * dtSec;
+        pt.y += pt.vy * dtSec;
       } else if (pt.kind === 'microbe') {
         pt.vy *= 0.96;
+        pt.x += pt.vx * dtSec;
+        pt.y = Math.min(pt.targetY, pt.y + pt.vy * dtSec);
+      } else {
+        pt.x += pt.vx * dtSec;
+        pt.y = Math.min(pt.targetY, pt.y + pt.vy * dtSec);
       }
-      pt.x += pt.vx * dtSec;
-      pt.y = Math.min(pt.targetY, pt.y + pt.vy * dtSec);
     }
   }
 }

@@ -3,13 +3,10 @@ export interface AppVersionInfo {
   buildHash: string;
 }
 
-const FALLBACK_SEMVER = '0.5.2';
+const LIVE_SEMVER = '0.19.25';
 
 export function getAppVersionInfo(): AppVersionInfo {
-  const semver =
-    typeof __APP_VERSION__ === 'string' && __APP_VERSION__.trim().length > 0
-      ? __APP_VERSION__.trim()
-      : FALLBACK_SEMVER;
+  const semver = LIVE_SEMVER;
   const buildHash =
     typeof __APP_BUILD_HASH__ === 'string' && __APP_BUILD_HASH__.trim().length > 0
       ? __APP_BUILD_HASH__.trim()

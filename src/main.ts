@@ -3574,6 +3574,11 @@ function bootstrap(): void {
           const res = eco.placeFloraSeedAt(session.activeStep6Seedling, wPt.x, wPt.y);
           if (res.ok) {
             genesis.addStarterFloraIfRoom(session.activeStep6Seedling, true);
+            genesis.spawnFloraBurst(
+              wPt.x,
+              wPt.y,
+              session.activeStep6Seedling === 'rotala' || session.activeStep6Seedling === 'carpet'
+            );
           }
           showToast(res.hint);
           renderHud();
@@ -3600,6 +3605,15 @@ function bootstrap(): void {
                 genesis.recipe.microbePioneers.indexOf('biolum_spore') !== -1
               );
               eco.releaseStep7SpeciesAt(brushId, wPt.x, wPt.y);
+              genesis.spawnFaunaArrivalBurst(
+                wPt.x,
+                wPt.y,
+                brushId === 'shrimp' ||
+                  brushId === 'snail' ||
+                  brushId === 'tetra' ||
+                  brushId === 'glow_limpet' ||
+                  brushId === 'stiphodon_goby'
+              );
               audio.playWaterDrop();
               session.step7ActiveFaunaBrush = null;
               showToast(
@@ -4131,14 +4145,17 @@ function bootstrap(): void {
         waterFillLevel: genesis.stepIndex < 5 ? 0 : genesis.waterFillLevel,
         activeFlowing:
           genesis.isFillingWater || (genesis.stepIndex === 5 && genesis.waterFillLevel >= 0.08) || genesis.stepIndex >= 6,
-        waterfallPreview:
-          genesis.stepIndex === 4 ||
-          (genesis.stepIndex === 5 && genesis.waterFillLevel < 0.08 && !genesis.isFillingWater),
+        isFillingWater: genesis.isFillingWater,
+        waterfallPreview: false,
         particles: genesis.particles,
         veilAlpha: 0,
         showLid: genesis.recipe.enclosure === 'semi_closed',
         lidOpenPct: genesis.recipe.lidOpenPct,
         hardscapeDropOffsetY: genesis.stepIndex === 4 ? revMetrics.hardscapeDropOffsetY : 0,
+        farDropY: genesis.stepIndex === 4 ? revMetrics.farDropY : 0,
+        midBackDropY: genesis.stepIndex === 4 ? revMetrics.midBackDropY : 0,
+        frontDropY: genesis.stepIndex === 4 ? revMetrics.frontDropY : 0,
+        hardscapeShakeY: genesis.stepIndex === 4 ? revMetrics.hardscapeShakeY : 0,
         substrateRevealAlpha: genesis.stepIndex === 3 ? revMetrics.substrateAlpha : 1,
       });
       renderer.updateCamera(dtSec);
@@ -4201,6 +4218,7 @@ function bootstrap(): void {
       }
     }
     renderer.render();
+    if (promoDirector) promoDirector.onFrame(dtSec);
 
     if (genesis.phase === 'play' && !shelterPaused) {
       simDay += dtSec / 180;
@@ -5024,6 +5042,63 @@ function bootstrap(): void {
 
     requestAnimationFrame(tick);
   };
+
+  let promoDirector: { onFrame: (dtSec: number) => void } | null = null;
+  if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('pv') === '1') {
+    import('./dev/PromoDirector').then(({ PromoDirector }) => {
+      promoDirector = new PromoDirector({
+        getPixelCanvas: () => renderer.getPixelCanvas(),
+        getGenesis: () => genesis,
+        getEco: () => eco,
+        getAudio: () => audio,
+        setLighting: (preset) => {
+          lightingAuto = false;
+          lighting = preset;
+          eco.lighting = preset;
+          eco.lightBlend = preset === 'night' ? 2 : preset === 'dusk' ? 1 : 0;
+        },
+        rebakeWorld: (preserveMoss = false) => {
+          rebakeGenesisWorld(preserveMoss);
+        },
+        enterShowcasePlay: () => {
+          showcaseAwaitingEntry = false;
+          genesis.phase = 'play';
+          audio.setShowcaseMusic(false);
+          renderer.setGenesisOverlay(null);
+          world = bakeWorld(genesis.recipe, 'complete', 1, 1);
+          eco = new EcosystemEngine(world.sandProfile, world.surfaceTopMask, createEcoCallbacks(), {
+            recipe: genesis.recipe,
+            emptyFlora: true,
+            emptyFauna: true,
+          });
+          renderer.setWorldAndEco(world, eco);
+        },
+        resetToStep: (step) => {
+          showcaseAwaitingEntry = false;
+          genesis.phase = 'genesis';
+          genesis.stepIndex = step;
+          audio.setShowcaseMusic(false);
+          const stage = genesis.getBuildStage();
+          world = bakeWorld(genesis.recipe, stage, genesis.drainageFill, genesis.substrateFill);
+          eco = new EcosystemEngine(world.sandProfile, world.surfaceTopMask, createEcoCallbacks(), {
+            recipe: genesis.recipe,
+            emptyFlora: true,
+            emptyFauna: true,
+          });
+          renderer.setWorldAndEco(world, eco);
+        },
+        setUiHidden: (hidden) => {
+          hudRoot.style.display = hidden ? 'none' : '';
+        },
+        enablePromoMutations: () => {
+          if (mutationsUnlocked.indexOf('tetra_neon_glow') === -1) {
+            mutationsUnlocked.push('tetra_neon_glow');
+          }
+        },
+        getWaterfallX: () => world.waterfallX,
+      });
+    });
+  }
   requestAnimationFrame(tick);
 }
 

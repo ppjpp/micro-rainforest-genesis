@@ -841,6 +841,18 @@ export class EcosystemEngine {
     this.lotusPads = [];
 
     const has = (id: StarterFloraId | StemSpecies) => flora.indexOf(id as StarterFloraId) !== -1;
+    if (!maximal && flora.length === 0) {
+      this.hasBromeliad = false;
+      this.hasDendrobium = false;
+      this.morpho = null;
+      if (hasBiolumSpores) {
+        for (const m of MUSHROOM_CLUSTERS) {
+          const pt = this.surfacePointAt(m.x, m.y, 92);
+          if (pt) this.mushroomClusters.push({ x: pt.x, y: pt.y, type: m.type });
+        }
+      }
+      return;
+    }
     this.hasBromeliad = has('bromeliad');
     this.hasDendrobium = has('orchid');
     if (maximal) this.bromeliadWater = 1.0;
@@ -874,7 +886,7 @@ export class EcosystemEngine {
         { x: 604, y: 68, side: 'right' },
         { x: 598, y: 162, side: 'right' },
       ];
-      const monsteraLimit = maximal ? mSpots.length : STEP6_FLORA_CAPS.monstera;
+      const monsteraLimit = maximal ? mSpots.length : 1;
       for (const ms of mSpots) {
         if (this.monsteraLeaves.length >= monsteraLimit) break;
         const isRimCorner = ms.x < 36 || ms.x > WORLD_W - 36;
@@ -894,7 +906,7 @@ export class EcosystemEngine {
         { x: 432, y: 146, phase: 3.1 },
       ];
       for (const ph of pitcherHints) {
-        if (!maximal && this.pitcherPlants.length >= STEP6_FLORA_CAPS.pitcher) break;
+        if (!maximal && this.pitcherPlants.length >= 1) break;
         const under = this.undersidePointAt(ph.x, ph.y, 96);
         if (under) {
           this.pitcherPlants.push({ x: under.x, y: under.y + 4, phase: ph.phase });
@@ -902,8 +914,8 @@ export class EcosystemEngine {
       }
     }
 
-    if (has('bromeliad')) {
-      const bromMiniLimit = maximal ? 2 : Math.max(0, STEP6_FLORA_CAPS.bromeliad - 1);
+    if (has('bromeliad') && maximal) {
+      const bromMiniLimit = 2;
       for (const bHint of [
         { x: 186, y: 206 },
         { x: 454, y: 180 },
@@ -992,12 +1004,24 @@ export class EcosystemEngine {
       );
     }
 
+    const hasAnubias = has('anubias') || has('carpet');
+    const stemCounts: Record<StemSpecies, number> = {
+      rotala: 0,
+      vallisneria: 0,
+      anubias: 0,
+      marimo: 0,
+      ludwigia: 0,
+    };
+    const perStemLimit = maximal ? 99 : flora.length === 1 ? 1 : 2;
     for (const s of initialStems) {
-      if (s.species !== 'marimo' && !has(s.species) && flora.length > 0) {
-        if (s.species === 'rotala' && !has('vallisneria')) continue;
-        if (s.species === 'vallisneria' && !has('rotala')) continue;
-        if (s.species === 'anubias' && !has('rotala') && !has('vallisneria')) continue;
+      if (!maximal) {
+        if (s.species === 'marimo') continue;
+        if (s.species === 'rotala' && !has('rotala')) continue;
+        if (s.species === 'vallisneria' && !has('vallisneria')) continue;
+        if (s.species === 'anubias' && !hasAnubias) continue;
+        if (stemCounts[s.species] >= perStemLimit) continue;
       }
+      stemCounts[s.species]++;
       const localDrain = sampleDrainageAt(this.drainageProfile, s.x);
       const isAnaerobic = localDrain < 0.42;
       const maxSeg = isAnaerobic ? Math.max(2, Math.round(s.max * 0.65)) : s.max;
@@ -1069,6 +1093,7 @@ export class EcosystemEngine {
         { x: 308, y: 202 },
         { x: 512, y: 182 },
       ]) {
+        if (!maximal && this.flytraps.length >= 1) break;
         const pt = this.surfacePointAt(ftSpot.x, ftSpot.y, 96);
         if (pt) {
           this.flytraps.push({ id: this.nextId++, x: pt.x, y: pt.y, state: 'open', stateTimer: 0 });
@@ -3331,7 +3356,7 @@ export class EcosystemEngine {
           this.hooks.onTongueSnap?.();
         }
       } else if (f.state === 'tongue') {
-        f.tongueProgress += sec / 0.18;
+        f.tongueProgress += sec / 0.42;
         if (f.tongueProgress >= 1) {
           f.tongueProgress = 0;
           f.tongueTarget = null;
@@ -4671,6 +4696,77 @@ export class EcosystemEngine {
     this.waterTannin = Math.min(0.65, this.waterTannin + 0.22);
     this.hooks.onWaterDrop?.();
     return '🍂 已滴入原生单宁黑水液：水色更显琥珀温润，助红草发色';
+  }
+
+  /** Instant live visual & dynamic preview when choosing Step 6 micro-ecology style (natural vs biolum). */
+  public previewMicrobeStyle(style: 'natural' | 'biolum'): void {
+    if (style === 'natural') {
+      this.hasSpringtail = true;
+      this.mushroomClusters = [];
+      this.fireflies = this.fireflies.slice(0, 4);
+      this.whiteMold = Math.max(0, this.whiteMold - 0.35);
+      // 1) Crisp rising oxygen micro-bubbles across the water column (nitrifier vitality)
+      for (let i = 0; i < 14; i++) {
+        const bx = 76 + ((i * 39) % (WORLD_W - 152)) + (Math.random() - 0.5) * 18;
+        this.bubbles.push({
+          x: Math.max(24, Math.min(WORLD_W - 24, bx)),
+          y: Math.min(this.sandAt(bx) - 6, this.waterY + 18 + Math.random() * 64),
+          vy: 18 + Math.random() * 14,
+          phase: Math.random() * 6.28,
+          bright: i % 2 === 0,
+        });
+      }
+      // 2) Fresh surface ripples
+      for (let r = 0; r < 3; r++) {
+        this.ripples.push({ x: 140 + r * 170 + (Math.random() - 0.5) * 32, radius: 2, age: 0, life: 1.0 });
+      }
+      // 3) Sparkling white springtail flecks hopping across the mossy rock & driftwood ledges
+      for (let k = 0; k < 22; k++) {
+        const sx = 84 + ((k * 47) % (WORLD_W - 168));
+        const sy = Math.min(this.waterY - 12, this.surfaceAt(sx, 168));
+        this.particles.push({
+          x: sx + (Math.random() - 0.5) * 20,
+          y: sy - 2,
+          vx: (Math.random() - 0.5) * 28,
+          vy: -14 - Math.random() * 20,
+          color: k % 3 === 0 ? '#a8f5ec' : '#f2fff8',
+          age: 0,
+          life: 1.35 + Math.random() * 0.5,
+          gravity: 34,
+        });
+      }
+      return;
+    }
+
+    // Bioluminescent mystic style: sprout glowing mushrooms + wake drifting fireflies + floating glowing spores
+    this.hasSpringtail = false;
+    this.mushroomClusters = [];
+    for (const m of MUSHROOM_CLUSTERS) {
+      const pt = this.surfacePointAt(m.x, m.y, 92);
+      if (pt) this.mushroomClusters.push({ x: pt.x, y: pt.y, type: m.type });
+    }
+    while (this.fireflies.length < 18) {
+      const idx = this.fireflies.length;
+      const bx = 34 + ((idx * 39) % (WORLD_W - 68));
+      const by = 48 + ((idx * 37) % Math.max(80, this.waterY - 68));
+      this.fireflies.push({ bx, by, x: bx, y: by, phase: idx * 0.9, warm: idx % 2 === 0 });
+    }
+    const sources = this.mushroomClusters.length > 0 ? this.mushroomClusters : [{ x: 240, y: 165, type: 'cyan' as const }, { x: 420, y: 155, type: 'amber' as const }];
+    for (let si = 0; si < sources.length; si++) {
+      const src = sources[si];
+      for (let k = 0; k < 7; k++) {
+        this.particles.push({
+          x: src.x + (Math.random() - 0.5) * 18,
+          y: src.y - 4 + (Math.random() - 0.5) * 8,
+          vx: (Math.random() - 0.5) * 14,
+          vy: -8 - Math.random() * 14,
+          color: src.type === 'amber' || k % 3 === 0 ? '#ffd978' : '#6effc8',
+          age: 0,
+          life: 1.8 + Math.random() * 0.8,
+          gravity: -3.2,
+        });
+      }
+    }
   }
 
   public applyGracefulCasualty(): { species: string; kind: 'floc' | 'depart'; message: string } | null {

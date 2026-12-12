@@ -453,11 +453,17 @@ export class CyclingEngine {
 
     let statusHeadline = '';
     let mentorTip = '';
+    const hasWaterFlora =
+      this.recipe.starterFlora.indexOf('rotala') !== -1 ||
+      this.recipe.starterFlora.indexOf('vallisneria') !== -1 ||
+      this.recipe.starterFlora.indexOf('carpet') !== -1 ||
+      this.recipe.starterFlora.indexOf('anubias') !== -1;
     if (stage === 'bloom') {
       statusHeadline = `养水 Day ${dayInt} / 14 · 菌雾初起，氨氮爬升`;
+      const hardscapeLabel = this.recipe.hardscape === 'azalea_wood' ? '沉木' : '岩木表面';
       mentorTip =
         this.biofilm > 0.28
-          ? '沉木正长出絮状白毛菌膜：属正常异养阶段，可下先遣虾螺啃除'
+          ? `${hardscapeLabel}正长出絮状白毛菌膜：属正常异养阶段，可下先遣虾螺啃除`
           : '异养菌大量分解底泥有机质，滴入硝化菌与开大瀑流可加快转化';
     } else if (stage === 'nitrite_peak') {
       statusHeadline = `养水 Day ${dayInt} / 14 · 亚硝酸盐 (NO₂⁻) 毒峰试炼`;
@@ -467,10 +473,14 @@ export class CyclingEngine {
           : 'AOB 已将氨氮转为亚硝酸盐，切忌此时放入鱼蛙，需待 NOB 定殖完成';
     } else if (stage === 'stabilizing') {
       statusHeadline = `养水 Day ${dayInt} / 14 · 水色转澄，硝化稳态收敛中`;
-      mentorTip = 'NH₃ 与 NO₂⁻ 正在双双回落，先遣虾螺已在安全巡检缸壁';
+      mentorTip = this.cleanupCrewDeployed
+        ? 'NH₃ 与 NO₂⁻ 正在双双回落，先遣虾螺已在安全巡检缸壁'
+        : 'NH₃ 与 NO₂⁻ 正在双双回落，现在可以安全放进先遣虾螺试水巡检了';
     } else {
       statusHeadline = `养水 Day ${dayInt} / 14 · 水清气稳，硝化闭环已成`;
-      mentorTip = '氨氮与亚硝酸盐安全归零！水草开始稳态光合，现在可分批迎入鱼蛙生灵';
+      mentorTip = hasWaterFlora
+        ? '氨氮与亚硝酸盐安全归零！水草开始稳态光合，现在可分批迎入鱼蛙生灵'
+        : '氨氮与亚硝酸盐安全归零！水质清透稳态，现在可分批迎入鱼蛙生灵';
     }
 
     const causalNotes: string[] = [];
@@ -485,7 +495,9 @@ export class CyclingEngine {
       causalNotes.push(
         this.recipe.activatedCarbon
           ? '🪵 老沉木单宁已被活性炭吸附半数，水色清透'
-          : '🪵 老沉木持续释出琥珀单宁，初期菌膜已交由虾螺消化'
+          : this.cleanupCrewDeployed
+            ? '🪵 老沉木持续释出琥珀单宁，初期菌膜正由先遣虾螺啃除'
+            : '🪵 老沉木持续释出琥珀单宁，水色温和微黄（放入虾螺可啃除初期菌膜）'
       );
     }
     if (this.whiteMold > 0.15) {

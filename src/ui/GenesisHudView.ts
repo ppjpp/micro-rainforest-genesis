@@ -14,7 +14,6 @@ import type {
   FlowLevel,
   FocalFeature,
   HardscapeType,
-  MicrobePioneer,
   RecipeChemistrySummary,
   StarterFaunaId,
   StarterFloraId,
@@ -278,7 +277,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
         ? `${guide.plainSubtitle} ${guide.gestureHint}（已铺 ${doneCount}/16，还差 ${chem.thinDrainageCount} 处）`
         : `✓ 缸底透气石层已全部铺满！水根呼吸顺畅。`;
     body.appendChild(desc);
-    appendGroupLabel(body, guide.optionGroups[0]?.label || '① 选底层透气石料');
+    appendGroupLabel(body, '① 先选底层透气石料并铺满（手指涂抹缸底，或点一键铺满）');
     const drs: Array<{ id: DrainageType; label: string }> = [
       { id: 'volcanic_pumice', label: '🌋 火山轻石 (最易养清推荐)' },
       { id: 'ceramsite', label: '🟠 高烧陶粒 (温和稳水)' },
@@ -290,16 +289,25 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
         ctx.audio.playGravelPour();
       });
     }
-    appendGroupLabel(body, '② 选过滤夹层（晶澈净水 vs 原生黑水二选一）');
+    makeOpt(ctx.genesis.drainageFill >= 0.99 ? '✓ 已铺满底部' : '🪨 一键帮我铺满', ctx.genesis.drainageFill >= 0.99, () => {
+      ctx.genesis.fillDrainageAll();
+      ctx.audio.playGravelPour();
+    });
+    body.appendChild(opts);
+
+    appendGroupLabel(body, '② 再铺一层过滤夹层（晶澈净水 vs 原生黑水二选一）');
     const carbonRow = el('div', 'genesis-options');
     makeOptInto(
       carbonRow,
       ctx.genesis.recipe.activatedCarbon ? '✓ 🖤 夹层活性炭（水体晶澈·吸走单宁）' : '🖤 夹层活性炭（水体晶澈·吸走单宁）',
       ctx.genesis.recipe.activatedCarbon,
       () => {
+        if (ctx.genesis.drainageFill < 0.2) {
+          ctx.genesis.fillDrainageAll();
+        }
         ctx.genesis.setActivatedCarbon(true);
         ctx.audio.playGravelPour();
-        ctx.showToast('🖤 已铺入活性炭层：水体将高度晶澈，但无法养成琥珀黑水');
+        ctx.showToast('🖤 已铺入活性炭层：石层顶上出现银网黑炭夹层，水体更晶澈');
       },
       'btn-carbon-on'
     );
@@ -308,18 +316,16 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
       !ctx.genesis.recipe.activatedCarbon ? '✓ 🍂 原生腐殖护水（琥珀黑水·护红草）' : '🍂 原生腐殖护水（琥珀黑水·护红草）',
       !ctx.genesis.recipe.activatedCarbon,
       () => {
+        if (ctx.genesis.drainageFill < 0.2) {
+          ctx.genesis.fillDrainageAll();
+        }
         ctx.genesis.setActivatedCarbon(false);
         ctx.audio.playGravelPour();
-        ctx.showToast('🍂 保留原生无炭底床：沉木单宁自然溶出，红草与鱼虾更显色');
+        ctx.showToast('🍂 已铺入原生腐殖层：石层顶上出现暖琥珀落叶夹层，自然溶出单宁');
       },
       'btn-carbon-off'
     );
     body.appendChild(carbonRow);
-    makeOpt(ctx.genesis.drainageFill >= 0.99 ? '✓ 已铺满底部' : '🪨 一键帮我铺满', ctx.genesis.drainageFill >= 0.99, () => {
-      ctx.genesis.fillDrainageAll();
-      ctx.audio.playGravelPour();
-    });
-    body.appendChild(opts);
   } else if (step === 3) {
     const isSubstrateFlat = !ctx.genesis.recipe.sculptOffsets.some((v) => Math.abs(v) > 0.2);
     if (!ctx.genesis.step3SubstrateSelected) {
@@ -446,6 +452,10 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
       wb.addEventListener('click', () => {
         ctx.audio.initOnGesture();
         ctx.genesis.setWaterSource(ws.id);
+        if (ctx.genesis.waterFillLevel < 0.24) {
+          ctx.genesis.waterFillLevel = 0.24;
+        }
+        ctx.audio.playWaterDrop();
         ctx.showToast(
           ws.id === 'rainwater'
             ? '🌧 雨水 · 温润茶翠水色，柔和低矿适合鱼蛙'
@@ -519,26 +529,38 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
       ? `👆 正在点种当前幼苗（${heldCount}/${heldCap}）：轻点缸内对应位置添加或挪位，再点下方按钮可移出此品种。`
       : floraCount > 0 || ctx.genesis.mossStrokes > 0
         ? `✓ 已选 ${floraCount}/${ctx.genesis.maxCuratedFlora} 种花草、涂抹 ${ctx.genesis.mossStrokes} 处绿苔（主景限2株 · 点缀限3株 · 水草限5丛）。`
-        : `👇 第 6 步从一片空白开始：滴加益生菌、精选至多 ${ctx.genesis.maxCuratedFlora} 种花草并在画布点种（主景限2株 · 点缀限3株 · 水草限5丛）！`;
+        : `👇 第 6 步从一片空白开始：先选定微生态流派，再精选至多 ${ctx.genesis.maxCuratedFlora} 种花草并在画布点种（主景限2株 · 点缀限3株 · 水草限5丛）！`;
     body.appendChild(desc);
 
-    appendGroupLabel(body, '① 滴几份净水小帮手（不加会有浑水或发霉差异）');
+    appendGroupLabel(body, '① 选择微生态流派（二选一 · 实时可见动态变化）');
     const micRow = el('div', 'genesis-options');
-    const mics: Array<{ id: MicrobePioneer; label: string }> = [
-      { id: 'nitrifier', label: '🧪 透明益生菌 (更快养清)' },
-      { id: 'springtail', label: '🪲 小白跳虫 (压制白霉)' },
-      { id: 'biolum_spore', label: '🍄 萤光小菇 (夜里发光)' },
+    const isBiolumStyle = ctx.genesis.recipe.microbePioneers.indexOf('biolum_spore') !== -1;
+    const isNaturalStyle =
+      !isBiolumStyle &&
+      (ctx.genesis.recipe.microbePioneers.indexOf('nitrifier') !== -1 ||
+        ctx.genesis.recipe.microbePioneers.indexOf('springtail') !== -1);
+    const styles: Array<{ id: 'natural' | 'biolum'; label: string; active: boolean; toast: string }> = [
+      {
+        id: 'natural',
+        label: '🌿 原生写实派（益生菌+跳虫 · 净水抑霉）',
+        active: isNaturalStyle,
+        toast: '🌿 已切换「原生写实派」：活水微泡升腾，白跳虫跃入苔床抑霉净水',
+      },
+      {
+        id: 'biolum',
+        label: '🍄 秘境微光派（萤光菇+孢子 · 幻夜微光）',
+        active: isBiolumStyle,
+        toast: '🍄 已切换「秘境微光派」：岩苔间萌出萤光小菇，孢子与流萤正缓缓升起',
+      },
     ];
-    for (const m of mics) {
-      const active = ctx.genesis.recipe.microbePioneers.indexOf(m.id) !== -1;
-      makeOptInto(micRow, active ? `✓ ${m.label}` : m.label, active, () => {
-        const added = ctx.genesis.toggleMicrobePioneer(m.id);
+    for (const st of styles) {
+      makeOptInto(micRow, st.active ? `✓ ${st.label}` : st.label, st.active, () => {
+        ctx.genesis.setMicrobeStyle(st.id);
+        ctx.eco.previewMicrobeStyle(st.id);
         ctx.audio.playMicrobeDrop();
-        ctx.showToast(
-          added
-            ? `✓ 已滴入「${m.label.split(' ')[1]}」，微粒正飘落菌床`
-            : `已暂缓添加「${m.label.split(' ')[1]}」（可在第 7 步感受差异）`
-        );
+        if (st.id === 'natural') ctx.audio.playWaterDrop();
+        else ctx.audio.playMossTap();
+        ctx.showToast(st.toast);
       });
     }
     body.appendChild(micRow);
@@ -625,6 +647,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
     autoBtn.addEventListener('click', () => {
       ctx.audio.initOnGesture();
       ctx.genesis.applyClassicFloraPreset();
+      ctx.genesis.needsRebake = true;
       ctx.session.activeStep6Seedling = null;
       ctx.eco.applyStarterFlora(
         ctx.genesis.recipe.starterFlora,
@@ -632,7 +655,7 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
         ctx.genesis.recipe.microbePioneers.indexOf('biolum_spore') !== -1
       );
       ctx.audio.playPlantSilt();
-      ctx.showToast('✨ 已帮你配好「红宫廷 + 小水榕 + 凤梨 + 兰花」上下立体搭配');
+      ctx.showToast('✨ 已帮你配好「红宫廷 + 矮珍珠草坪 + 凤梨 + 兰花」上下立体搭配');
       ctx.renderHud();
     });
     presetRow.appendChild(autoBtn);

@@ -1699,15 +1699,42 @@ function paintSubstrateCutaway(
     const syTarget = Math.round(sandProfile[x]);
     const baseDepth = TANK_BOTTOM_Y - syTarget;
     const drainageTop = Math.round(TANK_BOTTOM_Y - Math.max(8, baseDepth * 0.44 * dFrac));
-    const carbonTop = recipe.activatedCarbon ? drainageTop - 3 : drainageTop;
+    const showBioInterlayer = dFrac > 0.12;
+    const interlayerHeight = showBioInterlayer ? 6 : 0;
+    const carbonTop = drainageTop - interlayerHeight;
 
     ctx.fillStyle = dPal.gap;
     ctx.fillRect(x, drainageTop, 1, TANK_BOTTOM_Y - drainageTop);
 
-    if (recipe.activatedCarbon && dFrac > 0.35) {
-      for (let cy = carbonTop; cy < drainageTop; cy++) {
-        ctx.fillStyle = (x + cy) % 3 === 0 ? '#0d1114' : '#232d30';
-        ctx.fillRect(x, cy, 1, 1);
+    if (showBioInterlayer) {
+      if (recipe.activatedCarbon) {
+        // 🖤 活性炭过滤夹层：底部细银灰隔水网 + 上方乌黑颗粒炭与冷光晶面
+        for (let cy = carbonTop; cy < drainageTop; cy++) {
+          if (cy === drainageTop - 1) {
+            ctx.fillStyle = x % 2 === 0 ? '#6e828c' : '#3d4c54';
+          } else {
+            const h = hash2d(x * 3, cy * 5);
+            if (h > 0.88) ctx.fillStyle = '#8aa3b0';
+            else if (h > 0.68) ctx.fillStyle = '#43555f';
+            else if (h > 0.34) ctx.fillStyle = '#182026';
+            else ctx.fillStyle = '#090d10';
+          }
+          ctx.fillRect(x, cy, 1, 1);
+        }
+      } else {
+        // 🍂 原生腐殖护水夹层：底部深棕苔网 + 上方暖琥珀落叶腐殖与金褐碎叶
+        for (let cy = carbonTop; cy < drainageTop; cy++) {
+          if (cy === drainageTop - 1) {
+            ctx.fillStyle = x % 2 === 0 ? '#6b4220' : '#452812';
+          } else {
+            const h = hash2d(x * 3 + 17, cy * 5 + 9);
+            if (h > 0.85) ctx.fillStyle = '#d19242';
+            else if (h > 0.56) ctx.fillStyle = '#995a25';
+            else if (h > 0.28) ctx.fillStyle = '#6b3b17';
+            else ctx.fillStyle = '#3d200d';
+          }
+          ctx.fillRect(x, cy, 1, 1);
+        }
       }
     }
 
@@ -2854,34 +2881,83 @@ function buildHardscapeForRecipe(
     paintRockCastShadow(midCtx, gPoly, 6, 7, 0.56);
     paintStratifiedRock(frontCtx, gPoly, WORLD_W, WORLD_H, 3, rStyle, 6106 + variant, mood);
     carveCavernHollow(frontCtx, gx + dx, 246, 32, 28, WORLD_W, 306);
-    // Subtle mineral rim tint on the foreground grotto lip
-    frontCtx.fillStyle = 'rgba(130, 178, 172, 0.22)';
-    frontCtx.fillRect(Math.round(gx + dx - 18), 218, 36, 2);
+    // 荧光石窟内部幽蓝微光与岩顶荧光矿脉，白天与夜间均清晰可见
+    const grottoCx = Math.round(gx + dx);
+    const grottoCy = 248;
+    const gGlow = frontCtx.createRadialGradient(grottoCx, grottoCy, 3, grottoCx, grottoCy, 30);
+    gGlow.addColorStop(0, 'rgba(116, 252, 240, 0.56)');
+    gGlow.addColorStop(0.48, 'rgba(46, 206, 214, 0.28)');
+    gGlow.addColorStop(1, 'rgba(24, 130, 156, 0)');
+    frontCtx.save();
+    frontCtx.globalCompositeOperation = 'screen';
+    frontCtx.fillStyle = gGlow;
+    frontCtx.beginPath();
+    frontCtx.ellipse(grottoCx, grottoCy, 29, 24, 0, 0, Math.PI * 2);
+    frontCtx.fill();
+    // 洞檐与洞壁垂挂的微光矿晶斑点
+    const crystals: Array<[number, number, number, number]> = [
+      [grottoCx - 16, 224, 3, 2],
+      [grottoCx - 6, 220, 4, 2],
+      [grottoCx + 7, 221, 3, 2],
+      [grottoCx + 16, 226, 2, 2],
+      [grottoCx - 11, 260, 4, 2],
+      [grottoCx + 4, 263, 5, 2],
+      [grottoCx + 14, 257, 3, 2],
+    ];
+    for (const [cx, cy, cw, ch] of crystals) {
+      frontCtx.fillStyle = 'rgba(164, 255, 248, 0.85)';
+      frontCtx.fillRect(cx, cy, cw, ch);
+      frontCtx.fillStyle = 'rgba(72, 232, 224, 0.38)';
+      frontCtx.fillRect(cx - 1, cy - 1, cw + 2, ch + 2);
+    }
+    frontCtx.restore();
     frontMossSpots.push([gx + dx - 4, 198, 12]);
   } else if (recipe.focalFeature === 'tiered_falls') {
-    const targetCtx = midBackCtx || midCtx;
-    const padX = midBackCtx ? MIDBACK_PARALLAX_PAD : 0;
-    const targetW = midBackCtx ? midBackW : WORLD_W;
-    const stepCx =
-      (recipe.hardscape === 'azalea_wood' && variant === 2
-        ? Math.min(WORLD_W - 44, waterfallX - 18)
-        : waterfallX + 8) + padX;
-    const stepTop = Math.min(220, Math.max(158, waterfallTopY + 58));
-    const tfPoly = jaggedRockPoly(
-      [
-        [Math.max(8, stepCx - 28), stepTop + 12],
-        [stepCx + 4, stepTop],
-        [Math.min(targetW - 8, stepCx + 36), stepTop + 14],
-        [Math.min(targetW - 6, stepCx + 42), 306],
-        [Math.max(6, stepCx - 34), 306],
-      ],
-      6202 + variant,
-      4.0
+    // 🌊 叠瀑水潭：顺着主瀑落水线嵌入岩壁的两级天然苔石跌水台阶，色调与主景岩石完全融合
+    const targetCtx = midCtx;
+    const wfX = Math.round(waterfallX);
+    const dir = variant === 2 ? -1 : 1;
+    const shelf1Y = Math.min(204, Math.max(146, waterfallTopY + 46));
+    const shelf2Y = Math.min(238, shelf1Y + 36);
+
+    const paintCascadeLedge = (cx: number, cy: number, halfW: number, depthH: number, seed: number) => {
+      const poly = jaggedRockPoly(
+        [
+          [Math.max(8, cx - halfW), cy + 2],
+          [cx - halfW * 0.45, cy - 3],
+          [cx + halfW * 0.5, cy - 2],
+          [Math.min(WORLD_W - 8, cx + halfW), cy + 3],
+          [Math.min(WORLD_W - 8, cx + halfW - 4), cy + depthH],
+          [Math.max(8, cx - halfW + 5), cy + depthH + 1],
+        ],
+        seed,
+        2.2
+      );
+      // 台阶下方柔和投影，增强悬挑立体感
+      paintRockCastShadow(targetCtx, poly, 2, 5, 0.42);
+      paintStratifiedRock(targetCtx, poly, WORLD_W, WORLD_H, 2, rStyle, seed, mood);
+
+      // 湿润石沿暗色水渍 + 极克制的浅石窝蓄水微光（自然融进岩色，不刺眼）
+      targetCtx.save();
+      targetCtx.fillStyle = 'rgba(10, 20, 22, 0.36)';
+      targetCtx.fillRect(Math.round(cx - halfW * 0.52), Math.round(cy - 1), Math.round(halfW * 1.04), 4);
+      targetCtx.fillStyle = 'rgba(54, 98, 96, 0.52)';
+      targetCtx.fillRect(Math.round(cx - halfW * 0.44), Math.round(cy), Math.round(halfW * 0.88), 2);
+      targetCtx.fillStyle = 'rgba(196, 228, 224, 0.42)';
+      targetCtx.fillRect(Math.round(cx - halfW * 0.36), Math.round(cy), Math.round(halfW * 0.72), 1);
+      targetCtx.restore();
+    };
+
+    const s1x = wfX + dir * 4;
+    const s2x = wfX + dir * 12;
+    paintCascadeLedge(s1x, shelf1Y, 22, 13, 6202 + variant);
+    paintCascadeLedge(s2x, shelf2Y, 28, 15, 6230 + variant);
+
+    // 仅在石阶两侧干爽边角点缀天然绿苔
+    midMossSpots.push(
+      [Math.round(s1x - 16), shelf1Y - 2, 7],
+      [Math.round(s2x + 20), shelf2Y - 1, 8]
     );
-    const ao = polyBottomCenter(tfPoly);
-    paintGroundContactAO(targetCtx, ao.cx, ao.baseY, ao.rx, 8, 0.46);
-    paintStratifiedRock(targetCtx, tfPoly, targetW, WORLD_H, midBackCtx ? 1 : 2, rStyle, 6202 + variant, mood);
-    midMossSpots.push([stepCx - padX + 2, stepTop + 4, 10]);
   }
 
   return { waterfallX, waterfallTopY, midMossSpots, frontMossSpots };
@@ -3140,7 +3216,7 @@ export function bakeWorld(
   const mMidCtx = mossCanvasMid.getContext('2d');
   const mFrontCtx = mossCanvasFront.getContext('2d');
   if (buildStage === 'complete' || buildStage === 'flora') {
-    const radScale = buildStage === 'flora' ? 0.48 : 1.05;
+    const radScale = buildStage === 'flora' ? 1.02 : 1.05;
     if (mMidCtx) {
       for (const [mx, my, mr] of midMossSpots) {
         paintMossCluster(mMidCtx, surfaceTopMask, mx, my, 1, mr * radScale, floraRng, waterY);

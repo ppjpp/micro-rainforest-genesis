@@ -1030,4 +1030,14 @@ export class AudioEngine {
       this.ctx = null;
     }
   }
+
+  public createRecordingStream(): MediaStream | null {
+    this.initOnGesture();
+    if (!this.ctx || !this.masterGain || typeof this.ctx.createMediaStreamDestination !== 'function') {
+      return null;
+    }
+    const dest = this.ctx.createMediaStreamDestination();
+    this.masterGain.connect(dest);
+    return dest.stream;
+  }
 }

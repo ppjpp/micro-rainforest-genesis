@@ -31,8 +31,8 @@ describe('OnboardingGuide', () => {
     expect(step1.optionGroups[1].label).toBe('② 选桌面展台风格');
 
     const step5 = getGenesisStepPlainGuide(5);
-    expect(step5.optionGroups[0].label).toBe('① 挑几株先遣植物');
-    expect(step5.optionGroups[1].label).toBe('② 加一份透明益生菌');
+    expect(step5.optionGroups[0].label).toBe('① 选注入什么样的水');
+    expect(step5.optionGroups[1].label).toBe('② 长按注水并调水流');
 
     // Out-of-bounds clamping
     expect(getGenesisStepPlainGuide(0).step).toBe(1);
