@@ -3,7 +3,7 @@ export interface AppVersionInfo {
   buildHash: string;
 }
 
-const LIVE_SEMVER = '0.19.25';
+const LIVE_SEMVER = '0.19.26';
 
 export function getAppVersionInfo(): AppVersionInfo {
   const semver = LIVE_SEMVER;
