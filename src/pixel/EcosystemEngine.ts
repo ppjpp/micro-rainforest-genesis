@@ -396,6 +396,21 @@ export interface EcoSoundHooks {
   getWaterfallLedges?: () => readonly { x: number; y: number }[];
 }
 
+type Step7ArrivalItem =
+  | { species: 'tetra'; entity: Tetra; delay: number; wx: number; wy: number; isAquatic: true }
+  | { species: 'shrimp'; entity: Shrimp; delay: number; wx: number; wy: number; isAquatic: true }
+  | { species: 'snail'; entity: Snail; delay: number; wx: number; wy: number; isAquatic: true }
+  | { species: 'glow_limpet'; entity: GlowLimpet; delay: number; wx: number; wy: number; isAquatic: true }
+  | { species: 'tree_snail'; entity: TreeSnail; delay: number; wx: number; wy: number; isAquatic: false }
+  | {
+      species: 'vampire_crab' | 'fire_newt' | 'stiphodon_goby';
+      entity: AmphibiousCritter;
+      delay: number;
+      wx: number;
+      wy: number;
+      isAquatic: boolean;
+    };
+
 export const GRID_COLS = 64;
 export const GRID_ROWS = 38;
 export const CELL_PX = 10;
@@ -663,6 +678,8 @@ export class EcosystemEngine {
   private dewTimer = 2.6;
   private sporeTimer = 0.4;
   private sulfideTimer = 2.8;
+  private pendingStep7Arrivals: Step7ArrivalItem[] = [];
+  private step7ArrivalSfxCooldown = 0;
 
   constructor(
     sandProfile: Float32Array,
@@ -1114,6 +1131,7 @@ export class EcosystemEngine {
     this.snails = [];
     this.isopods = [];
     this.fireflies = [];
+    this.pendingStep7Arrivals = [];
 
     const has = (id: StarterFaunaId) => fauna.indexOf(id) !== -1;
     this.hasTreeFrog = maximal || has('cobalt_frog');
@@ -2572,6 +2590,7 @@ export class EcosystemEngine {
   public step(rawSec: number): void {
     const sec = Math.min(0.05, Math.max(0.001, rawSec));
     this.elapsed += sec;
+    this.tickPendingStep7Arrivals(sec);
 
     const targetLv = this.lighting === 'day' ? 0 : this.lighting === 'dusk' ? 1 : 2;
     if (Math.abs(this.lightBlend - targetLv) > 0.001) {
@@ -5079,6 +5098,11 @@ export class EcosystemEngine {
     const inWaterY = Math.max(this.waterY + 12, Math.min(sandY - 12, wy));
     const isAquatic = species === 'shrimp' || species === 'snail' || species === 'tetra' || species === 'glow_limpet' || species === 'stiphodon_goby';
 
+    // Replace any still-pending arrivals for the same species to avoid duplicates.
+    if (this.pendingStep7Arrivals.length > 0) {
+      this.pendingStep7Arrivals = this.pendingStep7Arrivals.filter((item) => item.species !== species);
+    }
+
     if (isAquatic) {
       this.ripples.push({ x: cx, radius: 2, age: 0, life: 0.9 });
       for (let i = 0; i < 8; i++) {
@@ -5108,29 +5132,105 @@ export class EcosystemEngine {
       }
     }
 
-    if (species === 'tetra') {
-      for (let i = 0; i < this.tetras.length; i++) {
-        this.tetras[i].x = Math.max(64, Math.min(WORLD_W - 64, cx + (i - 2) * 8));
-        this.tetras[i].y = Math.max(this.waterY + 10, Math.min(sandY - 14, inWaterY + ((i % 3) - 1) * 5));
+    if (species === 'tetra' && this.tetras.length > 0) {
+      const all = this.tetras.slice();
+      for (let i = 0; i < all.length; i++) {
+        const dir: 1 | -1 = i % 2 === 0 ? 1 : -1;
+        const tx = Math.max(64, Math.min(WORLD_W - 64, cx + (Math.random() - 0.5) * 10));
+        const ty = Math.max(this.waterY + 10, Math.min(sandY - 14, inWaterY + ((i % 3) - 1) * 4));
+        all[i].x = tx;
+        all[i].y = ty;
+        all[i].vx = dir * (16 + (i % 4) * 3.5);
+        all[i].vy = ((i % 3) - 1) * 4;
+        all[i].facing = dir;
       }
-    } else if (species === 'glow_limpet') {
-      for (let i = 0; i < this.glowLimpets.length; i++) {
-        const lx = Math.max(64, Math.min(WORLD_W - 64, cx + (i - 1) * 18));
-        this.glowLimpets[i].x = lx;
-        this.glowLimpets[i].y = Math.max(this.waterY + 14, this.sandAt(lx) - 3);
-        this.glowLimpets[i].minX = Math.max(52, lx - 84);
-        this.glowLimpets[i].maxX = Math.min(WORLD_W - 52, lx + 84);
-        this.glowLimpets[i].glowBoost = 1.0;
+      this.tetras = [all[0]];
+      for (let i = 1; i < all.length; i++) {
+        this.pendingStep7Arrivals.push({
+          species: 'tetra',
+          entity: all[i],
+          delay: i * 0.22,
+          wx: all[i].x,
+          wy: all[i].y,
+          isAquatic: true,
+        });
       }
-    } else if (species === 'shrimp') {
-      for (let i = 0; i < this.shrimps.length; i++) {
-        const sx = Math.max(64, Math.min(WORLD_W - 64, cx + (i - 1) * 12));
-        this.shrimps[i].x = sx;
-        this.shrimps[i].y = Math.max(this.waterY + 14, this.sandAt(sx) - 5);
+    } else if (species === 'glow_limpet' && this.glowLimpets.length > 0) {
+      const all = this.glowLimpets.slice();
+      for (let i = 0; i < all.length; i++) {
+        const lx = Math.max(64, Math.min(WORLD_W - 64, cx + (i === 0 ? 0 : (i % 2 === 1 ? -16 : 16) * Math.ceil(i / 2))));
+        all[i].x = lx;
+        all[i].y = Math.max(this.waterY + 14, this.sandAt(lx) - 3);
+        all[i].minX = Math.max(52, lx - 84);
+        all[i].maxX = Math.min(WORLD_W - 52, lx + 84);
+        all[i].glowBoost = 1.0;
+      }
+      this.glowLimpets = [all[0]];
+      for (let i = 1; i < all.length; i++) {
+        this.pendingStep7Arrivals.push({
+          species: 'glow_limpet',
+          entity: all[i],
+          delay: i * 0.38,
+          wx: all[i].x,
+          wy: all[i].y,
+          isAquatic: true,
+        });
+      }
+    } else if (species === 'shrimp' && this.shrimps.length > 0) {
+      const all = this.shrimps.slice();
+      for (let i = 0; i < all.length; i++) {
+        const spread = i === 0 ? 0 : (i % 2 === 1 ? -1 : 1) * (6 + Math.ceil(i / 2) * 7);
+        const sx = Math.max(64, Math.min(WORLD_W - 64, cx + spread));
+        all[i].x = sx;
+        all[i].y = Math.max(this.waterY + 14, this.sandAt(sx) - 5);
+      }
+      this.shrimps = [all[0]];
+      for (let i = 1; i < all.length; i++) {
+        this.pendingStep7Arrivals.push({
+          species: 'shrimp',
+          entity: all[i],
+          delay: i * 0.26,
+          wx: all[i].x,
+          wy: all[i].y,
+          isAquatic: true,
+        });
       }
     } else if (species === 'snail' && this.snails.length > 0) {
-      this.snails[0].x = cx;
-      this.snails[0].y = Math.max(this.waterY + 16, sandY - 4);
+      const all = this.snails.slice();
+      for (let i = 0; i < all.length; i++) {
+        const sx = Math.max(64, Math.min(WORLD_W - 64, cx + i * 16));
+        all[i].x = sx;
+        all[i].y = Math.max(this.waterY + 16, this.sandAt(sx) - 4);
+      }
+      this.snails = [all[0]];
+      for (let i = 1; i < all.length; i++) {
+        this.pendingStep7Arrivals.push({
+          species: 'snail',
+          entity: all[i],
+          delay: i * 0.42,
+          wx: all[i].x,
+          wy: all[i].y,
+          isAquatic: true,
+        });
+      }
+    } else if (species === 'tree_snail' && this.treeSnails.length > 0) {
+      const all = this.treeSnails.slice();
+      const baseY = Math.max(46, Math.min(this.waterY - 14, wy));
+      for (let i = 0; i < all.length; i++) {
+        all[i].x = Math.max(56, Math.min(WORLD_W - 56, cx + i * 16));
+        all[i].y = Math.max(46, Math.min(this.waterY - 14, baseY - i * 6));
+      }
+      this.treeSnails = [all[0]];
+      for (let i = 1; i < all.length; i++) {
+        this.pendingStep7Arrivals.push({
+          species: 'tree_snail',
+          entity: all[i],
+          delay: i * 0.42,
+          wx: all[i].x,
+          wy: all[i].y,
+          isAquatic: false,
+        });
+      }
     } else if (species === 'cobalt_frog' || species === 'golden_frog') {
       const targetSp = species === 'cobalt_frog' ? 'cobalt' : 'golden';
       for (const f of this.frogs) {
@@ -5150,14 +5250,95 @@ export class EcosystemEngine {
         }
       }
     } else if (species === 'vampire_crab' || species === 'fire_newt' || species === 'stiphodon_goby') {
+      const kept: AmphibiousCritter[] = [];
       let matchedIdx = 0;
       for (const c of this.amphibiousCritters) {
         if (c.species === species) {
-          const spread = (matchedIdx - 0.5) * 28;
+          const spread = matchedIdx === 0 ? -8 : 16;
           c.x = Math.max(36, Math.min(WORLD_W - 36, cx + spread));
           c.y = species === 'stiphodon_goby' ? inWaterY : Math.max(this.waterY - 22, Math.min(sandY - 8, wy));
+          if (matchedIdx === 0) {
+            kept.push(c);
+          } else {
+            this.pendingStep7Arrivals.push({
+              species,
+              entity: c,
+              delay: matchedIdx * 0.42,
+              wx: c.x,
+              wy: c.y,
+              isAquatic: species === 'stiphodon_goby',
+            });
+          }
           matchedIdx++;
+        } else {
+          kept.push(c);
         }
+      }
+      this.amphibiousCritters = kept;
+    }
+  }
+
+  private tickPendingStep7Arrivals(sec: number): void {
+    if (this.step7ArrivalSfxCooldown > 0) {
+      this.step7ArrivalSfxCooldown = Math.max(0, this.step7ArrivalSfxCooldown - sec);
+    }
+    if (this.pendingStep7Arrivals.length === 0) return;
+    for (let i = this.pendingStep7Arrivals.length - 1; i >= 0; i--) {
+      const item = this.pendingStep7Arrivals[i];
+      item.delay -= sec;
+      if (item.delay > 0) continue;
+      this.pendingStep7Arrivals.splice(i, 1);
+
+      if (item.species === 'tetra') {
+        this.tetras.push(item.entity);
+      } else if (item.species === 'shrimp') {
+        this.shrimps.push(item.entity);
+      } else if (item.species === 'snail') {
+        this.snails.push(item.entity);
+      } else if (item.species === 'glow_limpet') {
+        this.glowLimpets.push(item.entity);
+      } else if (item.species === 'tree_snail') {
+        this.treeSnails.push(item.entity);
+      } else {
+        this.amphibiousCritters.push(item.entity);
+      }
+
+      if (item.isAquatic) {
+        this.ripples.push({ x: item.wx, radius: 1.5, age: 0, life: 0.65 });
+        for (let p = 0; p < 4; p++) {
+          this.particles.push({
+            x: item.wx + (Math.random() - 0.5) * 10,
+            y: item.wy + (Math.random() - 0.5) * 6,
+            vx: (Math.random() - 0.5) * 10,
+            vy: -5 - Math.random() * 7,
+            color: '#c8f8ff',
+            age: 0,
+            life: 0.55,
+            gravity: 6,
+          });
+        }
+      } else {
+        for (let p = 0; p < 5; p++) {
+          this.particles.push({
+            x: item.wx + (Math.random() - 0.5) * 12,
+            y: item.wy + (Math.random() - 0.5) * 8,
+            vx: (Math.random() - 0.5) * 9,
+            vy: -6 - Math.random() * 6,
+            color: '#d4ffb8',
+            age: 0,
+            life: 0.6,
+            gravity: 4,
+          });
+        }
+      }
+
+      if (this.step7ArrivalSfxCooldown <= 0) {
+        if (item.isAquatic) {
+          this.hooks.onWaterDrop?.();
+        } else {
+          this.hooks.onMossTap?.();
+        }
+        this.step7ArrivalSfxCooldown = 0.2;
       }
     }
   }

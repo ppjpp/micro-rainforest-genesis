@@ -23,6 +23,8 @@ export interface DailyWishInput {
   floraAgeDays?: number;
   /** 水草修剪活力（1.0 = 刚修剪，下降至 0.55 = 久未修剪） */
   pruneVitality?: number;
+  /** 当前是否已处于「观赏」模式 */
+  isObserveMode?: boolean;
 }
 
 export interface DailyWishItem {
@@ -65,7 +67,9 @@ export function getDailyMicroWishes(input: DailyWishInput): DailyWishItem[] {
     wishes.push({
       id: 'night_glass_frog',
       title: '🌙 寻访夜色玻璃蛙',
-      hint: '今晚水清润泽，去「观测/萤夜」看看玻璃边有没有透明玻璃蛙',
+      hint: input.isObserveMode
+        ? '今夜水清露润，留心看看缸壁和叶背，透明玻璃蛙随时可能现身'
+        : '今夜水清露润，点「观赏」留心缸壁与叶背，透明玻璃蛙随时可能现身',
       targetTool: 'observe',
     });
   }
@@ -83,7 +87,9 @@ export function getDailyMicroWishes(input: DailyWishInput): DailyWishItem[] {
     wishes.push({
       id: 'bromeliad_tadpole',
       title: '🐸 凤梨叶杯小蝌蚪',
-      hint: `叶腋小水池里有 ${input.tadpoleCount} 尾小蝌蚪正在长大，切到「观测」近距离看看`,
+      hint: input.isObserveMode
+        ? `叶腋小水池里有 ${input.tadpoleCount} 尾小蝌蚪正在长大，凑近叶杯看看吧`
+        : `叶腋小水池里有 ${input.tadpoleCount} 尾小蝌蚪正在长大，点「观赏」凑近看看`,
       targetTool: 'observe',
     });
   }

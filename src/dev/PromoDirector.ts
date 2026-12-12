@@ -42,7 +42,7 @@ const SHOTS_DIR1: ShotSpec[] = [
     start: 0.0,
     end: 4.0,
     title: '封面 · 幽林秘瀑',
-    subtitle: '在手机里养了一座\n会发光的像素雨林',
+    subtitle: '赛博摸鱼，治愈焦虑',
   },
   {
     start: 4.0,
@@ -82,7 +82,7 @@ const SHOTS_DIR2: ShotSpec[] = [
     start: 0.0,
     end: 3.8,
     title: '封面 · 萤夜秘瀑',
-    subtitle: '在手机里养了一座\n会发光的像素雨林',
+    subtitle: '赛博摸鱼，治愈焦虑',
   },
   {
     start: 3.8,
@@ -240,6 +240,14 @@ export class PromoDirector {
 
     btnRow.appendChild(this.startBtn);
     btnRow.appendChild(this.stopBtn);
+
+    const coverBtn = document.createElement('button');
+    coverBtn.textContent = '📷 导出实机封面图';
+    coverBtn.style.cssText =
+      'padding:10px 16px;border-radius:999px;border:1px solid rgba(255,248,230,0.45);background:rgba(255,248,230,0.12);color:#fffaf0;font-size:13px;font-weight:700;cursor:pointer;';
+    coverBtn.addEventListener('click', () => this.exportCoverImage());
+    btnRow.appendChild(coverBtn);
+
     panel.appendChild(btnRow);
 
     document.body.appendChild(panel);
@@ -247,6 +255,116 @@ export class PromoDirector {
     this.bridge.setUiHidden(true);
     this.setupShowcaseWorld('night');
     this.syncModeUi();
+  }
+
+  private exportCoverImage(): void {
+    const src = this.bridge.getPixelCanvas();
+    const eco = this.bridge.getEco();
+    const cw = 1080;
+    const ch = 1440;
+    const cv = document.createElement('canvas');
+    cv.width = cw;
+    cv.height = ch;
+    const ctx = cv.getContext('2d');
+    if (!ctx) return;
+
+    // Frame the richest 3:4 full-bleed real in-game showcase slice (waterfall + driftwood + frog + glowing fish)
+    const wfX = this.bridge.getWaterfallX();
+    const cropH = src.height;
+    const cropW = Math.round(cropH * (cw / ch)); // 270px from 640x360 -> exact 4x crisp pixel scale!
+    const sx = Math.max(0, Math.min(src.width - cropW, Math.round(wfX - 38)));
+    const sy = 0;
+
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(src, sx, sy, cropW, cropH, 0, 0, cw, ch);
+
+    // Match in-game twilight-night atmospheric grading + bioluminescent bloom halos
+    const lv = eco.lightBlend;
+    if (lv > 0.05) {
+      const duskAmt = Math.min(1, lv);
+      const nightAmt = Math.max(0, lv - 1);
+      const tintR = Math.round(30 * (1 - nightAmt) + 4 * nightAmt);
+      const tintG = Math.round(18 * (1 - nightAmt) + 12 * nightAmt);
+      const tintB = Math.round(8 * (1 - nightAmt) + 34 * nightAmt);
+      const tintAlpha = duskAmt * 0.14 + nightAmt * 0.36;
+      ctx.fillStyle = `rgba(${tintR}, ${tintG}, ${tintB}, ${tintAlpha.toFixed(2)})`;
+      ctx.fillRect(0, 0, cw, ch);
+    }
+
+    const scaleX = cw / cropW;
+    const scaleY = ch / cropH;
+    const drawGlow = (wx: number, wy: number, rad: number, rgb: string, a: number) => {
+      const gx = (wx - sx) * scaleX;
+      const gy = (wy - sy) * scaleY;
+      const gr = rad * scaleX;
+      if (gx + gr < 0 || gx - gr > cw || gy + gr < 0 || gy - gr > ch) return;
+      const grad = ctx.createRadialGradient(gx, gy, 3, gx, gy, gr);
+      grad.addColorStop(0, `rgba(${rgb}, ${a.toFixed(3)})`);
+      grad.addColorStop(0.45, `rgba(${rgb}, ${(a * 0.38).toFixed(3)})`);
+      grad.addColorStop(1, `rgba(${rgb}, 0)`);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(gx, gy, gr, 0, Math.PI * 2);
+      ctx.fill();
+    };
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    if (eco.tetras.length > 0) {
+      const lead = eco.tetras[0];
+      drawGlow(lead.x, lead.y, 24, '76, 255, 232', 0.65);
+      drawGlow(lead.x - lead.facing * 4, lead.y + 1, 16, '255, 102, 232', 0.45);
+    }
+    const bioStrength = Math.min(1, Math.max(0.45, (lv - 0.35) * 0.68));
+    for (const m of eco.mushroomClusters) {
+      drawGlow(m.x, m.y - 7, 46, m.type === 'cyan' ? '72, 245, 220' : '255, 178, 66', bioStrength * 0.54);
+    }
+    for (const jo of eco.jewelOrchids) {
+      drawGlow(jo.x, jo.y - 6, 30, '248, 174, 232', bioStrength * 0.38);
+    }
+    for (const ff of eco.fireflies) {
+      drawGlow(ff.x, ff.y, 18, '255, 228, 118', bioStrength * 0.58);
+    }
+    ctx.restore();
+
+    // Soft top vignette so editorial cover text stays effortlessly legible
+    const topScrim = ctx.createLinearGradient(0, 0, 0, 520);
+    topScrim.addColorStop(0, 'rgba(3, 12, 9, 0.72)');
+    topScrim.addColorStop(0.62, 'rgba(3, 12, 9, 0.28)');
+    topScrim.addColorStop(1, 'rgba(3, 12, 9, 0)');
+    ctx.fillStyle = topScrim;
+    ctx.fillRect(0, 0, cw, 520);
+
+    // Warm hand-lettered journal cover typography
+    const journalFont = '"Kaiti SC", "STKaiti", "BiauKai", "Songti SC", "PingFang SC", serif';
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.shadowColor = 'rgba(3, 12, 9, 0.80)';
+    ctx.shadowBlur = 18;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 4;
+
+    ctx.font = `500 32px ${journalFont}`;
+    ctx.fillStyle = 'rgba(255, 248, 232, 0.88)';
+    ctx.fillText('—  微 境 雨 林  —', cw * 0.5, 178);
+
+    ctx.font = `600 80px ${journalFont}`;
+    ctx.fillStyle = '#fffdf7';
+    ctx.fillText('赛博摸鱼，治愈焦虑', cw * 0.5, 294);
+
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = 'rgba(255, 246, 224, 0.52)';
+    ctx.fillRect(cw * 0.5 - 48, 344, 96, 2);
+    ctx.restore();
+
+    const url = cv.toDataURL('image/png');
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = '微境雨林_小红书实机封面.png';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    this.statusEl.textContent = '✅ 3:4 高清实机封面已下载（微境雨林_小红书实机封面.png）！';
   }
 
   private setMode(next: PromoMode): void {

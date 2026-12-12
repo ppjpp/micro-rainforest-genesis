@@ -93,6 +93,8 @@ export interface GenesisHudContext {
   swapToShowcaseWorld: () => void;
   launchPlayWorld: () => void;
   renderWorldSlotsModal: (context: 'play' | 'showcase' | 'genesis') => void;
+  isGoldenFrogWishUnlocked: () => boolean;
+  onOpenGoldenFrogWish: () => void;
   renderHud: () => void;
 }
 
@@ -769,21 +771,30 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
         { id: 'vampire_crab', label: '🦀 吸血鬼蟹', load: '1.0' },
         { id: 'stiphodon_goby', label: '🐡 攀岩虾虎', load: '1.0' },
         { id: 'cobalt_frog', label: '🐸 钴蓝蛙', load: '1.5' },
-        { id: 'golden_frog', label: '🐸 黄金蛙', load: '1.5' },
+        { id: 'golden_frog', label: '🐸 黄金蛙', load: '0' },
         { id: 'fire_newt', label: '🦎 红腹蝾螈', load: '1.5' },
       ];
       const fnOpts = actInfo.act === 3 ? fnOptsAll.slice(0, 2) : fnOptsAll;
       for (const fn of fnOpts) {
         const placed = ctx.genesis.cycledFaunaUnlocked.indexOf(fn.id) !== -1;
         const holding = ctx.session.step7ActiveFaunaBrush === fn.id;
+        const isGoldenLocked = fn.id === 'golden_frog' && !ctx.isGoldenFrogWishUnlocked() && !placed;
         const fb = el('button', `pill-btn${holding ? ' primary-glow active' : placed ? ' active' : ''}`, undefined, `btn-step7-fauna-${fn.id}`);
-        fb.textContent = holding
-          ? `👆 点缸放生:${fn.label.split(' ')[1]}`
-          : placed
-            ? `✓ ${fn.label} (${fn.load})`
-            : `${fn.label} (${fn.load})`;
+        if (isGoldenLocked) {
+          fb.textContent = '🔒 🐸 黄金蛙 (评论许愿)';
+        } else if (holding) {
+          fb.textContent = `👆 点缸放生:${fn.label.split(' ')[1]}`;
+        } else if (fn.id === 'golden_frog') {
+          fb.textContent = placed ? `✓ ${fn.label} (免承载)` : `${fn.label} (免承载)`;
+        } else {
+          fb.textContent = placed ? `✓ ${fn.label} (${fn.load})` : `${fn.label} (${fn.load})`;
+        }
         fb.addEventListener('click', () => {
           ctx.audio.initOnGesture();
+          if (isGoldenLocked) {
+            ctx.onOpenGoldenFrogWish();
+            return;
+          }
           if (holding) {
             ctx.session.step7ActiveFaunaBrush = null;
             ctx.renderHud();
@@ -801,10 +812,12 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
             ctx.renderHud();
             return;
           }
-          const loadAfter = ctx.genesis.getStep7BioLoad() + Number(fn.load);
-          if (loadAfter > 4.55) {
-            ctx.showToast('⚖️ 初期生态承载已满 (4.5/4.5)！先点已放入的生灵暂请出再换搭吧');
-            return;
+          if (fn.id !== 'golden_frog') {
+            const loadAfter = ctx.genesis.getStep7BioLoad() + Number(fn.load);
+            if (loadAfter > 4.55) {
+              ctx.showToast('⚖️ 初期生态承载已满 (4.5/4.5)！先点已放入的生灵暂请出再换搭吧');
+              return;
+            }
           }
           ctx.session.step7ActiveFaunaBrush = fn.id;
           ctx.audio.playGlassTap();
@@ -883,12 +896,17 @@ export function renderGenesisHudView(ctx: GenesisHudContext): void {
     const crewBtn = el('button', `opt-pill${snap.cleanupCrewDeployed ? ' active' : ''}`, snap.cleanupCrewDeployed ? '✓ 🦐 虾螺巡检中' : '🦐 先遣虾螺', 'btn-cycle-cleanup');
     crewBtn.addEventListener('click', () => {
       ctx.audio.initOnGesture();
+      const wasDeployed = snap.cleanupCrewDeployed;
       const r = ctx.genesis.applyCyclingCleanupCrew();
       ctx.eco.applyStarterFauna(
         ctx.genesis.cycledFaunaUnlocked,
         false,
         ctx.genesis.recipe.microbePioneers.indexOf('biolum_spore') !== -1
       );
+      if (!wasDeployed) {
+        ctx.eco.releaseStep7SpeciesAt('shrimp', 250, ctx.eco.waterY + 42);
+        ctx.eco.releaseStep7SpeciesAt('snail', 370, ctx.eco.waterY + 42);
+      }
       ctx.audio.playWaterDrop();
       ctx.showToast(r.message);
       ctx.renderHud();

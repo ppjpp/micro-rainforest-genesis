@@ -39,6 +39,8 @@ export interface PlaySessionState {
   supplyModalOpen: boolean;
   backwallModalOpen: boolean;
   ccModalOpen: boolean;
+  returnToCcOnSubModalClose: boolean;
+  goldenFrogWishModalOpen: boolean;
   postcardDataUrl: string | null;
 
   // Camera memory & lens/planting modes
@@ -96,6 +98,8 @@ export function createPlaySessionState(): PlaySessionState {
     supplyModalOpen: false,
     backwallModalOpen: false,
     ccModalOpen: false,
+    returnToCcOnSubModalClose: false,
+    goldenFrogWishModalOpen: false,
     postcardDataUrl: null,
     prevCamPresetBeforeCc: null,
     camPresetChangedInCc: false,
@@ -151,6 +155,8 @@ export function resetPlaySessionState(
   state.supplyModalOpen = false;
   state.backwallModalOpen = false;
   state.ccModalOpen = false;
+  state.returnToCcOnSubModalClose = false;
+  state.goldenFrogWishModalOpen = false;
   state.postcardDataUrl = null;
 
   state.prevCamPresetBeforeCc = null;

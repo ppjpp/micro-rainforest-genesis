@@ -237,11 +237,20 @@ export interface PlayModalsContext {
   onQuickFeedSpecies?: (feedType: 'pellet' | 'fly' | 'leaf', speciesLabel: string) => void;
   onExchangeCutting?: (fromSpecies: string, toSpecies: string) => void;
   onEquipmentToolAction?: (action: MicroEventToolAction, careType: CareActionType) => void;
+  isGoldenFrogWishUnlocked: () => boolean;
+  onTriggerGoldenFrogWishComment: () => void;
   showToast: (msg: string) => void;
   renderHud: () => void;
 }
 
 export function renderPlayModalsView(ctx: PlayModalsContext): void {
+  const reopenCcIfNeeded = () => {
+    if (ctx.session.returnToCcOnSubModalClose) {
+      ctx.session.returnToCcOnSubModalClose = false;
+      ctx.session.ccModalOpen = true;
+    }
+  };
+
   if (ctx.session.ccModalOpen) {
     const camSub =
       ctx.getCamPreset() === 'overview'
@@ -281,6 +290,7 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
           ctx.session.wondersModalOpen = false;
           ctx.session.eqModalOpen = false;
           ctx.session.supplyModalOpen = false;
+          ctx.session.returnToCcOnSubModalClose = true;
           ctx.session.backwallModalOpen = true;
           ctx.renderHud();
         },
@@ -298,6 +308,7 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
           ctx.session.wondersModalOpen = false;
           ctx.session.eqModalOpen = false;
           ctx.session.backwallModalOpen = false;
+          ctx.session.returnToCcOnSubModalClose = true;
           ctx.session.supplyModalOpen = true;
           ctx.renderHud();
         },
@@ -315,6 +326,7 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
           ctx.session.wondersModalOpen = false;
           ctx.session.supplyModalOpen = false;
           ctx.session.backwallModalOpen = false;
+          ctx.session.returnToCcOnSubModalClose = true;
           ctx.session.eqModalOpen = true;
           ctx.renderHud();
         },
@@ -333,6 +345,7 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
           ctx.session.eqModalOpen = false;
           ctx.session.supplyModalOpen = false;
           ctx.session.backwallModalOpen = false;
+          ctx.session.returnToCcOnSubModalClose = true;
           ctx.session.audioModalOpen = true;
           ctx.renderHud();
         },
@@ -430,6 +443,7 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
     const card = mkEl('div', 'postcard-card mixer-card');
     ctx.addSheetGrabberAndDismiss(backdrop, card, () => {
       ctx.session.audioModalOpen = false;
+      reopenCcIfNeeded();
       ctx.renderHud();
     });
 
@@ -508,10 +522,16 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
       ctx.renderHud();
     });
 
-    const doneBtn = mkEl('button', 'pill-btn', '完成', 'btn-audio-close');
+    const doneBtn = mkEl(
+      'button',
+      'pill-btn',
+      ctx.session.returnToCcOnSubModalClose ? '返回控制中心' : '完成',
+      'btn-audio-close'
+    );
     doneBtn.addEventListener('click', () => {
       ctx.session.audioModalOpen = false;
       ctx.persistPlaySlot(ctx.activeSaveSlot, true);
+      reopenCcIfNeeded();
       ctx.renderHud();
     });
     actionsRow.appendChild(toggleMute);
@@ -527,6 +547,7 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
     const card = mkEl('div', 'postcard-card mixer-card');
     ctx.addSheetGrabberAndDismiss(backdrop, card, () => {
       ctx.session.eqModalOpen = false;
+      reopenCcIfNeeded();
       ctx.renderHud();
     });
 
@@ -682,10 +703,16 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
     }
     card.appendChild(stressRow);
 
-    const closeEq = mkEl('button', 'pill-btn', '关闭调控台', 'btn-eq-close');
+    const closeEq = mkEl(
+      'button',
+      'pill-btn',
+      ctx.session.returnToCcOnSubModalClose ? '返回控制中心' : '关闭调控台',
+      'btn-eq-close'
+    );
     closeEq.addEventListener('click', () => {
       ctx.session.eqModalOpen = false;
       ctx.persistPlaySlot(ctx.activeSaveSlot, true);
+      reopenCcIfNeeded();
       ctx.renderHud();
     });
     card.appendChild(closeEq);
@@ -1119,6 +1146,7 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
     backdrop.addEventListener('click', (ev) => {
       if (ev.target === backdrop) {
         ctx.session.supplyModalOpen = false;
+        reopenCcIfNeeded();
         ctx.renderHud();
       }
     });
@@ -1157,9 +1185,23 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
     for (const fn of playFaunaDefs) {
       const inTank = activeFaunaIds.indexOf(fn.id) !== -1;
       const wVal = FAUNA_LOAD_WEIGHTS[fn.id] ?? 1.0;
-      const fb = mkEl('button', `opt-pill${inTank ? ' active' : ''}`, inTank ? `✓ ${fn.label}·放归` : `+ ${fn.label}(${wVal.toFixed(1)})`, `btn-play-fauna-${fn.id}`);
+      const isGoldenFrog = fn.id === 'golden_frog';
+      const isGoldenLocked = isGoldenFrog && !inTank && !ctx.isGoldenFrogWishUnlocked();
+      const btnText = inTank
+        ? `✓ ${fn.label}·放归`
+        : isGoldenLocked
+          ? '🔒 🐸黄金蛙·许愿解锁'
+          : isGoldenFrog
+            ? '+ 🐸黄金蛙(免承载)'
+            : `+ ${fn.label}(${wVal.toFixed(1)})`;
+      const fb = mkEl('button', `opt-pill${inTank ? ' active' : ''}`, btnText, `btn-play-fauna-${fn.id}`);
       fb.addEventListener('click', () => {
         ctx.audio.initOnGesture();
+        if (isGoldenLocked) {
+          ctx.session.goldenFrogWishModalOpen = true;
+          ctx.renderHud();
+          return;
+        }
         if (inTank) {
           if (ctx.eco.releaseFaunaSpecies(fn.id)) {
             ctx.world.recipe.starterFauna = ctx.world.recipe.starterFauna.filter((x) => x !== fn.id);
@@ -1168,15 +1210,21 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
               ctx.getHeroBios().filter((b) => normalizeHeroSpeciesId(b.species) !== releasedSp)
             );
             ctx.audio.playWaterDrop();
-            ctx.showToast(`🌿 已温柔放归「${fn.label}」，腾出 ${wVal.toFixed(1)} 承载余量（再次请入将从 F0 重新繁衍）`);
+            ctx.showToast(
+              isGoldenFrog
+                ? `🌿 已温柔放归「${fn.label}」（随时可免承载再次请回）`
+                : `🌿 已温柔放归「${fn.label}」，腾出 ${wVal.toFixed(1)} 承载余量（再次请入将从 F0 重新繁衍）`
+            );
             ctx.persistPlaySlot(ctx.activeSaveSlot, true);
             ctx.renderHud();
           }
         } else {
-          const chk = canIntroduceFauna(ctx.session.carryingState, loadSplit.totalLoad, wVal, true);
-          if (!chk.ok) {
-            ctx.showToast(`⚖️ ${chk.reason}`);
-            return;
+          if (!isGoldenFrog) {
+            const chk = canIntroduceFauna(ctx.session.carryingState, loadSplit.totalLoad, wVal, true);
+            if (!chk.ok) {
+              ctx.showToast(`⚖️ ${chk.reason}`);
+              return;
+            }
           }
           if (ctx.eco.introduceFaunaSpecies(fn.id)) {
             ctx.session.speciesEcoState = resetSpeciesSatietyOnIntroduce(ctx.session.speciesEcoState, fn.id, 82);
@@ -1192,7 +1240,11 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
             const newBios = createStarterHeroBios([fn.id], ctx.simDay);
             ctx.setHeroBios(newBios.concat(cleanedBios).slice(0, 24));
             ctx.audio.playWaterDrop();
-            ctx.showToast(`✨ 新伙伴「${fn.label}」以 F0 安家微境`);
+            ctx.showToast(
+              isGoldenFrog
+                ? '✨ 许愿灵蛙「黄金蛙」无视生态承载上限，跃入微境安家！'
+                : `✨ 新伙伴「${fn.label}」以 F0 安家微境`
+            );
             ctx.persistPlaySlot(ctx.activeSaveSlot, true);
             ctx.renderHud();
           }
@@ -1259,9 +1311,10 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
 
     const closeSupply = mkEl('button', 'pill-btn');
     closeSupply.style.marginTop = '12px';
-    closeSupply.textContent = '关闭生态补给';
+    closeSupply.textContent = ctx.session.returnToCcOnSubModalClose ? '返回控制中心' : '关闭生态补给';
     closeSupply.addEventListener('click', () => {
       ctx.session.supplyModalOpen = false;
+      reopenCcIfNeeded();
       ctx.renderHud();
     });
     card.appendChild(closeSupply);
@@ -1274,6 +1327,7 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
     backdrop.addEventListener('click', (ev) => {
       if (ev.target === backdrop) {
         ctx.session.backwallModalOpen = false;
+        reopenCcIfNeeded();
         ctx.renderHud();
       }
     });
@@ -1340,6 +1394,7 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
       ctx.session.wallPlantingMode = !ctx.session.wallPlantingMode;
       ctx.renderer.setWallPlantingMode(ctx.session.wallPlantingMode);
       ctx.session.backwallModalOpen = false;
+      ctx.session.returnToCcOnSubModalClose = false;
       ctx.showToast(
         ctx.session.wallPlantingMode
           ? '✨ 背板岩缝已亮起微光：选底部植物，直接轻点背板发光岩缝即可栽种'
@@ -1351,9 +1406,10 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
 
     const closeBw = mkEl('button', 'pill-btn');
     closeBw.style.marginTop = '12px';
-    closeBw.textContent = '关闭背板造景';
+    closeBw.textContent = ctx.session.returnToCcOnSubModalClose ? '返回控制中心' : '关闭背板造景';
     closeBw.addEventListener('click', () => {
       ctx.session.backwallModalOpen = false;
+      reopenCcIfNeeded();
       ctx.renderHud();
     });
     card.appendChild(closeBw);
@@ -1424,4 +1480,73 @@ export function renderPlayModalsView(ctx: PlayModalsContext): void {
     backdrop.appendChild(card);
     ctx.hudRoot.appendChild(backdrop);
   }
+
+  if (ctx.session.goldenFrogWishModalOpen) {
+    renderGoldenFrogWishModalView(
+      ctx.hudRoot,
+      () => {
+        ctx.onTriggerGoldenFrogWishComment();
+      },
+      () => {
+        ctx.session.goldenFrogWishModalOpen = false;
+        ctx.renderHud();
+      }
+    );
+  }
+}
+
+export function renderGoldenFrogWishModalView(
+  hudRoot: HTMLElement,
+  onWishComment: () => void,
+  onClose: () => void
+): void {
+  const backdrop = mkEl('div', 'modal-backdrop hud-interactive');
+  backdrop.addEventListener('click', (ev) => {
+    if (ev.target === backdrop) onClose();
+  });
+
+  const card = mkEl('div', 'modal-card');
+  card.style.maxWidth = '420px';
+
+  const title = mkEl('div', 'modal-title', '🐸 黄金箭毒蛙 · 评论区许愿专属');
+  card.appendChild(title);
+
+  const perk = mkEl(
+    'div',
+    'chem-chip',
+    '✨ 解锁福利：无视生态承载上限，满缸也能直接请入微境'
+  );
+  perk.style.marginBottom = '10px';
+  card.appendChild(perk);
+
+  const steps = document.createElement('div');
+  steps.style.fontSize = '12.5px';
+  steps.style.lineHeight = '1.65';
+  steps.style.opacity = '0.92';
+  steps.style.marginBottom = '14px';
+
+  const s1 = document.createElement('div');
+  s1.textContent = '1. 点击下方按钮，前往评论区留言许愿获得「黄金蛙」，系统会自动附带本小工具链接。';
+  const s2 = document.createElement('div');
+  s2.style.marginTop = '6px';
+  s2.textContent = '2. 评论发出后，直接点击你自己评论里的小工具链接重新打开进来，黄金蛙就会立刻永久解锁！';
+  steps.appendChild(s1);
+  steps.appendChild(s2);
+  card.appendChild(steps);
+
+  const actions = mkEl('div', 'postcard-actions');
+  const wishBtn = mkEl('button', 'pill-btn active', '💬 去评论区许愿带链接', 'btn-golden-frog-wish-go');
+  wishBtn.addEventListener('click', () => {
+    onWishComment();
+  });
+  const closeBtn = mkEl('button', 'pill-btn', '稍后再说', 'btn-golden-frog-wish-close');
+  closeBtn.addEventListener('click', () => {
+    onClose();
+  });
+  actions.appendChild(wishBtn);
+  actions.appendChild(closeBtn);
+  card.appendChild(actions);
+
+  backdrop.appendChild(card);
+  hudRoot.appendChild(backdrop);
 }

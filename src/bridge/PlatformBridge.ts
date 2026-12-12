@@ -83,10 +83,19 @@ interface XhsWindowInfo {
   menuButtons?: { capsule?: { left?: number; top?: number; width?: number; height?: number } };
 }
 
+interface XhsLaunchOptions {
+  miniToolEnv?: { buildVersion?: string | number; miniToolSnapshotInfo?: string };
+  miniToolSnapshotInfo?: string;
+  query?: Record<string, string | undefined>;
+  extraData?: Record<string, unknown>;
+}
+
 interface XhsGlobal {
-  launchOptions?: { miniToolEnv?: { buildVersion?: string | number } };
+  launchOptions?: XhsLaunchOptions;
   miniTool?: XhsMiniToolApi;
 }
+
+export const GOLDEN_FROG_WISH_SNAPSHOT = 'wish_golden_frog';
 
 function getXhsGlobal(): XhsGlobal | undefined {
   return (globalThis as { xhs?: XhsGlobal }).xhs;
@@ -486,6 +495,107 @@ export class PlatformBridge {
     } catch {
       return false;
     }
+  }
+
+  public async postWishComment(
+    content: string,
+    snapshotInfo: string,
+    coverImageDataUrl?: string
+  ): Promise<boolean> {
+    if (this.beforeSocialSave) {
+      await this.beforeSocialSave();
+    }
+    if (this.getPlatform() !== 'xhs') return false;
+    const miniTool = getXhsGlobal()?.miniTool;
+    if (!miniTool || typeof miniTool.interactionOpenApi !== 'function') {
+      return false;
+    }
+    try {
+      const payload: {
+        action: 'post_comment';
+        content: string;
+        miniToolSnapshotInfo: string;
+        media_bean?: { media_type: 'image'; cover_image_url: string };
+      } = {
+        action: 'post_comment',
+        content: content.slice(0, 300),
+        miniToolSnapshotInfo: snapshotInfo,
+      };
+      if (coverImageDataUrl && typeof miniTool.writeTempFile === 'function') {
+        try {
+          const temp = await invokeXhsAsync<{ filePath: string }>(
+            miniTool.writeTempFile as unknown as (opts: Record<string, unknown>) => Promise<{ filePath: string }>,
+            { data: coverImageDataUrl }
+          );
+          if (temp && typeof temp.filePath === 'string' && temp.filePath.length > 0) {
+            payload.media_bean = { media_type: 'image', cover_image_url: temp.filePath };
+          }
+        } catch {
+          // Proceed without cover image if temp file creation is unavailable.
+        }
+      }
+      await invokeXhsAsync(
+        miniTool.interactionOpenApi as unknown as (opts: Record<string, unknown>) => Promise<unknown>,
+        { payload }
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  public async detectLaunchWishSnapshot(expectedToken: string): Promise<boolean> {
+    const matchesToken = (val: unknown): boolean => {
+      if (typeof val !== 'string' || val.length === 0) return false;
+      return val === expectedToken || val.indexOf(expectedToken) !== -1;
+    };
+
+    try {
+      if (typeof window !== 'undefined' && window.location && window.location.search) {
+        const params = new URLSearchParams(window.location.search);
+        const w = params.get('wish') || '';
+        const snap = params.get('miniToolSnapshotInfo') || '';
+        if (matchesToken(snap) || w === 'golden_frog' || matchesToken(w)) {
+          return true;
+        }
+      }
+    } catch {
+      // Ignore malformed URL search params.
+    }
+
+    const inspectLaunchObj = (obj: XhsLaunchOptions | undefined | null): boolean => {
+      if (!obj || typeof obj !== 'object') return false;
+      if (matchesToken(obj.miniToolSnapshotInfo)) return true;
+      if (matchesToken(obj.miniToolEnv?.miniToolSnapshotInfo)) return true;
+      if (obj.query) {
+        if (matchesToken(obj.query.miniToolSnapshotInfo) || obj.query.wish === 'golden_frog' || matchesToken(obj.query.wish)) {
+          return true;
+        }
+      }
+      if (obj.extraData && typeof obj.extraData === 'object') {
+        const ex = obj.extraData as Record<string, unknown>;
+        if (matchesToken(ex.miniToolSnapshotInfo) || ex.wish === 'golden_frog' || matchesToken(ex.wish)) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const xhs = getXhsGlobal();
+    if (!xhs) return false;
+    if (inspectLaunchObj(xhs.launchOptions)) return true;
+
+    if (xhs.miniTool && typeof xhs.miniTool.getLaunchOptions === 'function') {
+      try {
+        const res = await invokeXhsAsync<XhsLaunchOptions>(
+          xhs.miniTool.getLaunchOptions as unknown as (opts: Record<string, unknown>) => Promise<XhsLaunchOptions>
+        );
+        if (inspectLaunchObj(res)) return true;
+      } catch {
+        return false;
+      }
+    }
+    return false;
   }
 }
 

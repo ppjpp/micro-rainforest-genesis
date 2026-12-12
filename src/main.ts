@@ -17,6 +17,7 @@ import {
   type CyclingDomRefs,
 } from './ui/GenesisHudView';
 import {
+  renderGoldenFrogWishModalView,
   renderPlayModalsView,
   renderWorldSlotsModalView,
   type MuseumTabId,
@@ -43,7 +44,7 @@ import {
   createOfflineNoteStrip,
   updateCinemaSubtitleOpacity,
 } from './ui/CinemaSubtitleBar';
-import { platformBridge } from './bridge/PlatformBridge';
+import { GOLDEN_FROG_WISH_SNAPSHOT, platformBridge } from './bridge/PlatformBridge';
 import {
   consumeCuttingForLeaf,
   consumeCuttingForPlant,
@@ -69,6 +70,7 @@ import {
   formatFieldCardSummary,
   formatMutationStory,
   markHeroInteracted,
+  normalizeHeroSpeciesId,
   translateMutationTag,
   translateSpeciesName,
   type HeroLiveStatus,
@@ -109,6 +111,7 @@ import {
   getSpeciesRoleInfo,
   getSpeciesSatiety,
   getSpeciesSpeedMultiplier,
+  resetSpeciesSatietyOnIntroduce,
   stepSpeciesEcology,
 } from './engine/SpeciesEcology';
 import {
@@ -588,7 +591,101 @@ function bootstrap(): void {
 
   const triggerCutscene = (req: CutsceneRequest) => {
     if (session.pureObserve) return;
+    toast.classList.remove('show');
+    if (toastTimer) {
+      window.clearTimeout(toastTimer);
+      toastTimer = null;
+    }
+    impactCard.classList.remove('show');
+    if (impactTimer) {
+      window.clearTimeout(impactTimer);
+      impactTimer = null;
+    }
     session.cutsceneState = enqueueCutscene(session.cutsceneState, req);
+  };
+
+  const GOLDEN_FROG_WISH_STORAGE_KEY = 'micro_rainforest_golden_frog_wish_v1';
+  let goldenFrogWishUnlocked = false;
+  let goldenFrogWishChecking = false;
+
+  const grantGoldenFrogNowIfInPlay = () => {
+    if (genesis.phase !== 'play') return false;
+    const alreadyInTank = eco.getActiveFaunaSpeciesIds().indexOf('golden_frog') !== -1;
+    if (alreadyInTank) return false;
+    if (!eco.introduceFaunaSpecies('golden_frog')) return false;
+    session.speciesEcoState = resetSpeciesSatietyOnIntroduce(session.speciesEcoState, 'golden_frog', 88);
+    eco.speciesSatiety.golden_frog = 88;
+    eco.speciesSpeedMult.golden_frog = 1.0;
+    if (world.recipe.starterFauna.indexOf('golden_frog') === -1) {
+      world.recipe.starterFauna.push('golden_frog');
+    }
+    const cleanedBios = heroBios.filter((b) => normalizeHeroSpeciesId(b.species) !== 'golden_dart');
+    const newBios = createStarterHeroBios(['golden_frog'], simDay);
+    heroBios = newBios.concat(cleanedBios).slice(0, 24);
+    eco.grantBreathingHalo('golden_frog');
+    persistPlaySlot(activeSaveSlot, true);
+    return true;
+  };
+
+  const syncGoldenFrogWishUnlock = async () => {
+    if (goldenFrogWishChecking) return;
+    goldenFrogWishChecking = true;
+    try {
+      if (!goldenFrogWishUnlocked) {
+        const stored = await platformBridge.readStorage(GOLDEN_FROG_WISH_STORAGE_KEY);
+        if (stored.ok && stored.data === '1') {
+          goldenFrogWishUnlocked = true;
+        }
+      }
+      const fromWishLink = await platformBridge.detectLaunchWishSnapshot(GOLDEN_FROG_WISH_SNAPSHOT);
+      if (fromWishLink) {
+        const newlyUnlocked = !goldenFrogWishUnlocked;
+        goldenFrogWishUnlocked = true;
+        await platformBridge.writeStorage(GOLDEN_FROG_WISH_STORAGE_KEY, '1');
+        session.goldenFrogWishModalOpen = false;
+        const autoWelcomed = grantGoldenFrogNowIfInPlay();
+        if (newlyUnlocked || autoWelcomed) {
+          audio.playWaterDrop();
+          if (genesis.phase === 'play') {
+            triggerCutscene({
+              kind: 'rare_visitor',
+              title: '🌟 许愿成真 · 黄金箭毒蛙降临',
+              subtitle: autoWelcomed
+                ? '从评论区许愿链接归来，黄金蛙已无视生态承载上限跃入微境安家！'
+                : '从评论区许愿链接归来，黄金蛙已永久解锁且无视生态承载上限！',
+              badge: '许愿灵蛙',
+              focusSpecies: 'golden_dart',
+              accentColor: 'gold',
+            });
+          } else {
+            showToast('🌟 许愿成真！已永久解锁「黄金蛙」，放生无视生态承载上限');
+          }
+        }
+        renderHud();
+      }
+    } finally {
+      goldenFrogWishChecking = false;
+    }
+  };
+
+  const triggerGoldenFrogWishComment = async () => {
+    audio.initOnGesture();
+    let coverUrl: string | undefined;
+    try {
+      coverUrl = renderer.exportPostcard('current', buildPostcardMeta());
+    } catch {
+      coverUrl = undefined;
+    }
+    const ok = await platformBridge.postWishComment(
+      '许愿在我的微境雨林里获得一只黄金蛙 🐸✨ #微境雨林 #赛博摸鱼',
+      GOLDEN_FROG_WISH_SNAPSHOT,
+      coverUrl
+    );
+    if (ok) {
+      showToast('💬 已唤起评论区！发出后点自己评论里的小工具链接进来，即可解锁黄金蛙');
+    } else {
+      showToast('💬 请在小红书内点评论区许愿并附本小工具链接，再从该链接进入解锁（本地预览可在网址后加 ?wish=golden_frog）');
+    }
   };
 
   const skipCurrentCutsceneIfAny = (): boolean => {
@@ -2507,8 +2604,25 @@ function bootstrap(): void {
       swapToShowcaseWorld,
       launchPlayWorld,
       renderWorldSlotsModal,
+      isGoldenFrogWishUnlocked: () => goldenFrogWishUnlocked,
+      onOpenGoldenFrogWish: () => {
+        session.goldenFrogWishModalOpen = true;
+        renderHud();
+      },
       renderHud,
     });
+    if (session.goldenFrogWishModalOpen) {
+      renderGoldenFrogWishModalView(
+        hudRoot,
+        () => {
+          void triggerGoldenFrogWishComment();
+        },
+        () => {
+          session.goldenFrogWishModalOpen = false;
+          renderHud();
+        }
+      );
+    }
   };
 
   let pureLandscapeApplied = false;
@@ -2940,6 +3054,7 @@ function bootstrap(): void {
           wondersUnlockedCount: wondersUnlocked.length,
           floraAgeDays: eco.floraAgeDays,
           pruneVitality: eco.pruneVitality,
+          isObserveMode: toolMode === 'observe',
         }).filter((w) => {
           if (dismissedWishIds.has(w.id)) return false;
           if (w.id === 'dense_stems_prune' && simDay < pruneWishCooldownUntilDay) return false;
@@ -3286,6 +3401,10 @@ function bootstrap(): void {
         renderHud();
       },
       onEquipmentToolAction: (action, careType) => handleMicroEventToolAction(action, careType),
+      isGoldenFrogWishUnlocked: () => goldenFrogWishUnlocked,
+      onTriggerGoldenFrogWishComment: () => {
+        void triggerGoldenFrogWishComment();
+      },
       showToast,
       renderHud,
     });
@@ -3955,8 +4074,11 @@ function bootstrap(): void {
       eco.releaseBrush();
       genesis.setFillingWater(false);
       persistPlaySlot(activeSaveSlot, true);
+    } else {
+      void syncGoldenFrogWishUnlock();
     }
   });
+  void syncGoldenFrogWishUnlock();
 
   // Safari macOS/iOS recovery: app-switching often fires focus/pageshow without visibilitychange
   // or leaves AudioContext in 'interrupted' until the next user gesture.
@@ -4651,6 +4773,14 @@ function bootstrap(): void {
           );
         }
         for (const ve of lcRes.visitorEvents) {
+          const isDeparture =
+            ve.indexOf('隐入') !== -1 ||
+            ve.indexOf('离去') !== -1 ||
+            ve.indexOf('飞离') !== -1;
+          if (isDeparture) {
+            showToast(`🍃 ${ve}`, { ambient: true });
+            continue;
+          }
           let visitorFocus: string | undefined;
           if (ve.indexOf('玻璃蛙') !== -1) {
             visitorFocus = 'glass_frog';

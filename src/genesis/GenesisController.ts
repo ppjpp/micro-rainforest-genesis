@@ -398,7 +398,7 @@ export class GenesisController {
       stiphodon_goby: 1.0,
       glow_limpet: 0.5,
       cobalt_frog: 1.5,
-      golden_frog: 1.5,
+      golden_frog: 0,
       fire_newt: 1.5,
     };
     let total = 0;
@@ -418,7 +418,7 @@ export class GenesisController {
       stiphodon_goby: 1.0,
       glow_limpet: 0.5,
       cobalt_frog: 1.5,
-      golden_frog: 1.5,
+      golden_frog: 0,
       fire_newt: 1.5,
     };
     const idx = this.cycledFaunaUnlocked.indexOf(f);
